@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login Administrador</title>
+  <link rel="stylesheet" href="../css/login-adm.css">
+</head>
+<body>
+  <div class="login-container">
+    <h2>Panel Administrador</h2>
+
+    <form id="formLoginAdm">
+      <div class="input-group">
+        <label for="usuario">Usuario</label>
+        <input type="text" id="usuario" placeholder="Ingrese usuario" required>
+      </div>
+
+      <div class="input-group">
+        <label for="clave">Clave</label>
+        <input type="password" id="clave" placeholder="Ingrese clave" required>
+      </div>
+
+      <button type="submit">Ingresar</button>
+    </form>
+
+    <p id="msg" class="error-msg"></p>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.37.0/dist/supabase.min.js"></script>
+  <script src="../js/login-adm.js" defer></script>
+</body>
+</html>

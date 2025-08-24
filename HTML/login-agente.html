@@ -1,0 +1,42 @@
+<!-- login-agente.html -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Login Agente</title>
+  <link rel="stylesheet" href="../css/login-agente.css">
+</head>
+<body>
+  <div class="login-container">
+    <h2>Acceso Agente</h2>
+
+    <!-- DNI -->
+    <label for="dni">DNI</label>
+    <input type="text" id="dni" maxlength="8" placeholder="Ingrese su DNI">
+
+    <!-- Botones -->
+    <div class="buttons">
+      <button type="button" id="btnValidar">Validar Rostro</button>
+      <button type="button" id="btnIngresar" disabled>Ingresar</button>
+    </div>
+
+    <!-- PIN de respaldo -->
+    <div id="pin-container" class="hidden">
+      <label for="pin">PIN de respaldo</label>
+      <input type="password" id="pin" maxlength="4" placeholder="Ingrese su PIN">
+      <button type="button" id="btnIngresarPin">Ingresar con PIN</button>
+    </div>
+
+    <!-- Texto de registro -->
+    <p class="registro-link">
+      ¿Nuevo aquí? <a href="registro.html">Registrar nuevo agente</a>
+    </p>
+
+    <!-- Botón Volver -->
+    <button type="button" id="btnVolver" class="btn-volver">Volver</button>
+  </div>
+
+  <!-- SDK de CompreFace (ejemplo, debes apuntar a tu instancia) -->
+  <script src="../js/login-agente.js" defer></script>
+</body>
+</html>

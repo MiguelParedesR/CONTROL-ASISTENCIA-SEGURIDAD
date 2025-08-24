@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Registro de Agente</title>
+  <link rel="stylesheet" href="../css/registro.css">
+</head>
+<body>
+  <div class="registro-container">
+    <h1>Registro de Nuevo Agente</h1>
+
+    <form id="formRegistro">
+      <label for="dni">DNI</label>
+      <input type="text" id="dni" name="dni" maxlength="8" required>
+
+      <label for="nombre">Nombre Completo</label>
+      <input type="text" id="nombre" name="nombre" required>
+
+      <label for="empresa">Empresa</label>
+      <select id="empresa" name="empresa" required>
+        <option value="">Seleccione...</option>
+      </select>
+
+      <!-- Sección de rostro -->
+      <div class="face-section">
+        <button type="button" id="btnCapturar">Registrar Rostro</button>
+        <p id="statusFace">Pendiente de captura...</p>
+      </div>
+
+      <button type="submit" class="btn-guardar">Guardar</button>
+      <a href="login-agente.html" class="link-volver">← Volver al Login</a>
+    </form>
+  </div>
+
+  <!-- Supabase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+  <script src="../config.js"></script>
+
+  <!-- JS Registro -->
+  <script src="../js/registro.js"></script>
+</body>
+</html>
