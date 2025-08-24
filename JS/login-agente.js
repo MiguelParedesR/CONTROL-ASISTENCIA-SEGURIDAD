@@ -58,7 +58,7 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
       alert(`Bienvenido agente con DNI: ${dni}`);
-      window.location.href = "dashboard.html";
+      window.location.href = "../html/dashboard-age.html";
     });
   }
 
@@ -82,7 +82,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (pin === pinCorrecto) {
         alert(`Acceso concedido al agente con DNI ${dni}.`);
-        window.location.href = "dashboard.html";
+        window.location.href = "../html/dashboard-age.html";
       } else {
         alert("PIN incorrecto.");
       }

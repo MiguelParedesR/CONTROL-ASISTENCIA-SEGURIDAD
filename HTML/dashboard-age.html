@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Agente - TPP</title>
+  <link rel="stylesheet" href="../css/dashboard-age.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Dashboard Agente TPP</h1>
+            <div id="reloj" class="relojStyle">--:--:--</div>
+
+    </header>
+
+    <main>
+      <p id="msg" class="msg"></p>
+
+      <div class="form-group">
+        <label for="local">Selecciona tu local:</label>
+        <select id="local">
+          <option value="TPP1">TPP1</option>
+          <option value="TPP2">TPP2</option>
+          <option value="TPP3">TPP3</option>
+          <option value="TPP4">TPP4</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="puesto">Puesto:</label>
+        <input type="text" id="puesto" placeholder="Nombre del puesto">
+      </div>
+
+      <div class="form-group">
+        <label for="observacion">Observación (opcional):</label>
+        <textarea id="observacion" placeholder="Ingresa alguna observación"></textarea>
+      </div>
+
+      <div class="buttons">
+        <button id="btnIngreso">Marcar Ingreso</button>
+        <button id="btnSalida" class="hidden">Marcar Salida</button>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal salida -->
+  <div id="modalSalida" class="modal hidden">
+    <div class="modal-content">
+      <h3>Registro de salida anticipada</h3>
+      <p>No has cumplido tus 12 horas de turno. Por favor, ingresa una observación:</p>
+
+      <textarea id="observacionSalida" placeholder="Observación obligatoria"></textarea>
+
+      <label for="operadorControl">Operador de control:</label>
+      <select id="operadorControl">
+        <option value="Miguel Paredes">Miguel Paredes</option>
+        <option value="Juan Quelopana">Juan Quelopana</option>
+        <option value="Grover Munguía">Grover Munguía</option>
+        <option value="Roger Castro">Roger Castro</option>
+        <option value="Francisco Elescano">Francisco Elescano</option>
+        <option value="Oscar Fernández">Oscar Fernández</option>
+        <option value="Ernesto Alfaro">Ernesto Alfaro</option>
+        <option value="David Echeccaya">David Echeccaya</option>
+        <option value="Hernán Luna">Hernán Luna</option>
+        <option value="Carlos Sánchez">Carlos Sánchez</option>
+        <option value="Otro">Agregar otro operador</option>
+      </select>
+
+      <input type="text" id="nuevoOperador" placeholder="Nombre del operador" class="hidden">
+
+      <div class="modal-buttons">
+        <button id="btnConfirmarSalida">Confirmar salida</button>
+        <button id="btnCancelar">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+<!-- Supabase v2 -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.37.0/dist/supabase.min.js"></script>
+<!-- JS del dashboard -->
+<script src="../js/dashboard-age.js" defer></script>
+
+</body>
+</html>

@@ -42,6 +42,12 @@ body {
   border: 1px solid #ccc;
   border-radius: 8px;
   font-size: 1rem;
+  transition: border 0.2s;
+}
+
+.input-group input:focus {
+  border-color: #0056b3;
+  outline: none;
 }
 
 button {
@@ -53,6 +59,8 @@ button {
   border-radius: 8px;
   font-size: 1rem;
   cursor: pointer;
+  margin-top: 0.5rem;
+  transition: background 0.2s;
 }
 
 button:hover {
