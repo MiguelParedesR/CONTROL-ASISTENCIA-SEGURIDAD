@@ -1,0 +1,156 @@
+/* ====== LAYOUT GENERAL ====== */
+body {
+  font-family: Arial, sans-serif;
+  margin: 0;
+  background-color: #f4f7fa;
+  display: flex;
+  min-height: 100vh;
+}
+
+/* ====== SIDEBAR ====== */
+.sidebar {
+  width: 250px;
+  background: #1a237e;
+  color: white;
+  height: 100vh;
+  position: fixed;
+  top: 0;
+  left: -250px;
+  transition: left 0.3s ease;
+  display: flex;
+  flex-direction: column;
+  z-index: 1000;
+}
+
+.sidebar.active {
+  left: 0;
+}
+
+.sidebar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+  background: #0d153a;
+}
+
+.sidebar-header h2 {
+  margin: 0;
+}
+
+.close-btn {
+  background: none;
+  border: none;
+  color: white;
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+
+.sidebar-menu {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  flex-grow: 1;
+}
+
+.sidebar-menu li {
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+}
+
+.sidebar-menu li a {
+  color: white;
+  text-decoration: none;
+  display: block;
+  padding: 1rem;
+  transition: background 0.2s;
+}
+
+.sidebar-menu li a:hover {
+  background: #283593;
+}
+
+/* ====== TOPBAR ====== */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #3949ab;
+  color: white;
+  padding: 1rem;
+  position: sticky;
+  top: 0;
+  z-index: 500;
+}
+
+.menu-btn {
+  font-size: 1.5rem;
+  background: none;
+  border: none;
+  color: white;
+  cursor: pointer;
+}
+
+/* ====== MAIN CONTENT ====== */
+.main-content {
+  flex-grow: 1;
+  margin-left: 0;
+  transition: margin-left 0.3s ease;
+  width: 100%;
+}
+
+.content-section {
+  padding: 2rem;
+}
+
+h1, h2 {
+  margin: 0 0 1rem;
+}
+
+/* ====== TARJETAS ====== */
+.tarjetas-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1.5rem;
+}
+
+.tarjeta {
+  background: white;
+  padding: 1.5rem;
+  border-radius: 12px;
+  text-align: center;
+  box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+  transition: transform 0.2s ease-in-out;
+}
+
+.tarjeta:hover {
+  transform: translateY(-5px);
+}
+
+.tarjeta h2 {
+  font-size: 1.2rem;
+  margin-bottom: 0.5rem;
+}
+
+.tarjeta p {
+  font-size: 2rem;
+  font-weight: bold;
+}
+
+/* Colores diferentes por local */
+.tpp1 { background: #e8f5e9; }
+.tpp2 { background: #e3f2fd; }
+.tpp3 { background: #fff3e0; }
+.tpp4 { background: #fce4ec; }
+
+/* ====== RESPONSIVE ====== */
+@media (min-width: 768px) {
+  .sidebar {
+    left: 0;
+  }
+  .main-content {
+    margin-left: 250px;
+  }
+  .menu-btn, .close-btn {
+    display: none;
+  }
+}

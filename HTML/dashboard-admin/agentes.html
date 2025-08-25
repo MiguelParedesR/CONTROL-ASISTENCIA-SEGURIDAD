@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Panel de Agentes</title>
+  <link rel="stylesheet" href="../../CSS/dashboard-admin/agentes.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../../config.js"></script>
+</head>
+<body>
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <h2>Menu</h2>
+      <button class="close-btn" id="closeSidebar">&times;</button>
+    </div>
+    <ul class="sidebar-menu">
+      <li><a href="dashboard-adm.html">Panel de agentes activos</a></li>
+      <li><a href="agentes.html" class="active">Búsqueda de agentes</a></li>
+      <li><a href="excel.html">Reportes</a></li>
+    </ul>
+  </aside>
+
+  <!-- Contenido principal -->
+  <div class="main-content">
+    <!-- Topbar móvil -->
+    <header class="topbar">
+      <button class="menu-btn" id="openSidebar">&#9776;</button>
+      <h1>Dashboard Administrador</h1>
+    </header>
+
+    <!-- Panel de tabla -->
+    <section class="content-section">
+      <h2>📋 Registro de Agentes - Asistencia del día</h2>
+      <div class="tabla-container">
+        <table id="tablaAgentes">
+          <thead>
+            <tr>
+              <th>Agente</th>
+              <th>Local</th>
+              <th>Empresa</th>
+              <th>Hora Entrada</th>
+              <th>Hora Salida</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="6">Cargando registros...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="../../js/dashboard-admin/agentes.js"></script>
+  <script>
+    // Control sidebar
+    const sidebar = document.getElementById("sidebar");
+    const openBtn = document.getElementById("openSidebar");
+    const closeBtn = document.getElementById("closeSidebar");
+
+    openBtn.addEventListener("click", () => sidebar.classList.add("active"));
+    closeBtn.addEventListener("click", () => sidebar.classList.remove("active"));
+  </script>
+</body>
+</html>

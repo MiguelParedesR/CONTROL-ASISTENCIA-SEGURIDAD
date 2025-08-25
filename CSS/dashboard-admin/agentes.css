@@ -1,0 +1,74 @@
+/* Reutiliza estilos del dashboard */
+@import url("dashboard-adm.css");
+
+/* Tabla */
+.tabla-container {
+  margin-top: 1rem;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  overflow-x: auto;
+  padding: 1rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+table th, table td {
+  padding: 12px 16px;
+  text-align: left;
+  border-bottom: 1px solid #ddd;
+}
+
+table th {
+  background: #f4f6f9;
+  font-weight: bold;
+}
+
+tr:hover {
+  background: #f9fbfd;
+}
+
+/* Estados */
+.estado-activo {
+  color: #fff;
+  background-color: #28a745; /* verde */
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  text-align: center;
+  display: inline-block;
+}
+
+.estado-finalizado {
+  color: #fff;
+  background-color: #6c757d; /* gris */
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  text-align: center;
+  display: inline-block;
+}
+
+.estado-error {
+  color: #fff;
+  background-color: #dc3545; /* rojo */
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  text-align: center;
+  display: inline-block;
+}
+
+.estado-pendiente {
+  color: #fff;
+  background-color: #ffc107; /* amarillo */
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  text-align: center;
+  display: inline-block;
+}
