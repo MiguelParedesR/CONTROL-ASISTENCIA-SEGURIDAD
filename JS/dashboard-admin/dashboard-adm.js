@@ -1,6 +1,9 @@
+// DASHBOARD-ADM.JS
+
+
 // Inicializar Supabase
-const { createClient } = supabase;
-const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+import { supabase } from "../../config.js";
+
 
 // Contenedor de tarjetas
 const tarjetasLocales = document.getElementById("tarjetasLocales");
@@ -9,7 +12,7 @@ const tarjetasLocales = document.getElementById("tarjetasLocales");
 async function cargarTarjetas() {
   const hoy = new Date().toISOString().split("T")[0];
 
-  const { data: asistencias, error } = await supabaseClient
+  const { data: asistencias, error } = await supabase
     .from("asistencias")
     .select("id, local, hora_ingreso, hora_salida")
     .eq("fecha_ingreso", hoy);
@@ -38,7 +41,7 @@ async function cargarTarjetas() {
 }
 
 // Escuchar cambios en tiempo real
-supabaseClient
+supabase
   .channel("asistencias-tarjetas")
   .on("postgres_changes", { event: "*", schema: "public", table: "asistencias" }, () => {
     cargarTarjetas();

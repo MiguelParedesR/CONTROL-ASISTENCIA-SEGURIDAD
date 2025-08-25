@@ -10,7 +10,7 @@ body {
 /* ====== SIDEBAR ====== */
 .sidebar {
   width: 250px;
-  background: #1a237e;
+  background: #d66a22;
   color: white;
   height: 100vh;
   position: fixed;
@@ -31,7 +31,7 @@ body {
   justify-content: space-between;
   align-items: center;
   padding: 1rem;
-  background: #0d153a;
+  background: #d3421e;
 }
 
 .sidebar-header h2 {
@@ -66,7 +66,7 @@ body {
 }
 
 .sidebar-menu li a:hover {
-  background: #283593;
+  background: #e69471;
 }
 
 /* ====== TOPBAR ====== */
@@ -74,7 +74,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #3949ab;
+  background: #ce4015;
   color: white;
   padding: 1rem;
   position: sticky;

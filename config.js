@@ -1,4 +1,5 @@
 // config.js
+//../../config.js
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
 
 const SUPABASE_URL = "https://gimwlrxdfakqtqsvxmxv.supabase.co";

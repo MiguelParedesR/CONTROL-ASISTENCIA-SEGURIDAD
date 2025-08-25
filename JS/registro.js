@@ -1,8 +1,5 @@
 // Inicializar Supabase
-const supabaseClient = supabase.createClient(
-  "https://gimwlrxdfakqtqsvxmxv.supabase.co",
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdpbXdscnhkZmFrcXRxc3Z4bXh2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTU5NzE3MzksImV4cCI6MjA3MTU0NzczOX0.J4XGNI9Iy_TEQTWShsMmgMerIWgmizMIL2dB-B1fDoc"
-);
+import { supabase } from "../config.js";
 
 // 🔹 API de CompreFace (REGISTRO de rostro en la colección)
 const COMPREFACE_API = "http://localhost:8000/api/v1/recognition/faces";
@@ -13,7 +10,7 @@ async function cargarEmpresas() {
   const select = document.getElementById("empresa");
   select.innerHTML = `<option value="">Cargando...</option>`;
 
-  const { data, error } = await supabaseClient.from("empresas").select("id, nombre").order("nombre");
+  const { data, error } = await supabase.from("empresas").select("id, nombre").order("nombre");
 
   if (error) {
     console.error("Error cargando empresas:", error);
@@ -134,7 +131,7 @@ document.getElementById("formRegistro").addEventListener("submit", async (e) => 
       compreface_subject: comprefaceSubject, // <- requiere que agregues la columna en la tabla
     };
 
-    const { data, error } = await supabaseClient.from("usuarios").insert([payload]).select("id");
+    const { data, error } = await supabase.from("usuarios").insert([payload]).select("id");
 
     if (error) throw error;
 

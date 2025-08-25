@@ -1,15 +1,15 @@
 // AGENTES.JS
 
 // Inicializar Supabase
-const { createClient } = supabase;
-const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+import { supabase } from "../../config.js";
+
 
 // Función para cargar la tabla de agentes
 async function cargarBusquedaAgentes() {
   const hoy = new Date().toISOString().split("T")[0];
 
   // 1. Obtener registros de asistencia del día actual
-  const { data: asistencias, error } = await supabaseClient
+  const { data: asistencias, error } = await supabase
     .from("asistencias")
     .select(`
       id,
@@ -79,7 +79,7 @@ async function cargarBusquedaAgentes() {
 }
 
 // 4. Escuchar cambios en tiempo real
-supabaseClient
+supabase
   .channel("asistencias-cambios")
   .on(
     "postgres_changes",

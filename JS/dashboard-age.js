@@ -1,11 +1,7 @@
+// dashboard-age.js (ESM)
+import { supabase } from "../config.js";
 
 document.addEventListener("DOMContentLoaded", () => {
-
-// Inicializar Supabase
-const supabaseClient = supabase.createClient(
-  "https://gimwlrxdfakqtqsvxmxv.supabase.co",
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdpbXdscnhkZmFrcXRxc3Z4bXh2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTU5NzE3MzksImV4cCI6MjA3MTU0NzczOX0.J4XGNI9Iy_TEQTWShsMmgMerIWgmizMIL2dB-B1fDoc"
-);
   const btnIngreso = document.getElementById("btnIngreso");
   const btnSalida = document.getElementById("btnSalida");
   const localSelect = document.getElementById("local");
@@ -21,24 +17,24 @@ const supabaseClient = supabase.createClient(
   const btnConfirmarSalida = document.getElementById("btnConfirmarSalida");
   const btnCancelar = document.getElementById("btnCancelar");
 
-  const usuario = JSON.parse(localStorage.getItem("admin"));
+  // Soporte para diferentes llaves (admin/agente)
+  const usuario = JSON.parse(localStorage.getItem("agente") || localStorage.getItem("admin"));
   if (!usuario) {
     alert("No hay usuario logueado");
     window.location.href = "login.html";
+    return;
   }
 
   // Reloj
- function actualizarReloj() {
-  const now = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
-  const h = String(now.getHours()).padStart(2,'0');
-  const m = String(now.getMinutes()).padStart(2,'0');
-  const s = String(now.getSeconds()).padStart(2,'0');
-  relojEl.textContent = `${h}:${m}:${s}`;
-}
-setInterval(actualizarReloj, 1000);
-actualizarReloj();
-
-
+  function actualizarReloj() {
+    const now = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
+    const h = String(now.getHours()).padStart(2,'0');
+    const m = String(now.getMinutes()).padStart(2,'0');
+    const s = String(now.getSeconds()).padStart(2,'0');
+    relojEl.textContent = `${h}:${m}:${s}`;
+  }
+  setInterval(actualizarReloj, 1000);
+  actualizarReloj();
 
   // Mostrar/ocultar input de nuevo operador
   operadorSelect.addEventListener("change", () => {
@@ -48,14 +44,14 @@ actualizarReloj();
   // Verificar ingreso
   async function verificarIngreso() {
     const fechaHoy = new Date().toISOString().split("T")[0];
-    const { data: asistencia } = await supabaseClient
+    const { data: asistencia } = await supabase
       .from("asistencias")
       .select("*")
       .eq("usuario_id", usuario.id)
       .eq("fecha_ingreso", fechaHoy)
       .maybeSingle();
 
-    if (asistencia && asistencia.hora_ingreso) {
+    if (asistencia && asistencia.hora_ingreso && !asistencia.hora_salida) {
       btnIngreso.classList.add("hidden");
       btnSalida.classList.remove("hidden");
     } else {
@@ -63,7 +59,6 @@ actualizarReloj();
       btnSalida.classList.add("hidden");
     }
   }
-
   verificarIngreso();
 
   // Registrar ingreso
@@ -80,15 +75,15 @@ actualizarReloj();
       const fecha_ingreso = now.toISOString().split("T")[0];
       const estado_ingreso = now.getHours() < 7 ? "puntual" : "tardanza";
 
-      const { data, error } = await supabaseClient
+      const { error } = await supabase
         .from("asistencias")
         .insert([{
           usuario_id: usuario.id,
           local: localSelect.value,
           puesto: puestoInput.value,
-          fecha_ingreso: fecha_ingreso,
-          hora_ingreso: hora_ingreso,
-          estado_ingreso: estado_ingreso,
+          fecha_ingreso,
+          hora_ingreso,
+          estado_ingreso,
           observacion_entrada: observacionInput.value || null
         }]);
 
@@ -99,7 +94,6 @@ actualizarReloj();
       btnSalida.classList.remove("hidden");
       observacionInput.value = "";
       puestoInput.value = "";
-
     } catch (err) {
       console.error(err);
       msgEl.textContent = "❌ Error al registrar ingreso";
@@ -112,7 +106,7 @@ actualizarReloj();
     try {
       const fechaHoy = new Date().toISOString().split("T")[0];
 
-      const { data: asistencia } = await supabaseClient
+      const { data: asistencia } = await supabase
         .from("asistencias")
         .select("*")
         .eq("usuario_id", usuario.id)
@@ -128,27 +122,25 @@ actualizarReloj();
       const hora_salida = now.toTimeString().split(" ")[0];
 
       // Calcular horas trabajadas
-      const horaIngreso = asistencia.hora_ingreso.split(":");
-      const ingresoDate = new Date();
-      ingresoDate.setHours(horaIngreso[0], horaIngreso[1], horaIngreso[2]);
-
+      const [hh, mm, ss] = asistencia.hora_ingreso.split(":").map(Number);
+      const ingresoDate = new Date(now);
+      ingresoDate.setHours(hh, mm, ss, 0);
       const horasTotales = (now - ingresoDate) / 1000 / 3600;
 
       if (horasTotales < 12) {
         // Mostrar modal de salida anticipada
         modal.classList.remove("hidden");
-        modal.style.display = "block"; // adicional para asegurar visibilidad
-
+        modal.style.display = "block";
       } else {
         // Registrar salida normal
-        await supabaseClient.from("asistencias")
-          .update({ hora_salida: hora_salida, horas_totales: horasTotales })
+        await supabase
+          .from("asistencias")
+          .update({ hora_salida, horas_totales: horasTotales })
           .eq("id", asistencia.id);
 
         msgEl.textContent = "✅ Salida registrada correctamente";
         btnSalida.classList.add("hidden");
       }
-
     } catch (err) {
       console.error(err);
       msgEl.textContent = "❌ Error al registrar salida";
@@ -176,21 +168,27 @@ actualizarReloj();
       const now = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
       const hora_salida = now.toTimeString().split(" ")[0];
 
-      const { data: asistencia } = await supabaseClient
+      const { data: asistencia } = await supabase
         .from("asistencias")
         .select("*")
         .eq("usuario_id", usuario.id)
         .eq("fecha_ingreso", fechaHoy)
         .maybeSingle();
 
-      const horaIngreso = asistencia.hora_ingreso.split(":");
-      const ingresoDate = new Date();
-      ingresoDate.setHours(horaIngreso[0], horaIngreso[1], horaIngreso[2]);
+      if (!asistencia) {
+        alert("No se encontró el registro de ingreso.");
+        return;
+      }
+
+      const [hh, mm, ss] = asistencia.hora_ingreso.split(":").map(Number);
+      const ingresoDate = new Date(now);
+      ingresoDate.setHours(hh, mm, ss, 0);
       const horasTotales = (now - ingresoDate) / 1000 / 3600;
 
-      await supabaseClient.from("asistencias")
+      await supabase
+        .from("asistencias")
         .update({
-          hora_salida: hora_salida,
+          hora_salida,
           horas_totales: horasTotales,
           observacion_salida: observacionSalidaInput.value,
           operador_control: operador
@@ -199,13 +197,13 @@ actualizarReloj();
 
       msgEl.textContent = "✅ Salida registrada con observación";
       modal.classList.add("hidden");
+      modal.style.display = "none";
       btnSalida.classList.add("hidden");
 
       // Limpiar inputs modal
       observacionSalidaInput.value = "";
       nuevoOperadorInput.value = "";
       operadorSelect.value = "Miguel Paredes";
-
     } catch (err) {
       console.error(err);
       msgEl.textContent = "❌ Error al confirmar salida";
@@ -216,5 +214,4 @@ actualizarReloj();
     modal.classList.add("hidden");
     modal.style.display = "none";
   });
-
 });

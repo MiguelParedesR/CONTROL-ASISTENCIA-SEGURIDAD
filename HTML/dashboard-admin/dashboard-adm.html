@@ -1,13 +1,10 @@
-<!-- EXCEL.HTML -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Exportar Asistencias - Excel</title>
-  <link rel="stylesheet" href="../../CSS/dashboard-admin/excel.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="../../config.js"></script>
+  <title>Dashboard Administrador</title>
+  <link rel="stylesheet" href="../../CSS/dashboard-admin/dashboard-adm.css">
 </head>
 <body>
   <!-- Sidebar -->
@@ -18,8 +15,8 @@
     </div>
     <ul class="sidebar-menu">
       <li><a href="dashboard-adm.html">Panel de agentes activos</a></li>
-      <li><a href="agentes.html">Búsqueda de agentes</a></li>
-      <li><a href="excel.html" class="active">Reportes</a></li>
+      <li><a href="agentes.html" class="active">Búsqueda de agentes</a></li>
+      <li><a href="excel.html">Reportes</a></li>
     </ul>
   </aside>
 
@@ -31,58 +28,16 @@
       <h1>Dashboard Administrador</h1>
     </header>
 
-    <!-- Sección de filtros y tabla -->
+    <!-- Panel de tarjetas -->
     <section class="content-section">
-      <h2>📊 Exportar Asistencias a Excel</h2>
-
-      <div class="filters">
-        <label>Agente:</label>
-        <input type="text" id="filterAgente" placeholder="Nombre o DNI">
-
-        <label>Mes:</label>
-        <input type="month" id="filterMes">
-
-        <label>Día:</label>
-        <input type="date" id="filterDia">
-
-        <label>Local:</label>
-        <select id="filterLocal">
-          <option value="">Todos</option>
-          <option value="TPP1">TPP1</option>
-          <option value="TPP2">TPP2</option>
-          <option value="TPP3">TPP3</option>
-          <option value="TPP4">TPP4</option>
-        </select>
-
-        <label>Rango de Fechas:</label>
-        <input type="date" id="filterDesde"> a
-        <input type="date" id="filterHasta">
-
-        <button id="btnBuscar">🔍 Buscar</button>
-        <button id="btnExportar">⬇ Exportar Excel</button>
+      <h2>Agentes activos por local</h2>
+      <div id="tarjetasLocales" class="tarjetas-grid">
+        <!-- Tarjetas dinámicas aquí -->
       </div>
-
-      <table id="tablaExcel">
-        <thead>
-          <tr>
-            <th>Nombre</th>
-            <th>DNI</th>
-            <th>Empresa</th>
-            <th>Local</th>
-            <th>Puesto</th>
-            <th>Fecha Ingreso</th>
-            <th>Hora Entrada</th>
-            <th>Hora Salida</th>
-            <th>Estado</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
     </section>
   </div>
-
-  <!-- Scripts -->
   <script>
+    
     // Control sidebar
     const sidebar = document.getElementById("sidebar");
     const openBtn = document.getElementById("openSidebar");
@@ -91,7 +46,6 @@
     openBtn.addEventListener("click", () => sidebar.classList.add("active"));
     closeBtn.addEventListener("click", () => sidebar.classList.remove("active"));
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
-  <script type="module" src="../../JS/dashboard-admin/excel.js" defer></script>
+  <script type="module" src="../../JS/dashboard-admin/dashboard-adm.js"></script>
 </body>
 </html>
