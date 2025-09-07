@@ -26,7 +26,7 @@ form.addEventListener("submit", async (e) => {
     const { data, error } = await supabase
       .from("administradores")
       .select("*")
-      .eq("usuario", usuario)
+      .ilike("usuario", usuario)
       .eq("clave", clave)
       .maybeSingle();
 
@@ -43,7 +43,7 @@ form.addEventListener("submit", async (e) => {
 
     // Login exitoso
     localStorage.setItem("admin", JSON.stringify(data));
-    window.location.href = "dashboard-adm.html";
+    window.location.href = "../HTML/dashboard-admin/dashboard-adm.html";
 
   } catch (err) {
     console.error(err);

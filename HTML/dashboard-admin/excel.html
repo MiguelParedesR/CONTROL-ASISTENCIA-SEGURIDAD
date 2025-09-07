@@ -1,4 +1,3 @@
-<!-- EXCEL.HTML -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -6,8 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Exportar Asistencias - Excel</title>
   <link rel="stylesheet" href="../../CSS/dashboard-admin/excel.css">
-  <script type="module" src="../../config.js"></script>
-
 </head>
 <body>
   <!-- Sidebar -->
@@ -18,23 +15,20 @@
     </div>
     <ul class="sidebar-menu">
       <li><a href="dashboard-adm.html">Panel de agentes activos</a></li>
-      <li><a href="agentes.html">Búsqueda de agentes</a></li>
-      <li><a href="excel.html" class="active">Reportes</a></li>
+      <li><a href="agentes.html" class="active">Búsqueda de agentes</a></li>
+      <li><a href="excel.html">Reportes</a></li>
     </ul>
   </aside>
 
   <!-- Contenido principal -->
   <div class="main-content">
-    <!-- Topbar móvil -->
     <header class="topbar">
       <button class="menu-btn" id="openSidebar">&#9776;</button>
-      <h1>Dashboard Administrador</h1>
+      <h1>Dashboard Reportes</h1>
     </header>
 
-    <!-- Sección de filtros y tabla -->
     <section class="content-section">
       <h2>📊 Exportar Asistencias a Excel</h2>
-
       <div class="filters">
         <label>Agente:</label>
         <input type="text" id="filterAgente" placeholder="Nombre o DNI">
@@ -81,16 +75,6 @@
     </section>
   </div>
 
-  <!-- Scripts -->
-  <script>
-    // Control sidebar
-    const sidebar = document.getElementById("sidebar");
-    const openBtn = document.getElementById("openSidebar");
-    const closeBtn = document.getElementById("closeSidebar");
-
-    openBtn.addEventListener("click", () => sidebar.classList.add("active"));
-    closeBtn.addEventListener("click", () => sidebar.classList.remove("active"));
-  </script>
   <script type="module" src="../../JS/dashboard-admin/excel.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
 </body>

@@ -1,74 +1,181 @@
+/* AGENTES.CSS */
 /* Reutiliza estilos del dashboard */
 @import url("dashboard-adm.css");
 
-/* Tabla */
+/* ====== Filtros ====== */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  margin: 0.8rem 0 1rem;
+  background: #f9fafb;
+  padding: 0.8rem;
+  border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+}
+
+.filters input,
+.filters select,
+.filters button {
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid #dcdfe4;
+  background: #fff;
+  font-size: 0.95rem;
+}
+
+.filters input:focus,
+.filters select:focus {
+  outline: none;
+  border-color: #4a90e2;
+  box-shadow: 0 0 0 3px rgba(74,144,226,0.15);
+}
+
+#btnAplicarFiltros {
+  border: none;
+  background: #4a90e2;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+#btnAplicarFiltros:hover {
+  background: #357ab7;
+}
+
+/* ====== Tabla ====== */
 .tabla-container {
-  margin-top: 1rem;
+  margin-top: 0.8rem;
   background: #fff;
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  overflow: hidden;
+}
+
+/* Scroll horizontal si hay muchas columnas en pantallas pequeñas */
+.tabla-container {
   overflow-x: auto;
-  padding: 1rem;
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.95rem;
+  min-width: 980px; /* asegura que las columnas no se aplasten de más */
+}
+
+table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f4f6f9;
+  color: #263238;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font-size: 0.82rem;
+  border-bottom: 1px solid #e6e9ef;
 }
 
 table th, table td {
-  padding: 12px 16px;
+  padding: 12px 14px;
   text-align: left;
-  border-bottom: 1px solid #ddd;
+  border-bottom: 1px solid #edf1f5;
+  white-space: nowrap;
 }
 
-table th {
-  background: #f4f6f9;
-  font-weight: bold;
-}
-
-tr:hover {
+tr:hover td {
   background: #f9fbfd;
 }
 
-/* Estados */
-.estado-activo {
-  color: #fff;
-  background-color: #28a745; /* verde */
-  padding: 4px 10px;
-  border-radius: 8px;
-  font-size: 0.85rem;
+/* Anchos y alineaciones por columna */
+/* Orden de columnas:
+   1 N°, 2 Fecha, 3 Agente, 4 Empresa, 5 Local, 6 Puesto, 7 CCTV, 8 Hora Entr., 9 Hora Sal., 10 Horas Trab., 11 Estado, 12 Observación
+*/
+table th:nth-child(1),
+table td:nth-child(1) {
+  width: 56px;
   text-align: center;
-  display: inline-block;
 }
 
-.estado-finalizado {
-  color: #fff;
-  background-color: #6c757d; /* gris */
-  padding: 4px 10px;
-  border-radius: 8px;
-  font-size: 0.85rem;
+table th:nth-child(8),
+table td:nth-child(8),
+table th:nth-child(9),
+table td:nth-child(9),
+table th:nth-child(10),
+table td:nth-child(10),
+table th:nth-child(11),
+table td:nth-child(11),
+table th:nth-child(12),
+table td:nth-child(12) {
   text-align: center;
-  display: inline-block;
 }
 
-.estado-error {
-  color: #fff;
-  background-color: #dc3545; /* rojo */
-  padding: 4px 10px;
-  border-radius: 8px;
-  font-size: 0.85rem;
-  text-align: center;
-  display: inline-block;
+table td:nth-child(10) {
+  font-variant-numeric: tabular-nums;
 }
 
-.estado-pendiente {
-  color: #fff;
-  background-color: #ffc107; /* amarillo */
-  padding: 4px 10px;
-  border-radius: 8px;
-  font-size: 0.85rem;
-  text-align: center;
+/* ====== Badges / Estados / Observación ====== */
+.badge {
   display: inline-block;
+  padding: 6px 10px;
+  border-radius: 9999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+/* Estado */
+.badge-estado-activo {
+  background: #4c6fff;     /* azul/morado */
+  color: #fff;
+}
+
+.badge-estado-desactivado {
+  background: #9aa0a6;     /* gris */
+  color: #fff;
+}
+
+/* Observación */
+.badge-tardanza {
+  background: #fdecea;     /* rojo suave de fondo */
+  color: #c0392b;          /* rojo texto */
+  border: 1px solid #f5c6c2;
+}
+
+.badge-puntual {
+  background: #e8f5e9;     /* verde suave */
+  color: #2e7d32;          /* verde texto */
+  border: 1px solid #c9e5cc;
+}
+
+/* ====== Utilidades pequeñas ====== */
+.text-center { text-align: center; }
+.text-right  { text-align: right; }
+.mono        { font-variant-numeric: tabular-nums; }
+
+/* ====== Responsivo suave ====== */
+@media (max-width: 960px) {
+  .filters {
+    gap: 0.5rem;
+  }
+  .filters input,
+  .filters select {
+    min-width: 160px;
+  }
+}
+
+@media (max-width: 640px) {
+  .filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .filters input,
+  .filters select,
+  .filters button {
+    width: 100%;
+  }
 }

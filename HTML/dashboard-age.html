@@ -1,4 +1,4 @@
-  <!-- DASHBOARD-AGE.HTML -->
+<!-- DASHBOARD-AGE.HTML -->
 
 <!DOCTYPE html>
 <html lang="es">
@@ -9,11 +9,13 @@
   <link rel="stylesheet" href="../css/dashboard-age.css">
 </head>
 <body>
+  <!-- Contenedor de notificaciones -->
+  <div id="toastContainer" class="toast-container"></div>
+
   <div class="container">
     <header>
       <h1>Dashboard Agente TPP</h1>
-            <div id="reloj" class="relojStyle">--:--:--</div>
-
+      <div id="reloj" class="relojStyle">--:--:--</div>
     </header>
 
     <main>
@@ -46,30 +48,27 @@
     </main>
   </div>
 
-  <!-- Modal salida -->
+  <!-- Modal salida anticipada -->
   <div id="modalSalida" class="modal hidden">
     <div class="modal-content">
       <h3>Registro de salida anticipada</h3>
       <p>No has cumplido tus 12 horas de turno. Por favor, ingresa una observación:</p>
 
-      <textarea id="observacionSalida" placeholder="Observación obligatoria"></textarea>
+      <div class="form-group">
+        <textarea id="observacionSalida" placeholder="Observación obligatoria"></textarea>
+      </div>
 
-      <label for="operadorControl">Operador de control:</label>
-      <select id="operadorControl">
-        <option value="Miguel Paredes">Miguel Paredes</option>
-        <option value="Juan Quelopana">Juan Quelopana</option>
-        <option value="Grover Munguía">Grover Munguía</option>
-        <option value="Roger Castro">Roger Castro</option>
-        <option value="Francisco Elescano">Francisco Elescano</option>
-        <option value="Oscar Fernández">Oscar Fernández</option>
-        <option value="Ernesto Alfaro">Ernesto Alfaro</option>
-        <option value="David Echeccaya">David Echeccaya</option>
-        <option value="Hernán Luna">Hernán Luna</option>
-        <option value="Carlos Sánchez">Carlos Sánchez</option>
-        <option value="Otro">Agregar otro operador</option>
-      </select>
+      <div class="form-group">
+        <label for="operadorControl">Operador de control:</label>
+        <select id="operadorControl">
+          <option value="" disabled selected>Selecciona un operador</option>
+          <!-- opciones se cargarán dinámicamente desde Supabase -->
+        </select>
+      </div>
 
-      <input type="text" id="nuevoOperador" placeholder="Nombre del operador" class="hidden">
+      <div class="form-group hidden" id="nuevoOperadorGroup">
+        <input type="text" id="nuevoOperador" placeholder="Nombre del operador">
+      </div>
 
       <div class="modal-buttons">
         <button id="btnConfirmarSalida">Confirmar salida</button>
@@ -78,8 +77,7 @@
     </div>
   </div>
 
-<!-- JS del dashboard -->
-<script type="module" src="../js/dashboard-age.js"></script>
-
+  <!-- JS del dashboard -->
+  <script type="module" src="../js/dashboard-age.js"></script>
 </body>
 </html>
