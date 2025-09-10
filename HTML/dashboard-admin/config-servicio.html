@@ -1,0 +1,254 @@
+<!-- dashboard-admin/config-servicio.html -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Config. Servicio (Puestos / Reglas / Dotación)</title>
+  <link rel="stylesheet" href="../../CSS/dashboard-admin/config-servicio.css">
+  <script type="module" src="../../config.js"></script>
+</head>
+<body>
+  <!-- Sidebar (opcional, igual que otros módulos) -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <h2>Menu</h2>
+      <button class="close-btn" id="closeSidebar">&times;</button>
+    </div>
+    <ul class="sidebar-menu">
+      <li><a href="dashboard-adm.html">Panel de agentes activos</a></li>
+      <li><a href="agentes.html">Búsqueda de agentes</a></li>
+      <li><a href="excel.html">Reportes</a></li>
+      <li><a href="config-servicio.html" class="active">Config. Servicio</a></li>
+    </ul>
+  </aside>
+
+  <div class="main-content">
+    <header class="topbar">
+      <button class="menu-btn" id="openSidebar">&#9776;</button>
+      <h1>Configuración de Servicio</h1>
+    </header>
+
+    <section class="container">
+      <!-- Toasts -->
+      <div id="toastContainer" class="toast-container"></div>
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="tabPuestos">Puestos</button>
+        <button class="tab-btn" data-tab="tabReglas">Reglas</button>
+        <button class="tab-btn" data-tab="tabDotacion">Dotación</button>
+      </div>
+
+      <!-- Tab: Puestos -->
+      <div id="tabPuestos" class="tab-panel active">
+        <div class="panel-header">
+          <h2>📍 Puestos por Local</h2>
+          <button id="btnNuevoPuesto" class="btn primary">+ Nuevo Puesto</button>
+        </div>
+
+        <div class="filters">
+          <label>Local:</label>
+          <select id="filtroLocalPuestos"></select>
+          <button id="btnRefrescarPuestos" class="btn">🔄 Refrescar</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Local</th>
+                <th>Puesto</th>
+                <th>Activo</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyPuestos">
+              <tr><td colspan="4">Cargando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab: Reglas -->
+      <div id="tabReglas" class="tab-panel">
+        <div class="panel-header">
+          <h2>⏱️ Reglas de Horario por Puesto / Día / Turno</h2>
+          <button id="btnNuevaRegla" class="btn primary">+ Nueva Regla</button>
+        </div>
+
+        <div class="filters grid-3">
+          <div>
+            <label>Local:</label>
+            <select id="filtroLocalReglas"></select>
+          </div>
+          <div>
+            <label>Puesto:</label>
+            <select id="filtroPuestoReglas"></select>
+          </div>
+          <div class="align-end">
+            <button id="btnRefrescarReglas" class="btn">🔄 Refrescar</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Local</th>
+                <th>Puesto</th>
+                <th>Día</th>
+                <th>Turno</th>
+                <th>Horas Programadas</th>
+                <th>Requiere Sustento</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyReglas">
+              <tr><td colspan="7">Cargando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab: Dotación -->
+      <div id="tabDotacion" class="tab-panel">
+        <div class="panel-header">
+          <h2>👥 Dotación por Turno (N° Agentes)</h2>
+          <button id="btnNuevaDotacion" class="btn primary">+ Nueva Dotación</button>
+        </div>
+
+        <div class="filters grid-3">
+          <div>
+            <label>Local:</label>
+            <select id="filtroLocalDotacion"></select>
+          </div>
+          <div>
+            <label>Puesto:</label>
+            <select id="filtroPuestoDotacion"></select>
+          </div>
+          <div class="align-end">
+            <button id="btnRefrescarDotacion" class="btn">🔄 Refrescar</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Local</th>
+                <th>Puesto</th>
+                <th>Turno</th>
+                <th>Dotación</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyDotacion">
+              <tr><td colspan="5">Cargando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modales -->
+  <!-- Modal Puesto -->
+  <div id="modalPuesto" class="modal hidden">
+    <div class="modal-content">
+      <h3 id="tituloModalPuesto">Nuevo Puesto</h3>
+      <div class="form-grid">
+        <label>Local</label>
+        <select id="mp_local"></select>
+
+        <label>Nombre del Puesto</label>
+        <input type="text" id="mp_nombre" placeholder="Ej: Ingreso Vehicular Viru" />
+
+        <label>Activo</label>
+        <select id="mp_activo">
+          <option value="true">Sí</option>
+          <option value="false">No</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button id="mp_guardar" class="btn primary">Guardar</button>
+        <button id="mp_cancelar" class="btn">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Regla -->
+  <div id="modalRegla" class="modal hidden">
+    <div class="modal-content">
+      <h3 id="tituloModalRegla">Nueva Regla</h3>
+      <div class="form-grid">
+        <label>Local</label>
+        <select id="mr_local"></select>
+
+        <label>Puesto</label>
+        <select id="mr_puesto"></select>
+
+        <label>Día de la semana</label>
+        <select id="mr_dia">
+          <option value="0">Domingo</option>
+          <option value="1">Lunes</option>
+          <option value="2">Martes</option>
+          <option value="3">Miércoles</option>
+          <option value="4">Jueves</option>
+          <option value="5">Viernes</option>
+          <option value="6">Sábado</option>
+        </select>
+
+        <label>Turno</label>
+        <select id="mr_turno"></select>
+
+        <label>Horas programadas</label>
+        <input type="number" id="mr_horas" min="1" step="0.5" placeholder="Ej: 12" />
+
+        <label>¿Requiere sustento si sale antes?</label>
+        <select id="mr_sustento">
+          <option value="true">Sí</option>
+          <option value="false">No</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button id="mr_guardar" class="btn primary">Guardar</button>
+        <button id="mr_cancelar" class="btn">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Dotación -->
+  <div id="modalDotacion" class="modal hidden">
+    <div class="modal-content">
+      <h3 id="tituloModalDotacion">Nueva Dotación</h3>
+      <div class="form-grid">
+        <label>Local</label>
+        <select id="md_local"></select>
+
+        <label>Puesto</label>
+        <select id="md_puesto"></select>
+
+        <label>Turno</label>
+        <select id="md_turno"></select>
+
+        <label>N° Agentes</label>
+        <input type="number" id="md_cantidad" min="0" step="1" placeholder="Ej: 2" />
+      </div>
+      <div class="modal-actions">
+        <button id="md_guardar" class="btn primary">Guardar</button>
+        <button id="md_cancelar" class="btn">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script type="module" src="../../JS/dashboard-admin/config-servicio.js"></script>
+  <script>
+    // Sidebar control
+    const sidebar = document.getElementById("sidebar");
+    document.getElementById("openSidebar").addEventListener("click", () => sidebar.classList.add("active"));
+    document.getElementById("closeSidebar").addEventListener("click", () => sidebar.classList.remove("active"));
+  </script>
+</body>
+</html>

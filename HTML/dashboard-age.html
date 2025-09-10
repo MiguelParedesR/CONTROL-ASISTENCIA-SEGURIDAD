@@ -1,83 +1,84 @@
-<!-- DASHBOARD-AGE.HTML -->
-
+<!-- dashboard-age.html -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard Agente - TPP</title>
-  <link rel="stylesheet" href="../css/dashboard-age.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Marcación de Asistencia</title>
+  <link rel="stylesheet" href="../CSS/dashboard-age.css">
+  <script type="module" src="../config.js"></script>
 </head>
 <body>
-  <!-- Contenedor de notificaciones -->
-  <div id="toastContainer" class="toast-container"></div>
+  <div id="toastContainer"></div>
 
-  <div class="container">
-    <header>
-      <h1>Dashboard Agente TPP</h1>
-      <div id="reloj" class="relojStyle">--:--:--</div>
+  <main class="container">
+    <header class="header">
+      <h1>Marcación de Asistencia</h1>
+      <div class="reloj" id="reloj">--:--:--</div>
     </header>
 
-    <main>
-      <p id="msg" class="msg"></p>
-
-      <div class="form-group">
-        <label for="local">Selecciona tu local:</label>
+    <section class="card">
+      <div class="field">
+        <label for="local">Local</label>
+        <!-- 🔹 Incluye ANEXO -->
         <select id="local">
+          <option value="" disabled selected>Selecciona un local</option>
           <option value="TPP1">TPP1</option>
           <option value="TPP2">TPP2</option>
           <option value="TPP3">TPP3</option>
           <option value="TPP4">TPP4</option>
+          <option value="ANEXO">ANEXO</option>
         </select>
       </div>
 
-      <div class="form-group">
-        <label for="puesto">Puesto:</label>
-        <input type="text" id="puesto" placeholder="Nombre del puesto">
-      </div>
-
-      <div class="form-group">
-        <label for="observacion">Observación (opcional):</label>
-        <textarea id="observacion" placeholder="Ingresa alguna observación"></textarea>
-      </div>
-
-      <div class="buttons">
-        <button id="btnIngreso">Marcar Ingreso</button>
-        <button id="btnSalida" class="hidden">Marcar Salida</button>
-      </div>
-    </main>
-  </div>
-
-  <!-- Modal salida anticipada -->
-  <div id="modalSalida" class="modal hidden">
-    <div class="modal-content">
-      <h3>Registro de salida anticipada</h3>
-      <p>No has cumplido tus 12 horas de turno. Por favor, ingresa una observación:</p>
-
-      <div class="form-group">
-        <textarea id="observacionSalida" placeholder="Observación obligatoria"></textarea>
-      </div>
-
-      <div class="form-group">
-        <label for="operadorControl">Operador de control:</label>
-        <select id="operadorControl">
-          <option value="" disabled selected>Selecciona un operador</option>
-          <!-- opciones se cargarán dinámicamente desde Supabase -->
+      <div class="field">
+        <label for="puesto">Puesto</label>
+        <!-- 🔹 Ahora es un SELECT dependiente del local -->
+        <select id="puesto" disabled>
+          <option value="" disabled selected>Selecciona un local primero</option>
         </select>
+        <small class="hint">Los puestos se cargarán según el local seleccionado.</small>
       </div>
 
-      <div class="form-group hidden" id="nuevoOperadorGroup">
-        <input type="text" id="nuevoOperador" placeholder="Nombre del operador">
+      <div class="field">
+        <label for="observacion">Observación (opcional)</label>
+        <textarea id="observacion" rows="2" placeholder="Escribe una observación..."></textarea>
       </div>
 
-      <div class="modal-buttons">
-        <button id="btnConfirmarSalida">Confirmar salida</button>
-        <button id="btnCancelar">Cancelar</button>
+      <div class="actions">
+        <button id="btnIngreso" class="btn btn-primary">Marcar Ingreso</button>
+        <button id="btnSalida" class="btn btn-danger hidden">Marcar Salida</button>
+      </div>
+    </section>
+
+    <!-- Modal de salida anticipada -->
+    <div id="modalSalida" class="modal hidden">
+      <div class="modal-content">
+        <h3>Salida anticipada</h3>
+        <div class="field">
+          <label for="operadorControl">Operador de control</label>
+          <select id="operadorControl">
+            <option value="" disabled selected>Selecciona un operador</option>
+            <!-- opciones por JS -->
+            <option value="Otro">Agregar otro operador</option>
+          </select>
+        </div>
+        <div class="field hidden" id="nuevoOperadorWrapper">
+          <label for="nuevoOperador">Nuevo operador</label>
+          <input id="nuevoOperador" type="text" placeholder="Nombre del operador" />
+        </div>
+        <div class="field">
+          <label for="observacionSalida">Observación</label>
+          <textarea id="observacionSalida" rows="3" placeholder="Describe el motivo..."></textarea>
+        </div>
+        <div class="actions">
+          <button id="btnConfirmarSalida" class="btn btn-primary">Confirmar</button>
+          <button id="btnCancelar" class="btn btn-ghost">Cancelar</button>
+        </div>
       </div>
     </div>
-  </div>
+  </main>
 
-  <!-- JS del dashboard -->
-  <script type="module" src="../js/dashboard-age.js"></script>
+  <script type="module" src="../JS/dashboard-age.js"></script>
 </body>
 </html>

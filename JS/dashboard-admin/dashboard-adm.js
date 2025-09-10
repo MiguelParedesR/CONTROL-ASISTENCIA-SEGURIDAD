@@ -1,52 +1,326 @@
-// DASHBOARD-ADM.JS
-
-
-// Inicializar Supabase
+// /JS/dashboard-admin/dashboard-adm.js
 import { supabase } from "../../config.js";
 
+/* ===========================
+   Refs DOM
+=========================== */
+const localesGrid = document.getElementById("localesGrid");
+const agentesSection = document.getElementById("agentesSection");
+const agentesTitulo = document.getElementById("agentesTitulo");
+const agentesGrid = document.getElementById("agentesGrid");
+const badgeFaltan = document.getElementById("badgeFaltan");
 
-// Contenedor de tarjetas
-const tarjetasLocales = document.getElementById("tarjetasLocales");
+const turnoModal = document.getElementById("turnoModal");
+const turnoModalLocal = document.getElementById("turnoModalLocal");
+const btnTurnoDia = document.getElementById("btnTurnoDia");
+const btnTurnoNoche = document.getElementById("btnTurnoNoche");
+const turnoModalClose = document.getElementById("turnoModalClose");
 
-// Función para cargar el resumen de agentes activos
-async function cargarTarjetas() {
-  const hoy = new Date().toISOString().split("T")[0];
+const lightbox = document.getElementById("lightbox");
+const lightboxImg = document.getElementById("lightboxImg");
+const lightboxClose = document.getElementById("lightboxClose");
 
-  const { data: asistencias, error } = await supabase
-    .from("asistencias")
-    .select("id, local, hora_ingreso, hora_salida")
-    .eq("fecha_ingreso", hoy);
+/* ===========================
+   Estado
+=========================== */
+let locales = [];               // [{id, codigo, nombre}]
+let turnosBase = [];            // [{id, codigo, hora_inicio, hora_fin}]
+let puestosPorLocal = [];       // [{id, nombre, local_id}]
+let reglasHorario = [];         // [{puesto_id, dia_semana, turno_base_id, horas_programadas, requiere_sustento_anticipada}]
+let dotaciones = [];            // [{puesto_id, turno_base_id, cantidad}]
+
+let localSeleccionado = null;   // {id, codigo, nombre}
+let turnoSeleccionado = null;   // 'DIA' | 'NOCHE'
+
+/* ===========================
+   Helpers
+=========================== */
+function hoyISO() {
+  const d = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
+  return d.toISOString().split("T")[0];
+}
+function dowPE() {
+  // 0=Dom, 1=Lu ... 6=Sa
+  const d = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
+  return d.getDay();
+}
+function labelTurno(codigo) {
+  return codigo === "NOCHE" ? "Noche" : "Mañana";
+}
+function dentroTurno(horaEntrada, turno) {
+  // Se usa sólo para ordenar/etiquetar en front; el filtro real lo hace SQL con .or()
+  if (!horaEntrada) return false;
+  const h = horaEntrada.slice(0,5);
+  if (turno === "DIA")  return h >= "07:00" && h < "19:00";
+  if (turno === "NOCHE") return (h >= "19:00") || (h < "07:00");
+  return false;
+}
+function getHorasFijas(localCodigo, puestoNombre, turnoCodigo) {
+  // 1) localizar puesto_servicio por (local, nombre)
+  const local = locales.find(l => l.codigo === localCodigo);
+  if (!local) return null;
+  const puesto = puestosPorLocal.find(p => p.local_id === local.id && p.nombre === puestoNombre);
+  if (!puesto) return null;
+
+  // 2) turno_base_id por codigo
+  const tb = turnosBase.find(t => t.codigo === turnoCodigo);
+  if (!tb) return null;
+
+  // 3) día semana actual
+  const dia = dowPE();
+
+  // 4) buscar regla
+  const regla = reglasHorario.find(r => r.puesto_id === puesto.id && r.turno_base_id === tb.id && r.dia_semana === dia);
+  return regla ? regla.horas_programadas : null;
+}
+function sumDotacionLocalTurno(localCodigo, turnoCodigo) {
+  const local = locales.find(l => l.codigo === localCodigo);
+  if (!local) return 0;
+  const tb = turnosBase.find(t => t.codigo === turnoCodigo);
+  if (!tb) return 0;
+
+  // Sumar cantidad de todas las dotaciones cuyo puesto pertenece al local y turno coincide
+  const puestosLocal = puestosPorLocal.filter(p => p.local_id === local.id).map(p => p.id);
+  return dotaciones
+    .filter(d => puestosLocal.includes(d.puesto_id) && d.turno_base_id === tb.id)
+    .reduce((acc, d) => acc + (Number(d.cantidad) || 0), 0);
+}
+function initials(nombre = "") {
+  const parts = nombre.trim().split(/\s+/);
+  const ini = parts.slice(0,2).map(p => p[0]?.toUpperCase() || "").join("");
+  return ini || "A";
+}
+
+/* ===========================
+   Carga de catálogos
+=========================== */
+async function cargarCatalogos() {
+  // Locales
+  {
+    const { data, error } = await supabase.from("locales").select("id, codigo, nombre").order("codigo", { ascending: true });
+    if (error) throw error;
+    locales = data || [];
+  }
+  // Turnos base
+  {
+    const { data, error } = await supabase.from("turnos_base").select("id, codigo, hora_inicio, hora_fin");
+    if (error) throw error;
+    turnosBase = data || [];
+  }
+  // Puestos por local
+  {
+    const { data, error } = await supabase.from("puestos_servicio").select("id, nombre, local_id");
+    if (error) throw error;
+    puestosPorLocal = data || [];
+  }
+  // Reglas horario
+  {
+    const { data, error } = await supabase.from("reglas_horario_puesto")
+      .select("id, puesto_id, dia_semana, turno_base_id, horas_programadas, requiere_sustento_anticipada");
+    if (error) throw error;
+    reglasHorario = data || [];
+  }
+  // Dotaciones
+  {
+    const { data, error } = await supabase.from("dotaciones_turno")
+      .select("puesto_id, turno_base_id, cantidad");
+    if (error) throw error;
+    dotaciones = data || [];
+  }
+}
+
+/* ===========================
+   UI: tarjetas locales
+=========================== */
+async function renderLocales() {
+  localesGrid.innerHTML = "";
+
+  for (const loc of locales) {
+    const activos = await contarActivosLocal(loc.codigo);
+    const card = document.createElement("div");
+    card.className = "local-card";
+    card.innerHTML = `
+      <div class="local-title">${loc.codigo}</div>
+      <div class="local-subtitle">${loc.nombre}</div>
+      <div class="local-meta" style="display:flex;align-items:center;justify-content:space-between;margin-top:.5rem;">
+        <span class="badge success">Activos: ${activos}</span>
+        <span class="badge info">Turnos: 2</span>
+      </div>
+    `;
+    card.addEventListener("click", () => {
+      localSeleccionado = loc;
+      abrirModalTurno(loc);
+    });
+    localesGrid.appendChild(card);
+  }
+}
+async function contarActivosLocal(localCodigo) {
+  // Usa la vista asistencias_dashboard_hoy (más simple para el front)
+  // estado = 'Activado'
+  const { count, error } = await supabase
+    .from("asistencias_dashboard_hoy")
+    .select("*", { count: "exact", head: true })
+    .eq("local", localCodigo)
+    .eq("estado", "Activado");
 
   if (error) {
-    console.error("Error al cargar tarjetas:", error);
+    console.warn("No se pudo contar activos:", error);
+    return 0;
+  }
+  return count || 0;
+}
+
+/* ===========================
+   Modal de turno
+=========================== */
+function abrirModalTurno(loc) {
+  turnoModalLocal.textContent = `Local: ${loc.codigo} — ${loc.nombre}`;
+  turnoModal.classList.remove("hidden");
+}
+function cerrarModalTurno() {
+  turnoModal.classList.add("hidden");
+}
+btnTurnoDia.addEventListener("click", async () => {
+  turnoSeleccionado = "DIA";
+  await mostrarAgentesLocalTurno(localSeleccionado, turnoSeleccionado);
+  cerrarModalTurno();
+});
+btnTurnoNoche.addEventListener("click", async () => {
+  turnoSeleccionado = "NOCHE";
+  await mostrarAgentesLocalTurno(localSeleccionado, turnoSeleccionado);
+  cerrarModalTurno();
+});
+turnoModalClose.addEventListener("click", cerrarModalTurno);
+
+/* ===========================
+   Agentes por local/turno
+=========================== */
+async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
+  if (!loc) return;
+  const hoy = hoyISO();
+
+  // Filtro por turno usando OR en PostgREST
+  // DIA: hora_entrada >= 07:00 AND < 19:00
+  // NOCHE: hora_entrada >= 19:00 OR < 07:00
+  let query = supabase
+    .from("asistencias_dashboard_hoy")
+    .select("*")
+    .eq("local", loc.codigo)
+    .or(`fecha.eq.${hoy},hora_salida.is.null`); // seguridad adicional (vista ya lo maneja)
+
+  if (turnoCodigo === "DIA") {
+    query = query.gte("hora_entrada", "07:00:00").lt("hora_entrada", "19:00:00");
+  } else {
+    // PostgREST OR: hora_entrada >= 19:00 OR hora_entrada < 07:00
+    query = query.or("hora_entrada.gte.19:00:00,hora_entrada.lt.07:00:00");
+  }
+
+  const { data: agentes, error } = await query
+    .order("hora_entrada", { ascending: true });
+
+  if (error) {
+    console.error("Error cargando agentes del local/turno:", error);
+    agentesSection.classList.remove("hidden");
+    agentesTitulo.textContent = `${loc.codigo} — Turno ${labelTurno(turnoCodigo)}`;
+    agentesGrid.innerHTML = `<div class="empty">Error cargando agentes</div>`;
+    badgeFaltan.textContent = `Faltan 0`;
     return;
   }
 
-  // Contar activos por local
-  const conteo = { TPP1: 0, TPP2: 0, TPP3: 0, TPP4: 0 };
+  // Dotación objetivo para el local/turno
+  const dotObj = sumDotacionLocalTurno(loc.codigo, turnoCodigo);
+  const activosTurno = (agentes || []).filter(a => a.estado === "Activado" && dentroTurno(a.hora_entrada, turnoCodigo)).length;
+  const faltan = Math.max(0, dotObj - activosTurno);
 
-  asistencias.forEach(a => {
-    if (a.hora_ingreso && !a.hora_salida && conteo[a.local] !== undefined) {
-      conteo[a.local]++;
-    }
-  });
+  agentesSection.classList.remove("hidden");
+  agentesTitulo.textContent = `Agentes en ${loc.codigo} — Turno ${labelTurno(turnoCodigo)}`;
+  badgeFaltan.textContent = `Faltan ${faltan}`;
 
-  // Renderizar tarjetas
-  tarjetasLocales.innerHTML = `
-    <div class="tarjeta tpp1"><h2>TPP1</h2><p>${conteo.TPP1}</p></div>
-    <div class="tarjeta tpp2"><h2>TPP2</h2><p>${conteo.TPP2}</p></div>
-    <div class="tarjeta tpp3"><h2>TPP3</h2><p>${conteo.TPP3}</p></div>
-    <div class="tarjeta tpp4"><h2>TPP4</h2><p>${conteo.TPP4}</p></div>
-  `;
+  // Render cards
+  agentesGrid.innerHTML = "";
+  if (!agentes || agentes.length === 0) {
+    agentesGrid.innerHTML = `<div class="empty">No hay agentes para este turno</div>`;
+    return;
+  }
+
+  for (const a of agentes) {
+    // Horas fijas desde reglas
+    const horasFijas = getHorasFijas(loc.codigo, a.puesto, turnoCodigo);
+    const horasStr = horasFijas ? `${Number(horasFijas)}h` : "—";
+
+    const puntual = (a.observacion || "").toLowerCase() === "puntual";
+    const pillPuntual = puntual
+      ? `<span class="pill green">Puntual</span>`
+      : `<span class="pill red">Tardanza</span>`;
+
+    const foto = a.foto_url && a.foto_url.trim().length > 0 ? a.foto_url : null;
+    const ini = initials(a.agente);
+
+    const card = document.createElement("div");
+    card.className = "agente-card";
+    card.innerHTML = `
+      <div class="agent-photo" data-foto="${foto || ""}" title="Ver foto">
+        ${
+          foto
+            ? `<img src="${foto}" alt="${a.agente}" />`
+            : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#475569;background:#e2e8f0;border-radius:12px;">${ini}</div>`
+        }
+      </div>
+      <div class="agent-info">
+        <h3 class="agent-name">${a.agente || "Desconocido"}</h3>
+        <div class="agent-role">${a.puesto || "-"}</div>
+        <div class="agent-meta">
+          <span class="pill blue">Horas fijas: ${horasStr}</span>
+          <span class="pill">Entrada: ${a.hora_entrada?.slice(0,5) || "-"}</span>
+          ${pillPuntual}
+          <span class="pill">Trabajadas: ${a.horas_trabajadas ?? 0}h</span>
+        </div>
+      </div>
+    `;
+
+    // Lightbox click
+    const ph = card.querySelector(".agent-photo");
+    ph.addEventListener("click", () => {
+      const url = ph.getAttribute("data-foto");
+      if (url) {
+        lightboxImg.src = url;
+        lightbox.classList.remove("hidden");
+      }
+    });
+
+    agentesGrid.appendChild(card);
+  }
 }
 
-// Escuchar cambios en tiempo real
-supabase
-  .channel("asistencias-tarjetas")
-  .on("postgres_changes", { event: "*", schema: "public", table: "asistencias" }, () => {
-    cargarTarjetas();
-  })
-  .subscribe();
+/* ===========================
+   Lightbox
+=========================== */
+lightboxClose.addEventListener("click", () => lightbox.classList.add("hidden"));
+lightbox.addEventListener("click", (e) => {
+  if (e.target === lightbox) lightbox.classList.add("hidden");
+});
 
-// Ejecutar al cargar la página
-document.addEventListener("DOMContentLoaded", cargarTarjetas);
+/* ===========================
+   Init
+=========================== */
+document.addEventListener("DOMContentLoaded", async () => {
+  try {
+    await cargarCatalogos();
+    await renderLocales();
+
+    // Suscripción en vivo para refrescar el tablero
+    supabase
+      .channel("asistencias-cambios-dashboard")
+      .on("postgres_changes", { event: "*", schema: "public", table: "asistencias" }, async () => {
+        // refrescar contadores de locales y, si hay turno abierto, el listado
+        await renderLocales();
+        if (localSeleccionado && turnoSeleccionado) {
+          await mostrarAgentesLocalTurno(localSeleccionado, turnoSeleccionado);
+        }
+      })
+      .subscribe();
+  } catch (err) {
+    console.error("Error inicializando Panel de Activos:", err);
+    localesGrid.innerHTML = `<div class="empty">Error cargando locales</div>`;
+  }
+});

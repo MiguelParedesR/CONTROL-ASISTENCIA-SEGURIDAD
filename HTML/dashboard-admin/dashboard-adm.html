@@ -1,10 +1,12 @@
+<!-- /dashboard-admin/dashboard-adm.html -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Dashboard Administrador</title>
+  <title>Panel de Agentes Activos</title>
   <link rel="stylesheet" href="../../CSS/dashboard-admin/dashboard-adm.css">
+  <script type="module" src="../../config.js"></script>
 </head>
 <body>
   <!-- Sidebar -->
@@ -14,9 +16,10 @@
       <button class="close-btn" id="closeSidebar">&times;</button>
     </div>
     <ul class="sidebar-menu">
-      <li><a href="dashboard-adm.html">Panel de agentes activos</a></li>
-      <li><a href="agentes.html" class="active">Búsqueda de agentes</a></li>
+      <li><a href="dashboard-adm.html" class="active">Panel de agentes activos</a></li>
+      <li><a href="agentes.html">Búsqueda de agentes</a></li>
       <li><a href="excel.html">Reportes</a></li>
+      <li><a href="config-servicio.html">Config. Servicio</a></li>
     </ul>
   </aside>
 
@@ -25,27 +28,54 @@
     <!-- Topbar móvil -->
     <header class="topbar">
       <button class="menu-btn" id="openSidebar">&#9776;</button>
-      <h1>Dashboard Administrador</h1>
+      <h1>Panel de Agentes Activos</h1>
     </header>
 
-    <!-- Panel de tarjetas -->
     <section class="content-section">
-      <h2>Agentes activos por local</h2>
-      <div id="tarjetasLocales" class="tarjetas-grid">
-        <!-- Tarjetas dinámicas aquí -->
+      <div class="locales-grid" id="localesGrid">
+        <!-- Tarjetas de locales dinamicamente -->
+      </div>
+
+      <!-- Modal de turno -->
+      <div class="modal hidden" id="turnoModal">
+        <div class="modal-content">
+          <h3>¿Qué turno deseas ver?</h3>
+          <p id="turnoModalLocal" class="subtle"></p>
+          <div class="turno-buttons">
+            <button id="btnTurnoDia">Mañana (07:00 - 19:00)</button>
+            <button id="btnTurnoNoche">Noche (19:00 - 07:00)</button>
+          </div>
+          <button class="modal-close" id="turnoModalClose">Cerrar</button>
+        </div>
+      </div>
+
+      <!-- Sección de tarjetas de agentes -->
+      <div class="agentes-section hidden" id="agentesSection">
+        <div class="agentes-header">
+          <h2 id="agentesTitulo">Agentes en TPP1 - Turno Mañana</h2>
+          <span class="badge info" id="badgeFaltan" title="Comparado contra dotación declarada">Faltan 0</span>
+        </div>
+        <div class="agentes-grid" id="agentesGrid">
+          <!-- Cards de agentes -->
+        </div>
       </div>
     </section>
   </div>
+
+  <!-- Lightbox para imagen -->
+  <div id="lightbox" class="lightbox hidden">
+    <span class="lightbox-close" id="lightboxClose">&times;</span>
+    <img class="lightbox-image" id="lightboxImg" src="" alt="Foto del agente" />
+  </div>
+
+  <script type="module" src="../../JS/dashboard-admin/dashboard-adm.js"></script>
   <script>
-    
     // Control sidebar
     const sidebar = document.getElementById("sidebar");
     const openBtn = document.getElementById("openSidebar");
     const closeBtn = document.getElementById("closeSidebar");
-
     openBtn.addEventListener("click", () => sidebar.classList.add("active"));
     closeBtn.addEventListener("click", () => sidebar.classList.remove("active"));
   </script>
-  <script type="module" src="../../JS/dashboard-admin/dashboard-adm.js"></script>
 </body>
 </html>
