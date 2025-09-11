@@ -32,6 +32,9 @@ let dotaciones = [];            // [{puesto_id, turno_base_id, cantidad_agentes}
 let localSeleccionado = null;   // {id, codigo, nombre}
 let turnoSeleccionado = null;   // 'DIA' | 'NOCHE'
 
+// Timer global para actualizar "Trabajadas" en vivo
+let liveTickerId = null;
+
 /* ===========================
    Helpers
 =========================== */
@@ -39,9 +42,27 @@ function hoyISO() {
   const d = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
   return d.toISOString().split("T")[0];
 }
+function nowLima() {
+  return new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
+}
+function toLimaDateFromParts(fechaISO, horaHHMM) {
+  const base = `${fechaISO}T${(horaHHMM || "00:00").slice(0,5)}:00`;
+  // Parsea como local y convierte a "equivalente" en Lima para evitar desfases TZ
+  return new Date(new Date(base).toLocaleString("en-US", { timeZone: "America/Lima" }));
+}
+function diffHHMMDesde(fechaISO, horaHHMM) {
+  const start = toLimaDateFromParts(fechaISO, horaHHMM);
+  const now = nowLima();
+  let ms = now - start;
+  if (ms < 0) ms = 0;
+  const totalMin = Math.floor(ms / 60000);
+  const hh = Math.floor(totalMin / 60);
+  const mm = totalMin % 60;
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+}
 function dowPE() {
   // 0=Dom, 1=Lu ... 6=Sa
-  const d = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
+  const d = nowLima();
   return d.getDay();
 }
 function labelTurno(codigo) {
@@ -258,6 +279,8 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
   agentesGrid.innerHTML = "";
   if (agentesActivos.length === 0) {
     agentesGrid.innerHTML = `<div class="empty">No hay agentes activos en este turno</div>`;
+    // Aunque no haya cards, mantenemos el ticker sin hacer nada
+    ensureLiveTicker();
     return;
   }
 
@@ -272,6 +295,9 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
 
     const foto = a.foto_url && a.foto_url.trim().length > 0 ? a.foto_url : null;
     const ini = initials(a.agente);
+
+    // Cálculo inicial de trabajadas (live para activos sin salida)
+    const liveHHMM = diffHHMMDesde(a.fecha, a.hora_entrada);
 
     const card = document.createElement("div");
     card.className = "agente-card";
@@ -290,7 +316,10 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
           <span class="pill blue">Horas fijas: ${horasStr}</span>
           <span class="pill">Entrada: ${a.hora_entrada?.slice(0,5) || "-"}</span>
           ${pillPuntual}
-          <span class="pill">Trabajadas: ${a.horas_trabajadas ?? 0}h</span>
+          <span class="pill worked-time"
+                data-live="1"
+                data-fecha="${a.fecha || hoyISO()}"
+                data-hora="${(a.hora_entrada || '').slice(0,5)}">Trabajadas: ${liveHHMM} h</span>
         </div>
       </div>
     `;
@@ -306,6 +335,37 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
 
     agentesGrid.appendChild(card);
   }
+
+  // Activar/asegurar el ticker en vivo (actualiza cada minuto)
+  ensureLiveTicker();
+}
+
+/* ===========================
+   Live "Trabajadas" ticker
+=========================== */
+function updateLiveWorkedTimes() {
+  const nodes = agentesGrid.querySelectorAll('.worked-time[data-live="1"]');
+  nodes.forEach(node => {
+    const fecha = node.getAttribute("data-fecha") || hoyISO();
+    const hora = node.getAttribute("data-hora") || "00:00";
+    const hhmm = diffHHMMDesde(fecha, hora);
+    node.textContent = `Trabajadas: ${hhmm} h`;
+  });
+}
+function ensureLiveTicker() {
+  // Refresca ahora
+  updateLiveWorkedTimes();
+
+  // Si ya existe el intervalo, no creamos otro
+  if (liveTickerId !== null) return;
+
+  // Alinear inicio al próximo minuto exacto para que el ticking sea "limpio"
+  const now = nowLima();
+  const msToNextMinute = (60 - now.getSeconds()) * 1000 - now.getMilliseconds();
+  setTimeout(() => {
+    updateLiveWorkedTimes();
+    liveTickerId = setInterval(updateLiveWorkedTimes, 60 * 1000);
+  }, Math.max(0, msToNextMinute));
 }
 
 /* ===========================
