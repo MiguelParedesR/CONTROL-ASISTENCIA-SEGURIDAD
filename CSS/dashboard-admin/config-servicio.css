@@ -1,122 +1,220 @@
-/* dashboard-admin/config-servicio.css */
+/* /CSS/dashboard-admin/config-servicio.css */
 @import url("dashboard-adm.css");
-/* Base */
-:root {
-  --blue: #4a90e2;
-  --blue-dark: #357ab7;
-  --green: #2ecc71;
-  --red: #e74c3c;
-  --gray: #6c757d;
-  --bg: #f5f7fb;
+
+/* =========================================================================
+   BASE / LAYOUT
+   - Heredamos el sidebar y la topbar de dashboard-adm.css (dark, 260px).
+   - Aquí SOLO afinamos detalles del main y contenedores.
+   ========================================================================= */
+
+:root{
+  --blue:#4c6fff;
+  --blue-dark:#2f54eb;
+  --green:#22c55e;
+  --red:#ef4444;
+  --gray:#6b7280;
+  --bg:#f5f7fb;
+  --card:#ffffff;
+  --bd:#e5e7eb;
 }
 
-body {
-  margin: 0;
-  font-family: system-ui, -apple-system, Arial, sans-serif;
-  background: var(--bg);
-  color: #2c3e50;
+html, body{
+  margin:0;
+  background:var(--bg);
+  color:#111827;
+  font-family:system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
 }
 
-/* Sidebar (reutiliza estilo si ya lo tienes) */
-.sidebar {
-  position: fixed; left: 0; top: 0; bottom: 0;
-  width: 260px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.08);
-  transform: translateX(-100%); transition: transform .2s ease;
-  z-index: 50;
+/* Mantener mismo comportamiento que en el dashboard:
+   - Desktop: sidebar visible -> empujar contenido
+   - Mobile: sidebar oculto -> contenido a 0 */
+.main-content{
+  margin-left:260px;     /* igual que dashboard-adm.css */
+  padding:24px;
 }
-.sidebar.active { transform: translateX(0); }
-.sidebar-header { display:flex; align-items:center; justify-content:space-between; padding: 1rem; border-bottom: 1px solid #eee; }
-.sidebar-header h2 { margin: 0; font-size: 1.1rem; }
-.sidebar-menu { list-style: none; margin: 0; padding: .5rem 0; }
-.sidebar-menu li a { display:block; padding: .8rem 1rem; color:#34495e; text-decoration:none; border-left: 3px solid transparent; }
-.sidebar-menu li a.active, .sidebar-menu li a:hover { background:#f7f9fc; border-left-color: var(--blue); }
-
-.close-btn, .menu-btn {
-  background: none; border: none; font-size: 1.4rem; cursor: pointer; color:#34495e;
+@media (max-width: 960px){
+  .main-content{ margin-left:0; padding:16px; }
 }
 
-/* Main */
-.main-content { margin-left: 0; padding: 1rem; }
-@media (min-width: 900px) {
-  .main-content { margin-left: 260px; padding: 2rem; }
+/* Contenedor principal tipo card */
+.container{
+  margin-top: 8px;
+  background:var(--card);
+  border:1px solid var(--bd);
+  border-radius:16px;
+  padding:16px;
+  box-shadow:0 4px 16px rgba(20, 30, 80, .04);
 }
 
-.topbar { display:flex; align-items:center; gap:1rem; }
-.topbar h1 { margin: 0; font-size: 1.4rem; }
+/* Topbar (botón menú se hereda del dashboard) */
+.topbar{ display:flex; align-items:center; gap:10px; }
+.topbar h1{ margin:0; font-size:1.25rem; font-weight:800; color:#0f172a; }
 
-.container {
-  margin-top: 1rem; background:#fff; border-radius: 12px; padding: 1.2rem;
-  box-shadow: 0 6px 18px rgba(0,0,0,0.06);
+/* =========================================================================
+   TOASTS (compatible con id y class)
+   ========================================================================= */
+#toastContainer,
+.toast-container{
+  position:fixed;
+  top:20px;
+  right:20px;
+  z-index:2000;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  pointer-events:none;
+}
+.toast{
+  pointer-events:auto;
+  padding:12px 16px;
+  border-radius:10px;
+  font-size:14px;
+  font-weight:700;
+  color:#fff;
+  min-width:260px;
+  max-width:360px;
+  box-shadow:0 10px 24px rgba(0,0,0,0.18);
+  backdrop-filter:saturate(140%) blur(6px);
+  animation: toastIn .25s ease-out, toastOut .4s ease-in 3.2s forwards;
+}
+.toast.success{ background: rgba(34,197,94,.95); }
+.toast.error{   background: rgba(239,68,68,.95); }
+.toast.info{    background: rgba(76,111,255,.95); }
+.toast.warning{ background: rgba(245,158,11,.95); }
+
+@keyframes toastIn{
+  from{ opacity:0; transform:translate3d(14px,-10px,0) scale(.98); }
+  to{   opacity:1; transform:translate3d(0,0,0) scale(1); }
+}
+@keyframes toastOut{
+  to{ opacity:0; transform:translate3d(0,-10px,0) scale(.98); }
 }
 
-/* Toasts */
-.toast-container {
-  position: fixed; top: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 2000;
+@media (max-width: 480px){
+  #toastContainer, .toast-container{ top:12px; right:12px; gap:8px; }
+  .toast{ min-width:220px; max-width:88vw; padding:10px 14px; border-radius:8px; font-size:13px; }
 }
-.toast {
-  padding: 10px 14px; border-radius: 8px; color:#fff; font-size: .9rem; min-width: 240px;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.15); opacity: 0; transform: translateY(-10px);
-  animation: tFade .3s ease forwards;
+
+/* =========================================================================
+   TABS
+   ========================================================================= */
+.tabs{
+  display:flex; gap:.5rem; margin: 6px 0 12px; border-bottom:1px solid #eef2f7;
 }
-.toast.success { background: var(--green); }
-.toast.error { background: var(--red); }
-.toast.info { background: var(--blue); }
-.toast.warning { background: #f39c12; }
-
-@keyframes tFade { to { opacity: 1; transform: translateY(0); } }
-
-/* Tabs */
-.tabs { display: flex; gap: .5rem; margin-bottom: 1rem; border-bottom: 1px solid #eee; }
-.tab-btn {
-  border: none; background: none; padding: .75rem 1rem; cursor: pointer; border-bottom: 3px solid transparent;
-  font-weight: 600; color: #5a6b7b;
+.tab-btn{
+  border:none; background:transparent; cursor:pointer;
+  padding:.75rem 1rem; border-bottom:3px solid transparent; border-radius:8px 8px 0 0;
+  font-weight:800; color:#475569;
 }
-.tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); }
-.tab-panel { display:none; }
-.tab-panel.active { display:block; }
+.tab-btn:hover{ background:#f8fafc; }
+.tab-btn.active{ color:#1f2d3d; border-bottom-color: var(--blue); background:#f5f7ff; }
 
-.panel-header { display:flex; align-items:center; justify-content: space-between; gap:1rem; margin-bottom: .6rem; }
+.tab-panel{ display:none; }
+.tab-panel.active{ display:block; }
 
-/* Buttons */
-.btn { padding: .6rem .9rem; border-radius: 8px; border: 1px solid #dfe6ee; background: #f7f9fc; cursor: pointer; }
-.btn:hover { background: #edf3fb; }
-.btn.primary { background: var(--blue); border-color: var(--blue); color:#fff; }
-.btn.primary:hover { background: var(--blue-dark); }
-
-/* Filters */
-.filters {
-  display: flex; gap: .8rem; align-items: center; padding: .8rem; background: #f8fafc; border-radius: 10px; margin-bottom: .8rem;
+/* Cabecera interna de cada panel (título + acciones) */
+.panel-header{
+  display:flex; align-items:center; justify-content:space-between; gap:12px; margin:10px 0 8px;
 }
-.filters select, .filters input {
-  padding: .55rem .7rem; border-radius: 8px; border: 1px solid #d6dde6; background: #fff;
-}
-.grid-3 { display:grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
-.align-end { display:flex; align-items: flex-end; }
 
-/* Table */
-.table-wrap { overflow-x:auto; border-radius: 12px; border: 1px solid #eef1f6; }
-table { width:100%; border-collapse: collapse; }
-table th, table td { padding: 12px 14px; border-bottom: 1px solid #eef1f6; text-align: left; font-size: .95rem; }
-table thead th { background: #f4f6f9; color: #3c4a59; font-weight: 700; }
+/* =========================================================================
+   BOTONES
+   ========================================================================= */
+.btn{
+  padding:.6rem .9rem; border-radius:10px; border:1px solid var(--bd);
+  background:#fff; color:#111827; cursor:pointer; font-weight:800;
+}
+.btn:hover{ filter:brightness(.98); }
+.btn.primary{ background:var(--blue); color:#fff; border-color:transparent; }
+.btn.primary:hover{ background:var(--blue-dark); }
+.btn.danger{ background:var(--red); color:#fff; border-color:transparent; }
+.btn.ghost{ background:#f8fafc; }
 
-/* Badges */
-.badge { padding: 3px 8px; border-radius: 999px; display: inline-block; font-size: .8rem; }
-.badge.ok { background: #e9f8f0; color: #1d9b58; border: 1px solid #bfead1; }
-.badge.off { background: #f2f3f5; color: #6a727c; border: 1px solid #e5e8ec; }
+/* =========================================================================
+   FILTROS
+   ========================================================================= */
+.filters{
+  display:flex; flex-wrap:wrap; gap:.8rem; align-items:center;
+  padding:.8rem; background:#f8fafc; border:1px solid #eef2f7; border-radius:12px; margin-bottom:.8rem;
+}
+.filters select, .filters input{
+  padding:.55rem .7rem; border-radius:10px; border:1px solid #d6dde6; background:#fff;
+  font-weight:600;
+}
 
-/* Modal */
-.modal { position: fixed; inset:0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
-.modal.hidden { display: none; }
-.modal-content {
-  background:#fff; border-radius: 12px; padding: 1rem; width: min(620px, 92vw);
-  box-shadow: 0 10px 26px rgba(0,0,0,0.18);
+/* Grids de formulario */
+.grid-3{ display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; }
+.align-end{ display:flex; align-items:flex-end; }
+@media (max-width: 900px){ .grid-3{ grid-template-columns:1fr; } }
+
+/* =========================================================================
+   TABLAS
+   ========================================================================= */
+.table-wrap{
+  overflow:auto; border-radius:16px; border:1px solid #eef1f6; background:#fff;
 }
-.modal-content h3 { margin: 0 0 .6rem 0; }
-.form-grid {
-  display: grid; grid-template-columns: 1fr 1fr; gap: .8rem;
+table{ width:100%; border-collapse:collapse; }
+table thead th{
+  background:#f4f6f9; color:#1f2937; font-weight:900; text-transform:uppercase; letter-spacing:.02em;
+  font-size:.8rem;
 }
-.form-grid label { font-weight: 600; color: #34495e; font-size: .9rem; }
-.form-grid select, .form-grid input {
-  padding: .6rem; border-radius: 8px; border: 1px solid #d6dde6; background: #fff;
+table th, table td{ padding:12px 14px; border-bottom:1px solid #eef1f6; text-align:left; font-size:.95rem; }
+tbody tr:hover{ background:#f9fbff; }
+
+/* Badges de estado */
+.badge{ padding:4px 10px; border-radius:9999px; display:inline-flex; align-items:center; gap:6px; font-size:.8rem; font-weight:800; }
+.badge.ok{ background:#e8f5e9; color:#2e7d32; border:1px solid #c9e5cc; }
+.badge.off{ background:#f2f3f5; color:#6a727c; border:1px solid #e5e8ec; }
+
+/* =========================================================================
+   MODALES
+   ========================================================================= */
+.modal{
+  position:fixed; inset:0; background:rgba(2,8,23,.55);
+  display:flex; align-items:center; justify-content:center; z-index:1000;
 }
-.modal-actions { margin-top: .9rem; display:flex; gap: .6rem; justify-content: flex-end; }
+.modal.hidden{ display:none; }
+.modal-content{
+  background:#fff; border-radius:14px; padding:16px; width:min(720px, 94vw);
+  border:1px solid var(--bd);
+  box-shadow:0 20px 60px rgba(2,10,40,.25);
+}
+.modal-content h3{ margin:0 0 .6rem 0; font-size:1.1rem; font-weight:900; }
+
+.form-grid{
+  display:grid; grid-template-columns:1fr 1fr; gap:12px;
+}
+.form-grid label{ font-weight:800; color:#334155; font-size:.9rem; }
+.form-grid select, .form-grid input{
+  padding:.6rem; border-radius:10px; border:1px solid #d6dde6; background:#fff; font-weight:600;
+}
+.modal-actions{
+  margin-top:12px; display:flex; gap:10px; justify-content:flex-end;
+}
+
+/* Mini helpers */
+.muted{ color:#6b7280; font-size:.9rem; }
+.empty{ padding:18px; text-align:center; color:#64748b; }
+
+/* =========================================================================
+   SIDEBAR / MENÚ LATERAL
+   - No redefinimos .sidebar para no romper el estilo global (oscuro).
+   - Solo añadimos los toggles de mobile por si este HTML no los tenía.
+   ========================================================================= */
+
+/* Botones de menú (ya existen en dashboard-adm.css; los reiteramos por si el HTML de este módulo los necesita visibles) */
+.menu-btn{
+  display:none;
+}
+@media (max-width: 960px){
+  .menu-btn{
+    display:inline-flex; align-items:center; justify-content:center; padding:.4rem .6rem;
+    border:1px solid var(--bd); border-radius:8px; background:#fff;
+  }
+  /* El sidebar oscuro viene de dashboard-adm.css. Aquí sólo aseguramos que la clase .active lo muestre */
+  .sidebar{ transform:translateX(-100%); transition:transform .2s ease; }
+  .sidebar.active{ transform:translateX(0); z-index:1000; }
+}
+/* =========================================================================
+   FIN CSS BASE / LAYOUT
+   ========================================================================= */

@@ -375,7 +375,8 @@ async function deleteRegla(id) {
  * DOTACIÓN: Listar / Crear / Editar / Eliminar
  * ======================= */
 async function renderDotacion() {
-  let q = supabase.from("dotaciones_turno").select("id,puesto_id,turno_base_id,cantidad");
+  // 👇 OJO: usamos cantidad_agentes (nombre real en DB)
+  let q = supabase.from("dotaciones_turno").select("id,puesto_id,turno_base_id,cantidad_agentes");
   const localId = byId("filtroLocalDotacion").value || "";
   const puestoId = byId("filtroPuestoDotacion").value || "";
 
@@ -414,7 +415,7 @@ async function renderDotacion() {
       <td>${localName(p?.local_id)}</td>
       <td>${puestoName(d.puesto_id)}</td>
       <td>${turnoName(d.turno_base_id)}</td>
-      <td>${d.cantidad}</td>
+      <td>${d.cantidad_agentes}</td>
       <td>
         <button class="btn" data-action="edit" data-id="${d.id}">Editar</button>
         <button class="btn" data-action="del" data-id="${d.id}">Eliminar</button>
@@ -427,7 +428,7 @@ async function renderDotacion() {
       const id = btn.getAttribute("data-id");
       const action = btn.getAttribute("data-action");
       if (action === "edit") openModalDotacion(id);
-      if (action === "del") deleteDotacion(id);
+      if (action === "del") deleteDotacion(id); // ✅ ahora sí existe
     });
   });
 }
@@ -455,7 +456,7 @@ function openModalDotacion(id = null) {
     fillSelectPuestos(byId("md_puesto"), p?.local_id || "", false);
     byId("md_puesto").value = d.puesto_id;
     byId("md_turno").value = d.turno_base_id;
-    byId("md_cantidad").value = d.cantidad;
+    byId("md_cantidad").value = d.cantidad_agentes; // ✅
   } else {
     byId("md_cantidad").value = "1";
   }
@@ -466,13 +467,13 @@ async function saveDotacion() {
   const local_id = byId("md_local").value;
   const puesto_id = byId("md_puesto").value;
   const turno_base_id = byId("md_turno").value;
-  const cantidad = Number(byId("md_cantidad").value);
+  const cantidad_agentes = Number(byId("md_cantidad").value); // ✅ usar nombre real de la columna
 
   if (!local_id || !puesto_id || !turno_base_id) {
     showToast("Completa Local, Puesto y Turno", "warning");
     return;
   }
-  if (!(cantidad >= 0)) {
+  if (!(cantidad_agentes >= 0)) {
     showToast("Cantidad inválida", "warning");
     return;
   }
@@ -480,19 +481,28 @@ async function saveDotacion() {
   if (state.editDotacionId) {
     const { error } = await supabase
       .from("dotaciones_turno")
-      .update({ puesto_id, turno_base_id, cantidad })
+      .update({ puesto_id, turno_base_id, cantidad_agentes }) // ✅
       .eq("id", state.editDotacionId);
     if (error) { console.error(error); showToast(`Error actualizando dotación: ${error.message || ""}`, "error"); return; }
     showToast("Dotación actualizada", "success");
   } else {
     const { error } = await supabase
       .from("dotaciones_turno")
-      .insert([{ puesto_id, turno_base_id, cantidad }]);
+      .insert([{ puesto_id, turno_base_id, cantidad_agentes }]); // ✅
     if (error) { console.error(error); showToast(`Error creando dotación: ${error.message || ""}`, "error"); return; }
     showToast("Dotación creada", "success");
   }
 
   byId("modalDotacion").classList.add("hidden");
+  await renderDotacion();
+}
+
+// ✅ Faltaba esta función
+async function deleteDotacion(id) {
+  if (!confirm("¿Eliminar esta dotación?")) return;
+  const { error } = await supabase.from("dotaciones_turno").delete().eq("id", id);
+  if (error) { console.error(error); showToast(`No se pudo eliminar: ${error.message || ""}`, "error"); return; }
+  showToast("Dotación eliminada", "success");
   await renderDotacion();
 }
 
@@ -558,7 +568,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   wireRefreshers();
 
   // Cargar catálogos base (primero LOCALES, luego PUESTOS, luego TURNOS)
-  await loadLocales();   // ← si esto falla por RLS lo verás en el toast
+  await loadLocales();
   fillSelectLocales(byId("filtroLocalPuestos"), true);
   fillSelectLocales(byId("filtroLocalReglas"), true);
   fillSelectLocales(byId("filtroLocalDotacion"), true);
@@ -581,3 +591,4 @@ document.addEventListener("DOMContentLoaded", async () => {
   await renderReglas();
   await renderDotacion();
 });
+// finalconfig-servicio.js

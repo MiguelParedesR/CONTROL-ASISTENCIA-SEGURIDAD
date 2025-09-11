@@ -97,10 +97,7 @@ button:hover {
 /* Modal overlay */
 .modal {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
+  inset: 0;
   background: rgba(0,0,0,0.6);
   display: flex;
   align-items: center;
@@ -125,39 +122,80 @@ button:hover {
   justify-content: space-around;
 }
 
-/* 🎉 Toast Notifications */
+/* 🎉 Toast Notifications
+   Aplica tanto a #toastContainer (id usado en JS)
+   como a .toast-container (por compatibilidad) */
+#toastContainer,
 .toast-container {
   position: fixed;
   top: 20px;
   right: 20px;
+  left: auto;
   z-index: 2000;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  pointer-events: none; /* no bloquear clicks del formulario */
 }
 
+/* Variante opcional si algún día quieres centrar toasts:
+   <div id="toastContainer" class="toast-center"> */
+#toastContainer.toast-center,
+.toast-container.toast-center {
+  inset: 0;
+  margin: 0;
+  justify-content: center;
+  align-items: center;
+  right: auto;
+  top: auto;
+}
+
+/* Toast */
 .toast {
+  pointer-events: auto;
   padding: 12px 18px;
-  border-radius: 8px;
+  border-radius: 10px;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   color: #fff;
-  min-width: 250px;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.2);
-  animation: fadeIn 0.3s ease, fadeOut 0.5s ease 3s forwards;
+  min-width: 260px;
+  max-width: 360px;
+  box-shadow: 0 10px 24px rgba(0,0,0,0.18);
+  backdrop-filter: saturate(140%) blur(6px);
+  will-change: transform, opacity;
+  animation: toastIn .28s ease-out, toastOut .4s ease-in 3s forwards;
 }
 
-.toast.success { background-color: #2ecc71; }   /* Verde */
-.toast.error { background-color: #e74c3c; }     /* Rojo */
-.toast.warning { background-color: #f39c12; }   /* Amarillo */
-.toast.info { background-color: #3498db; }      /* Azul */
+.toast.success { background: rgba(46, 204, 113, 0.95); } /* Verde */
+.toast.error   { background: rgba(231, 76, 60, 0.95); }  /* Rojo  */
+.toast.warning { background: rgba(243, 156, 18, 0.95); } /* Amarillo */
+.toast.info    { background: rgba(52, 152, 219, 0.95); } /* Azul */
 
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(-10px); }
-  to { opacity: 1; transform: translateY(0); }
+/* Animaciones */
+@keyframes toastIn {
+  from { opacity: 0; transform: translate3d(14px, -10px, 0) scale(.98); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-@keyframes fadeOut {
-  to { opacity: 0; transform: translateY(-20px); }
+@keyframes toastOut {
+  0%   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, -10px, 0) scale(.98); }
+}
+
+/* Responsivo: en pantallas muy pequeñas, separa un poco de los bordes */
+@media (max-width: 480px) {
+  #toastContainer,
+  .toast-container {
+    top: 12px;
+    right: 12px;
+    gap: 8px;
+  }
+  .toast {
+    min-width: 220px;
+    max-width: 88vw;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
 }
 /* Fin de DASHBOARD-AGE.CSS */

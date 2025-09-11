@@ -1,3 +1,5 @@
+<!-- agentes.html -->
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -30,7 +32,7 @@
     <section class="content-section">
       <h2>📋 Registro de Agentes - Asistencia del día</h2>
 
-      <!-- Filtros simples (opcional, puedes ocultarlos si no los usas aún) -->
+      <!-- Filtros simples -->
       <div class="filters">
         <input type="text" id="filtroAgente" placeholder="Filtrar por agente...">
         <select id="filtroLocal">
@@ -85,6 +87,8 @@
     closeBtn.addEventListener("click", () => sidebar.classList.remove("active"));
   </script>
 
-  <script type="module" src="../../js/dashboard-admin/agentes.js"></script>
+  <!-- IMPORTANTE: respetar mayúsculas en la ruta /JS/ -->
+  <script type="module" src="../../JS/dashboard-admin/agentes.js"></script>
 </body>
 </html>
+<!-- agentes.html -->

@@ -27,7 +27,7 @@ let locales = [];               // [{id, codigo, nombre}]
 let turnosBase = [];            // [{id, codigo, hora_inicio, hora_fin}]
 let puestosPorLocal = [];       // [{id, nombre, local_id}]
 let reglasHorario = [];         // [{puesto_id, dia_semana, turno_base_id, horas_programadas, requiere_sustento_anticipada}]
-let dotaciones = [];            // [{puesto_id, turno_base_id, cantidad}]
+let dotaciones = [];            // [{puesto_id, turno_base_id, cantidad_agentes}]
 
 let localSeleccionado = null;   // {id, codigo, nombre}
 let turnoSeleccionado = null;   // 'DIA' | 'NOCHE'
@@ -48,7 +48,6 @@ function labelTurno(codigo) {
   return codigo === "NOCHE" ? "Noche" : "Mañana";
 }
 function dentroTurno(horaEntrada, turno) {
-  // Se usa sólo para ordenar/etiquetar en front; el filtro real lo hace SQL con .or()
   if (!horaEntrada) return false;
   const h = horaEntrada.slice(0,5);
   if (turno === "DIA")  return h >= "07:00" && h < "19:00";
@@ -56,35 +55,35 @@ function dentroTurno(horaEntrada, turno) {
   return false;
 }
 function getHorasFijas(localCodigo, puestoNombre, turnoCodigo) {
-  // 1) localizar puesto_servicio por (local, nombre)
   const local = locales.find(l => l.codigo === localCodigo);
   if (!local) return null;
   const puesto = puestosPorLocal.find(p => p.local_id === local.id && p.nombre === puestoNombre);
   if (!puesto) return null;
 
-  // 2) turno_base_id por codigo
   const tb = turnosBase.find(t => t.codigo === turnoCodigo);
   if (!tb) return null;
 
-  // 3) día semana actual
   const dia = dowPE();
 
-  // 4) buscar regla
   const regla = reglasHorario.find(r => r.puesto_id === puesto.id && r.turno_base_id === tb.id && r.dia_semana === dia);
   return regla ? regla.horas_programadas : null;
 }
-function sumDotacionLocalTurno(localCodigo, turnoCodigo) {
+
+/** Dotación por PUESTO+TURNO */
+function dotacionDePuesto(localCodigo, puestoNombre, turnoCodigo) {
   const local = locales.find(l => l.codigo === localCodigo);
   if (!local) return 0;
+
+  const puesto = puestosPorLocal.find(p => p.local_id === local.id && p.nombre === puestoNombre);
+  if (!puesto) return 0;
+
   const tb = turnosBase.find(t => t.codigo === turnoCodigo);
   if (!tb) return 0;
 
-  // Sumar cantidad de todas las dotaciones cuyo puesto pertenece al local y turno coincide
-  const puestosLocal = puestosPorLocal.filter(p => p.local_id === local.id).map(p => p.id);
-  return dotaciones
-    .filter(d => puestosLocal.includes(d.puesto_id) && d.turno_base_id === tb.id)
-    .reduce((acc, d) => acc + (Number(d.cantidad) || 0), 0);
+  const d = dotaciones.find(x => x.puesto_id === puesto.id && x.turno_base_id === tb.id);
+  return Number(d?.cantidad_agentes || 0);
 }
+
 function initials(nombre = "") {
   const parts = nombre.trim().split(/\s+/);
   const ini = parts.slice(0,2).map(p => p[0]?.toUpperCase() || "").join("");
@@ -120,10 +119,10 @@ async function cargarCatalogos() {
     if (error) throw error;
     reglasHorario = data || [];
   }
-  // Dotaciones
+  // Dotaciones (usar cantidad_agentes)
   {
     const { data, error } = await supabase.from("dotaciones_turno")
-      .select("puesto_id, turno_base_id, cantidad");
+      .select("puesto_id, turno_base_id, cantidad_agentes");
     if (error) throw error;
     dotaciones = data || [];
   }
@@ -155,8 +154,6 @@ async function renderLocales() {
   }
 }
 async function contarActivosLocal(localCodigo) {
-  // Usa la vista asistencias_dashboard_hoy (más simple para el front)
-  // estado = 'Activado'
   const { count, error } = await supabase
     .from("asistencias_dashboard_hoy")
     .select("*", { count: "exact", head: true })
@@ -197,26 +194,22 @@ turnoModalClose.addEventListener("click", cerrarModalTurno);
 =========================== */
 async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
   if (!loc) return;
-  const hoy = hoyISO();
 
-  // Filtro por turno usando OR en PostgREST
-  // DIA: hora_entrada >= 07:00 AND < 19:00
-  // NOCHE: hora_entrada >= 19:00 OR < 07:00
+  // Base query desde vista, filtrando por local
   let query = supabase
     .from("asistencias_dashboard_hoy")
     .select("*")
-    .eq("local", loc.codigo)
-    .or(`fecha.eq.${hoy},hora_salida.is.null`); // seguridad adicional (vista ya lo maneja)
+    .eq("local", loc.codigo);
 
+  // Filtro por turno
   if (turnoCodigo === "DIA") {
     query = query.gte("hora_entrada", "07:00:00").lt("hora_entrada", "19:00:00");
   } else {
-    // PostgREST OR: hora_entrada >= 19:00 OR hora_entrada < 07:00
+    // NOCHE: hora_entrada >= 19:00:00 OR < 07:00:00
     query = query.or("hora_entrada.gte.19:00:00,hora_entrada.lt.07:00:00");
   }
 
-  const { data: agentes, error } = await query
-    .order("hora_entrada", { ascending: true });
+  const { data: agentes, error } = await query.order("hora_entrada", { ascending: true });
 
   if (error) {
     console.error("Error cargando agentes del local/turno:", error);
@@ -227,24 +220,48 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
     return;
   }
 
-  // Dotación objetivo para el local/turno
-  const dotObj = sumDotacionLocalTurno(loc.codigo, turnoCodigo);
-  const activosTurno = (agentes || []).filter(a => a.estado === "Activado" && dentroTurno(a.hora_entrada, turnoCodigo)).length;
-  const faltan = Math.max(0, dotObj - activosTurno);
+  // SOLO ACTIVOS del turno elegido
+  const agentesActivos = (agentes || []).filter(
+    a => a.estado === "Activado" && dentroTurno(a.hora_entrada, turnoCodigo)
+  );
 
+  /** ===============================
+   * Cálculo "Faltan" por PUESTO
+   * =============================== */
+  // Conteo de activos por puesto (del local y turno)
+  const activosPorPuesto = new Map(); // puestoNombre -> count
+  for (const a of agentesActivos) {
+    const key = a.puesto || "-";
+    activosPorPuesto.set(key, (activosPorPuesto.get(key) || 0) + 1);
+  }
+
+  // Para todos los puestos del local, comparar contra dotación del turno
+  const puestosDeEsteLocal = puestosPorLocal
+    .filter(p => p.local_id === loc.id)
+    .map(p => p.nombre);
+
+  let faltanTotal = 0;
+  for (const pNombre of puestosDeEsteLocal) {
+    const dot = dotacionDePuesto(loc.codigo, pNombre, turnoCodigo); // dotación por puesto+turno
+    if (dot <= 0) continue; // si no hay dotación definida, no suma
+    const activosPuesto = activosPorPuesto.get(pNombre) || 0;
+    const faltanPuesto = Math.max(0, dot - activosPuesto);
+    faltanTotal += faltanPuesto;
+  }
+
+  // UI header
   agentesSection.classList.remove("hidden");
   agentesTitulo.textContent = `Agentes en ${loc.codigo} — Turno ${labelTurno(turnoCodigo)}`;
-  badgeFaltan.textContent = `Faltan ${faltan}`;
+  badgeFaltan.textContent = `Faltan ${faltanTotal}`;
 
-  // Render cards
+  // Render cards (solo activos)
   agentesGrid.innerHTML = "";
-  if (!agentes || agentes.length === 0) {
-    agentesGrid.innerHTML = `<div class="empty">No hay agentes para este turno</div>`;
+  if (agentesActivos.length === 0) {
+    agentesGrid.innerHTML = `<div class="empty">No hay agentes activos en este turno</div>`;
     return;
   }
 
-  for (const a of agentes) {
-    // Horas fijas desde reglas
+  for (const a of agentesActivos) {
     const horasFijas = getHorasFijas(loc.codigo, a.puesto, turnoCodigo);
     const horasStr = horasFijas ? `${Number(horasFijas)}h` : "—";
 
@@ -278,7 +295,6 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
       </div>
     `;
 
-    // Lightbox click
     const ph = card.querySelector(".agent-photo");
     ph.addEventListener("click", () => {
       const url = ph.getAttribute("data-foto");
@@ -312,7 +328,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     supabase
       .channel("asistencias-cambios-dashboard")
       .on("postgres_changes", { event: "*", schema: "public", table: "asistencias" }, async () => {
-        // refrescar contadores de locales y, si hay turno abierto, el listado
         await renderLocales();
         if (localSeleccionado && turnoSeleccionado) {
           await mostrarAgentesLocalTurno(localSeleccionado, turnoSeleccionado);
@@ -324,3 +339,4 @@ document.addEventListener("DOMContentLoaded", async () => {
     localesGrid.innerHTML = `<div class="empty">Error cargando locales</div>`;
   }
 });
+// finaldashboard-adm.js

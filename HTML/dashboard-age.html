@@ -9,7 +9,7 @@
   <script type="module" src="../config.js"></script>
 </head>
 <body>
-  <div id="toastContainer"></div>
+  <div id="toastContainer" class="toast-container"></div>
 
   <main class="container">
     <header class="header">
@@ -18,26 +18,33 @@
     </header>
 
     <section class="card">
+      <!-- Operador de Turno (badge + cambiar) -->
+      <div class="field">
+        <label>Operador de turno (Centro de Control)</label>
+        <div id="operadorTurnoBadge" class="hint">
+          <button id="btnElegirOperador" class="btn btn-secondary" type="button">Seleccionar operador</button>
+          <!--  <small class="hint">Se solicitará al elegir local si aún no lo seleccionaste.</small> -->
+        </div>
+      </div>
+
+<hr />
+        
+      <!-- Local -->
       <div class="field">
         <label for="local">Local</label>
-        <!-- 🔹 Incluye ANEXO -->
+        <!-- Se llena dinámicamente desde la tabla locales -->
         <select id="local">
           <option value="" disabled selected>Selecciona un local</option>
-          <option value="TPP1">TPP1</option>
-          <option value="TPP2">TPP2</option>
-          <option value="TPP3">TPP3</option>
-          <option value="TPP4">TPP4</option>
-          <option value="ANEXO">ANEXO</option>
         </select>
       </div>
 
       <div class="field">
         <label for="puesto">Puesto</label>
-        <!-- 🔹 Ahora es un SELECT dependiente del local -->
+        <!-- Select dependiente del local -->
         <select id="puesto" disabled>
           <option value="" disabled selected>Selecciona un local primero</option>
         </select>
-        <small class="hint">Los puestos se cargarán según el local seleccionado.</small>
+       <!--  <small class="hint">Los puestos se cargarán según el local seleccionado.</small> -->
       </div>
 
       <div class="field">
@@ -50,6 +57,29 @@
         <button id="btnSalida" class="btn btn-danger hidden">Marcar Salida</button>
       </div>
     </section>
+
+    <!-- Modal de operador de turno -->
+    <div id="modalOperadorTurno" class="modal hidden">
+      <div class="modal-content">
+        <h3>Selecciona operador de turno</h3>
+        <div class="field">
+          <label for="operadorTurnoSelect">Operador de control</label>
+          <select id="operadorTurnoSelect">
+            <option value="" disabled selected>Selecciona un operador</option>
+            <!-- opciones por JS -->
+            <option value="Otro">Agregar otro operador</option>
+          </select>
+        </div>
+        <div class="field hidden" id="nuevoOperadorTurnoWrapper">
+          <label for="nuevoOperadorTurno">Nuevo operador</label>
+          <input id="nuevoOperadorTurno" type="text" placeholder="Nombre del operador" />
+        </div>
+        <div class="actions">
+          <button id="btnOperadorTurnoConfirmar" class="btn btn-primary" type="button">Confirmar</button>
+          <button id="btnOperadorTurnoCancelar" class="btn btn-ghost" type="button">Cancelar</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Modal de salida anticipada -->
     <div id="modalSalida" class="modal hidden">
@@ -72,8 +102,8 @@
           <textarea id="observacionSalida" rows="3" placeholder="Describe el motivo..."></textarea>
         </div>
         <div class="actions">
-          <button id="btnConfirmarSalida" class="btn btn-primary">Confirmar</button>
-          <button id="btnCancelar" class="btn btn-ghost">Cancelar</button>
+          <button id="btnConfirmarSalida" class="btn btn-primary" type="button">Confirmar</button>
+          <button id="btnCancelar" class="btn btn-ghost" type="button">Cancelar</button>
         </div>
       </div>
     </div>

@@ -1,11 +1,32 @@
+// /JS/dashboard-admin/excel.js
+/* global XLSX */
 import { supabase } from "../../config.js";
 
-// Variables globales
-const tbody = document.querySelector("#tablaExcel tbody");
+// Util: obtener tbody de forma segura
+function getTbody() {
+  return document.querySelector("#tablaExcel tbody");
+}
+
 let registrosActuales = [];
 
-// 🎯 Buscar asistencias según filtros
+/* ===========================
+   Sidebar toggle (mobile / desktop)
+=========================== */
+function wireSidebarToggles() {
+  const sidebar = document.getElementById("sidebar");
+  const openBtn = document.getElementById("openSidebar");
+  const closeBtn = document.getElementById("closeSidebar");
+  if (!sidebar) return;
+
+  if (openBtn) openBtn.addEventListener("click", () => sidebar.classList.add("active"));
+  if (closeBtn) closeBtn.addEventListener("click", () => sidebar.classList.remove("active"));
+}
+
+/* ===========================
+   Buscar asistencias según filtros
+=========================== */
 export async function buscarAsistencias({ dia, agente, local, desde, hasta }) {
+  const tbody = getTbody();
   try {
     let query = supabase.from("asistencias").select(`
       id,
@@ -34,9 +55,9 @@ export async function buscarAsistencias({ dia, agente, local, desde, hasta }) {
     if (errorEmpresas) throw errorEmpresas;
 
     const empresasDict = {};
-    empresas.forEach(e => (empresasDict[e.id] = e.nombre));
+    (empresas || []).forEach(e => (empresasDict[e.id] = e.nombre));
 
-    let registros = asistencias.map(a => {
+    let registros = (asistencias || []).map(a => {
       const usuario = a.usuarios;
       const empresaNombre = usuario?.empresa_id
         ? empresasDict[usuario.empresa_id] || "Sin empresa asignada"
@@ -75,15 +96,20 @@ export async function buscarAsistencias({ dia, agente, local, desde, hasta }) {
     return registros;
   } catch (err) {
     console.error("❌ Error al buscar asistencias:", err);
-    tbody.innerHTML = `<tr><td colspan="9">Error cargando registros</td></tr>`;
+    if (tbody) tbody.innerHTML = `<tr><td colspan="9">Error cargando registros</td></tr>`;
     return [];
   }
 }
 
-// 🎯 Llenar tabla en HTML
+/* ===========================
+   Llenar tabla en HTML
+=========================== */
 function llenarTabla(registros) {
+  const tbody = getTbody();
+  if (!tbody) return;
+
   tbody.innerHTML = "";
-  if (registros.length === 0) {
+  if (!registros || registros.length === 0) {
     tbody.innerHTML = `<tr><td colspan="9">No hay registros</td></tr>`;
     return;
   }
@@ -105,50 +131,52 @@ function llenarTabla(registros) {
   });
 }
 
-// 🎯 Exportar Excel con formato atractivo
+/* ===========================
+   Exportar Excel
+=========================== */
 export function exportarExcel(registros) {
   if (!registros || registros.length === 0) return;
 
-  // Crear workbook y worksheet
   const wb = XLSX.utils.book_new();
+  const headers = Object.keys(registros[0]);
   const ws_data = [
-    [], // fila vacía para el título
-    ["REPORTE ASISTENCIA"], // título centrado
-    [], // fila vacía
-    Object.keys(registros[0]), // encabezados
-    ...registros.map(r => Object.values(r))
+    [],
+    ["REPORTE ASISTENCIA"],
+    [],
+    headers,
+    ...registros.map(r => headers.map(h => r[h]))
   ];
 
   const ws = XLSX.utils.aoa_to_sheet(ws_data);
+  ws["!cols"] = headers.map(() => ({ wch: 20 }));
+  ws["!merges"] = [{ s: { r: 1, c: 0 }, e: { r: 1, c: headers.length - 1 } }];
 
-  // Ajustar ancho de columnas
-  const colWidths = Object.keys(registros[0]).map(() => ({ wch: 20 }));
-  ws["!cols"] = colWidths;
-
-  // Merge para el título
-  ws["!merges"] = [{ s: { r: 1, c: 0 }, e: { r: 1, c: Object.keys(registros[0]).length - 1 } }];
-
-  // Agregar workbook
   XLSX.utils.book_append_sheet(wb, ws, "Asistencias");
-
-  // Descargar archivo
   XLSX.writeFile(wb, `REPORTE_ASISTENCIA_${new Date().toISOString().split("T")[0]}.xlsx`);
 }
 
-// 🎯 Inicialización de botones
+/* ===========================
+   Init
+=========================== */
 document.addEventListener("DOMContentLoaded", () => {
+  wireSidebarToggles();
+
   const btnBuscar = document.getElementById("btnBuscar");
   const btnExportar = document.getElementById("btnExportar");
 
-  btnBuscar.addEventListener("click", () => {
-    const dia = document.getElementById("filterDia").value;
-    const agente = document.getElementById("filterAgente").value;
-    const local = document.getElementById("filterLocal").value;
-    const desde = document.getElementById("filterDesde").value;
-    const hasta = document.getElementById("filterHasta").value;
+  if (btnBuscar) {
+    btnBuscar.addEventListener("click", () => {
+      const dia = document.getElementById("filterDia")?.value || "";
+      const agente = document.getElementById("filterAgente")?.value || "";
+      const local = document.getElementById("filterLocal")?.value || "";
+      const desde = document.getElementById("filterDesde")?.value || "";
+      const hasta = document.getElementById("filterHasta")?.value || "";
 
-    buscarAsistencias({ dia, agente, local, desde, hasta });
-  });
+      buscarAsistencias({ dia, agente, local, desde, hasta });
+    });
+  }
 
-  btnExportar.addEventListener("click", () => exportarExcel(registrosActuales));
+  if (btnExportar) {
+    btnExportar.addEventListener("click", () => exportarExcel(registrosActuales));
+  }
 });
