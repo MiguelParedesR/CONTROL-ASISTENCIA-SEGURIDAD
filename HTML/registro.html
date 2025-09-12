@@ -1,45 +1,54 @@
+<!-- registro.html -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Registro de Agente</title>
-  <link rel="stylesheet" href="../css/registro.css">
+  <link rel="stylesheet" href="../css/registro.css" />
+  <meta name="theme-color" content="#2c77f4" />
 </head>
 <body>
-  <div class="registro-container">
-    <h1>Registro de Nuevo Agente</h1>
+  <div class="registro-container" role="main" aria-labelledby="titulo-registro">
+    <h1 id="titulo-registro">Registro de Nuevo Agente</h1>
+    <p class="subtitle">Complete los datos y registre el rostro del agente</p>
 
-    <form id="formRegistro">
-      <label for="dni">DNI</label>
-      <input type="text" id="dni" name="dni" maxlength="8" required>
+    <form id="formRegistro" autocomplete="on">
+      <div class="form-grid">
+        <div class="form-span-2">
+          <label for="dni">DNI</label>
+          <input type="text" id="dni" name="dni" maxlength="8" inputmode="numeric" placeholder="8 dígitos" required />
+          <div class="helper">Solo números, sin espacios ni guiones.</div>
+        </div>
 
-      <label for="nombre">Nombre Completo</label>
-      <input type="text" id="nombre" name="nombre" required>
+        <div class="form-span-2">
+          <label for="nombre">Nombre Completo</label>
+          <input type="text" id="nombre" name="nombre" placeholder="Apellidos y nombres completos" required />
+        </div>
 
-      <label for="empresa">Empresa</label>
-      <select id="empresa" name="empresa" required>
-        <option value="">Seleccione...</option>
-      </select>
+        <div class="form-span-2">
+          <label for="empresa">Empresa</label>
+          <select id="empresa" name="empresa" required>
+            <option value="">Seleccione...</option>
+          </select>
+        </div>
 
-      <!-- Sección de rostro -->
-      <div class="face-section">
-        <button type="button" id="btnCapturar">Registrar Rostro</button>
-        <p id="statusFace">Pendiente de captura...</p>
+        <!-- Sección de rostro -->
+        <div class="form-span-2 face-section" aria-live="polite">
+          <button type="button" id="btnCapturar">Registrar Rostro</button>
+          <p id="statusFace">Pendiente de captura...</p>
+        </div>
+
+        <div class="form-span-2">
+          <button type="submit" class="btn-guardar">Guardar</button>
+          <a href="login-agente.html" class="link-volver">← Volver al Login</a>
+        </div>
       </div>
-
-      <button type="submit" class="btn-guardar">Guardar</button>
-      <a href="login-agente.html" class="link-volver">← Volver al Login</a>
     </form>
   </div>
-
-  <!-- Supabase -->
-   
-  <!--   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.37.0/dist/supabase.min.js"></script> v2 -->
 
   <!-- JS Registro -->
   <script type="module" src="../js/registro.js"></script>
   <!--  <script src="../config.js"></script>  -->
-
 </body>
 </html>

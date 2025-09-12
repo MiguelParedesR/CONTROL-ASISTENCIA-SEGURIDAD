@@ -1,81 +1,260 @@
-body {
-  font-family: Arial, sans-serif;
-  background: #eef1f5;
+/* REGISTRO.CSS — versión pro, accesible y responsive */
+
+/* =========
+   Variables
+   ========= */
+:root{
+  --bg: #eef3f8;
+  --card: #ffffff;
+
+  --text-strong:#18212b;
+  --text-muted:#62748a;
+
+  --brand:#2c77f4;
+  --brand-600:#1d63d5;
+  --brand-700:#144da9;
+
+  --success:#27ae60;
+  --success-600:#1f8c4d;
+
+  --link:#2c77f4;
+
+  --danger:#d93025;
+  --warning:#f39c12;
+
+  --border:#e6edf5;
+  --ring:#78a9ff;
+
+  --radius-lg:16px;
+  --radius-md:12px;
+  --radius-sm:10px;
+
+  --shadow-md:0 10px 24px rgba(0,0,0,.12);
+  --shadow-lg:0 18px 46px rgba(0,0,0,.16);
+}
+
+/* =========
+   Base
+   ========= */
+*,
+*::before,
+*::after{ box-sizing: border-box; }
+
+html, body{ height: 100%; }
+
+body{
+  margin:0;
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+  background:
+    radial-gradient(900px 600px at 90% -10%, rgba(255,255,255,.25), transparent 60%),
+    linear-gradient(135deg, #dfe9f3 0%, #eef3f8 100%);
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding: 24px;
+  color: var(--text-strong);
+}
+
+/* =========
+   Card
+   ========= */
+.registro-container{
+  width:min(720px, 92vw);
+  background: var(--card);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 28px 26px 24px;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* halo decorativo */
+.registro-container::before{
+  content:"";
+  position:absolute;
+  inset:-40% -30% auto auto;
+  width:360px; height:360px;
+  background: radial-gradient(closest-side, rgba(44,119,244,.18), transparent 70%);
+  transform: rotate(18deg);
+  z-index:-1;
+}
+
+/* =========
+   Heading
+   ========= */
+h1{
   margin: 0;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100vh;
-}
-
-.registro-container {
-  background: white;
-  padding: 2rem;
-  border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-  width: 100%;
-  max-width: 400px;
-}
-
-h1 {
   text-align: center;
-  margin-bottom: 1.5rem;
-  color: #2c3e50;
+  color: var(--brand-700);
+  font-weight: 900;
+  letter-spacing: .2px;
+  font-size: clamp(22px, 4.2vw, 28px);
 }
 
-form label {
-  display: block;
-  margin-bottom: 0.5rem;
-  font-weight: bold;
-}
-
-form input, form select {
-  width: 100%;
-  padding: 0.8rem;
-  margin-bottom: 1rem;
-  border: 1px solid #ccc;
-  border-radius: 8px;
+.subtitle{
+  margin: 6px 0 20px 0;
+  text-align:center;
+  color: var(--text-muted);
   font-size: 14px;
 }
 
-.faceio-section {
-  margin-bottom: 1rem;
+/* =========
+   Form
+   ========= */
+form{
+  margin-top: 8px;
+}
+
+/* grid responsivo para inputs */
+.form-grid{
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+@media (min-width: 620px){
+  .form-grid{
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.form-span-2{
+  grid-column: 1/-1;
+}
+
+form label{
+  display:block;
+  margin-bottom: 8px;
+  font-weight: 700;
+  color:#263340;
+  font-size: .98rem;
+}
+
+form input,
+form select{
+  width:100%;
+  padding: 12px 14px;
+  border:1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background:#fff;
+  color: var(--text-strong);
+  font-size: 1rem;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+
+form input::placeholder{
+  color:#9aa6b2;
+}
+
+form input:focus,
+form select:focus{
+  outline:none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px rgba(120,169,255,.35);
+}
+
+/* ayudar con inputs numéricos en móviles */
+input[type="text"]#dni{
+  letter-spacing: .6px;
+}
+
+/* =========
+   Face (captura)
+   ========= */
+/* Compatibilidad con clase anterior por si existe en otra vista */
+.faceio-section,
+.face-section{
+  background: #f7f9fc;
+  border:1px dashed #dbe5f2;
+  border-radius: var(--radius-md);
+  padding: 14px;
   text-align: center;
+  margin-top: 4px;
 }
 
-#btnFaceIO {
-  background: #2980b9;
-  color: white;
-  padding: 0.8rem 1.2rem;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  margin-bottom: 0.5rem;
+#btnFaceIO,
+#btnCapturar{
+  display:inline-block;
+  background: linear-gradient(180deg, var(--brand), var(--brand-600));
+  color:#fff;
+  padding: 10px 16px;
+  border:none;
+  border-radius: 10px;
+  cursor:pointer;
+  font-weight:800;
+  box-shadow: var(--shadow-md);
+  transition: transform .08s ease, filter .16s ease, box-shadow .16s ease;
 }
 
-#btnFaceIO:hover {
-  background: #3498db;
+@media (hover:hover){
+  #btnFaceIO:hover,
+  #btnCapturar:hover{ filter: brightness(1.04) saturate(1.02); }
 }
 
-.btn-guardar {
-  background: #27ae60;
-  color: white;
-  padding: 0.8rem 1.2rem;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  width: 100%;
+#btnFaceIO:active,
+#btnCapturar:active{ transform: translateY(1px); }
+
+#statusFace{
+  margin: 10px 0 0;
+  font-size: .95rem;
+  color: var(--text-muted);
 }
 
-.btn-guardar:hover {
-  background: #2ecc71;
+/* Estado informativo si lo usas dinámicamente */
+.status-ok{ color: var(--success-600); font-weight:700; }
+.status-warn{ color: var(--warning); font-weight:700; }
+.status-err{ color: var(--danger); font-weight:700; }
+
+/* =========
+   Submit & volver
+   ========= */
+.btn-guardar{
+  width:100%;
+  background: linear-gradient(180deg, var(--success), var(--success-600));
+  color:#fff;
+  padding: 12px 16px;
+  border:none;
+  border-radius: var(--radius-sm);
+  cursor:pointer;
+  font-size: 1rem;
+  font-weight: 900;
+  margin-top: 4px;
+  box-shadow: var(--shadow-md);
+  transition: transform .08s ease, filter .16s ease, box-shadow .16s ease;
+}
+@media (hover:hover){
+  .btn-guardar:hover{ filter: brightness(1.03) saturate(1.02); }
+}
+.btn-guardar:active{ transform: translateY(1px); }
+
+.link-volver{
+  display:block;
+  text-align:center;
+  margin-top: 12px;
+  color: var(--link);
+  text-decoration:none;
+  font-weight:700;
+}
+.link-volver:hover{ text-decoration: underline; }
+
+/* =========
+   Mensajes / Helpers
+   ========= */
+.helper{
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
 }
 
-.link-volver {
-  display: block;
-  text-align: center;
-  margin-top: 1rem;
-  color: #2980b9;
-  text-decoration: none;
+/* =========
+   Reduce motion
+   ========= */
+@media (prefers-reduced-motion: reduce){
+  .btn-guardar,
+  #btnCapturar,
+  #btnFaceIO,
+  .registro-container{
+    transition: none !important;
+    animation: none !important;
+  }
 }

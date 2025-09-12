@@ -45,21 +45,6 @@ function hoyISO() {
 function nowLima() {
   return new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
 }
-function toLimaDateFromParts(fechaISO, horaHHMM) {
-  const base = `${fechaISO}T${(horaHHMM || "00:00").slice(0,5)}:00`;
-  // Parsea como local y convierte a "equivalente" en Lima para evitar desfases TZ
-  return new Date(new Date(base).toLocaleString("en-US", { timeZone: "America/Lima" }));
-}
-function diffHHMMDesde(fechaISO, horaHHMM) {
-  const start = toLimaDateFromParts(fechaISO, horaHHMM);
-  const now = nowLima();
-  let ms = now - start;
-  if (ms < 0) ms = 0;
-  const totalMin = Math.floor(ms / 60000);
-  const hh = Math.floor(totalMin / 60);
-  const mm = totalMin % 60;
-  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
-}
 function dowPE() {
   // 0=Dom, 1=Lu ... 6=Sa
   const d = nowLima();
@@ -109,6 +94,34 @@ function initials(nombre = "") {
   const parts = nombre.trim().split(/\s+/);
   const ini = parts.slice(0,2).map(p => p[0]?.toUpperCase() || "").join("");
   return ini || "A";
+}
+
+/* ===== Tiempo “Trabajadas” (robusto a vista/TZ) ===== */
+function toMillisLima(fechaISO_YYYYMMDD, hora_HHMMSS_or_HHMM) {
+  if (!fechaISO_YYYYMMDD || !hora_HHMMSS_or_HHMM) return null;
+  const hhmmss = hora_HHMMSS_or_HHMM.length === 5 ? `${hora_HHMMSS_or_HHMM}:00` : hora_HHMMSS_or_HHMM;
+  // Lima (sin DST), offset fijo -05:00
+  const iso = `${fechaISO_YYYYMMDD}T${hhmmss}-05:00`;
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? null : ms;
+}
+/** Si la vista entrega fecha+hora en “futuro” pero <26h, asumimos que es el día anterior */
+function computeStartEpochLima(fecha, horaEntrada) {
+  const start0 = toMillisLima(fecha, horaEntrada);
+  if (start0 == null) return null;
+  const now = nowLima().getTime();
+  const diff = now - start0;
+  if (diff < 0 && diff > -26 * 3600 * 1000) {
+    return start0 - 24 * 3600 * 1000;
+  }
+  return start0;
+}
+function msToHHMM(ms) {
+  if (ms < 0) ms = 0;
+  const totalMin = Math.floor(ms / 60000);
+  const hh = Math.floor(totalMin / 60);
+  const mm = totalMin % 60;
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
 }
 
 /* ===========================
@@ -279,8 +292,7 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
   agentesGrid.innerHTML = "";
   if (agentesActivos.length === 0) {
     agentesGrid.innerHTML = `<div class="empty">No hay agentes activos en este turno</div>`;
-    // Aunque no haya cards, mantenemos el ticker sin hacer nada
-    ensureLiveTicker();
+    ensureLiveTicker(); // mantiene el ticker “inofensivo”
     return;
   }
 
@@ -296,8 +308,11 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
     const foto = a.foto_url && a.foto_url.trim().length > 0 ? a.foto_url : null;
     const ini = initials(a.agente);
 
-    // Cálculo inicial de trabajadas (live para activos sin salida)
-    const liveHHMM = diffHHMMDesde(a.fecha, a.hora_entrada);
+    // Fecha preferente: usa fecha_ingreso si tu vista la expone, sino fecha
+    const fechaBase = a.fecha_ingreso || a.fecha || hoyISO();
+    const horaBase = (a.hora_entrada || "").slice(0,5);
+    const startMs = computeStartEpochLima(fechaBase, horaBase);
+    const initHHMM = startMs != null ? msToHHMM(nowLima().getTime() - startMs) : "00:00";
 
     const card = document.createElement("div");
     card.className = "agente-card";
@@ -318,8 +333,7 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
           ${pillPuntual}
           <span class="pill worked-time"
                 data-live="1"
-                data-fecha="${a.fecha || hoyISO()}"
-                data-hora="${(a.hora_entrada || '').slice(0,5)}">Trabajadas: ${liveHHMM} h</span>
+                data-start-ms="${startMs ?? ""}">Trabajadas: ${initHHMM} h</span>
         </div>
       </div>
     `;
@@ -341,15 +355,21 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
 }
 
 /* ===========================
-   Live "Trabajadas" ticker
+   Live "Trabajadas" ticker (HH:MM)
 =========================== */
 function updateLiveWorkedTimes() {
+  const now = nowLima().getTime();
   const nodes = agentesGrid.querySelectorAll('.worked-time[data-live="1"]');
   nodes.forEach(node => {
-    const fecha = node.getAttribute("data-fecha") || hoyISO();
-    const hora = node.getAttribute("data-hora") || "00:00";
-    const hhmm = diffHHMMDesde(fecha, hora);
-    node.textContent = `Trabajadas: ${hhmm} h`;
+    const start = Number(node.getAttribute("data-start-ms"));
+    if (!Number.isFinite(start)) {
+      node.textContent = `Trabajadas: 00:00 h`;
+      return;
+    }
+    let diff = now - start;
+    // Ajuste por posible “futuro” <26h (vista corrida)
+    if (diff < 0 && diff > -26 * 3600 * 1000) diff += 24 * 3600 * 1000;
+    node.textContent = `Trabajadas: ${msToHHMM(diff)} h`;
   });
 }
 function ensureLiveTicker() {
@@ -399,4 +419,3 @@ document.addEventListener("DOMContentLoaded", async () => {
     localesGrid.innerHTML = `<div class="empty">Error cargando locales</div>`;
   }
 });
-// finaldashboard-adm.js

@@ -1,5 +1,4 @@
 <!-- agentes.html -->
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -13,7 +12,7 @@
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-header">
       <h2>Menu</h2>
-      <button class="close-btn" id="closeSidebar">&times;</button>
+      <button class="close-btn" id="closeSidebar" aria-label="Cerrar menú">&times;</button>
     </div>
     <ul class="sidebar-menu">
       <li><a href="dashboard-adm.html">Panel de agentes activos</a></li>
@@ -24,15 +23,16 @@
 
   <!-- Contenido principal -->
   <div class="main-content">
+    <!-- Topbar móvil -->
     <header class="topbar">
-      <button class="menu-btn" id="openSidebar">&#9776;</button>
+      <button class="menu-btn" id="openSidebar" aria-label="Abrir menú">&#9776;</button>
       <h1>Dashboard Agentes</h1>
     </header>
 
     <section class="content-section">
       <h2>📋 Registro de Agentes - Asistencia del día</h2>
 
-      <!-- Filtros simples -->
+      <!-- Filtros -->
       <div class="filters">
         <input type="text" id="filtroAgente" placeholder="Filtrar por agente...">
         <select id="filtroLocal">
@@ -77,18 +77,23 @@
     </section>
   </div>
 
+  <!-- Lightbox para imagen -->
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Foto del agente">
+    <span class="lightbox-close" id="lightboxClose" aria-label="Cerrar">&times;</span>
+    <img class="lightbox-image" id="lightboxImg" src="" alt="Foto del agente" />
+  </div>
+
   <!-- Scripts -->
   <script>
-    // Control sidebar
+    // Control sidebar (no tocar IDs)
     const sidebar = document.getElementById("sidebar");
     const openBtn = document.getElementById("openSidebar");
     const closeBtn = document.getElementById("closeSidebar");
-    openBtn.addEventListener("click", () => sidebar.classList.add("active"));
-    closeBtn.addEventListener("click", () => sidebar.classList.remove("active"));
+    openBtn?.addEventListener("click", () => sidebar.classList.add("active"));
+    closeBtn?.addEventListener("click", () => sidebar.classList.remove("active"));
   </script>
 
   <!-- IMPORTANTE: respetar mayúsculas en la ruta /JS/ -->
   <script type="module" src="../../JS/dashboard-admin/agentes.js"></script>
 </body>
 </html>
-<!-- agentes.html -->

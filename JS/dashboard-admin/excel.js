@@ -1,4 +1,3 @@
-// /JS/dashboard-admin/excel.js
 /* global XLSX */
 import { supabase } from "../../config.js";
 
@@ -20,6 +19,26 @@ function wireSidebarToggles() {
 
   if (openBtn) openBtn.addEventListener("click", () => sidebar.classList.add("active"));
   if (closeBtn) closeBtn.addEventListener("click", () => sidebar.classList.remove("active"));
+}
+
+/* ===========================
+   Marcar activo en el sidebar según URL
+=========================== */
+function setActiveSidebarLink() {
+  const links = document.querySelectorAll(".sidebar-menu a");
+  if (!links || links.length === 0) return;
+
+  const current = location.pathname.split("/").pop() || "excel.html";
+
+  links.forEach(a => {
+    // normaliza href relativo
+    const href = (a.getAttribute("href") || "").split("/").pop();
+    if (href === current) {
+      a.classList.add("active");
+    } else {
+      a.classList.remove("active");
+    }
+  });
 }
 
 /* ===========================
@@ -160,6 +179,7 @@ export function exportarExcel(registros) {
 =========================== */
 document.addEventListener("DOMContentLoaded", () => {
   wireSidebarToggles();
+  setActiveSidebarLink();
 
   const btnBuscar = document.getElementById("btnBuscar");
   const btnExportar = document.getElementById("btnExportar");

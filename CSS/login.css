@@ -1,62 +1,138 @@
-body {
-  margin: 0;
-  padding: 0;
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  background: linear-gradient(to right, #0f2027, #203a43, #2c5364);
-  height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+/* LOGIN.CSS — versión pro, consistente con login-adm */
+
+/* =========
+   Variables
+   ========= */
+:root{
+  --bg1:#0f2027;
+  --bg2:#203a43;
+  --bg3:#2c5364;
+
+  --surface:#ffffff;
+  --text-strong:#17212b;
+  --text-muted:#5a6b7b;
+  --brand:#2c5364;
+  --brand-900:#203a43;
+
+  --border:#e6e9ee;
+  --ring:#4c9ffe;
+
+  --radius-lg:16px;
+  --radius-sm:10px;
+
+  --shadow-md:0 10px 24px rgba(0,0,0,.18);
+  --shadow-lg:0 16px 42px rgba(0,0,0,.22);
 }
 
-.login-container {
-  background: #ffffff;
-  padding: 40px;
-  border-radius: 15px;
-  box-shadow: 0px 4px 20px rgba(0, 0, 0, 0.4);
-  text-align: center;
-  width: 350px;
+/* =========
+   Base
+   ========= */
+*,
+*::before,
+*::after{ box-sizing:border-box; }
+
+html, body{
+  height:100%;
 }
 
-.titulo {
-  margin: 0;
-  font-size: 22px;
-  font-weight: bold;
-  color: #2c5364;
+body{
+  margin:0;
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+  color:var(--text-strong);
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgba(255,255,255,.10), transparent 60%),
+    linear-gradient(120deg, var(--bg1), var(--bg2), var(--bg3));
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:24px;
 }
 
-.subtitulo {
-  margin: 15px 0 30px;
-  font-size: 16px;
-  color: #555;
+/* =========
+   Card
+   ========= */
+.login-container{
+  width:min(420px, 92vw);
+  background:var(--surface);
+  border-radius:var(--radius-lg);
+  padding: 34px 28px 28px;
+  box-shadow: var(--shadow-lg);
+  text-align:center;
+  position:relative;
+  overflow:hidden;
+  isolation:isolate;
 }
 
-.botones {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
+/* Halo decorativo */
+.login-container::before{
+  content:"";
+  position:absolute;
+  inset:-35% -35% auto auto;
+  width:320px; height:320px;
+  background: radial-gradient(closest-side, rgba(44,83,100,.18), transparent 70%);
+  transform: rotate(10deg);
+  z-index:-1;
 }
 
-.btn {
-  padding: 12px;
-  border: none;
-  border-radius: 8px;
-  font-size: 16px;
-  cursor: pointer;
-  transition: 0.3s;
-  font-weight: bold;
+/* =========
+   Headings
+   ========= */
+.titulo{
+  margin:0;
+  font-size: clamp(20px, 4.5vw, 26px);
+  font-weight: 800;
+  color: var(--brand);
+  letter-spacing:.2px;
+}
+.subtitulo{
+  margin: 6px 0 22px 0;
+  color: var(--text-muted);
+  font-size: 14px;
 }
 
-.btn.admin {
-  background: #2c5364;
-  color: white;
+/* =========
+   Buttons
+   ========= */
+.botones{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
 }
 
-.btn.agente {
-  background: #00c853;
-  color: white;
+.btn{
+  padding: 13px 16px;
+  border:none;
+  border-radius: var(--radius-sm);
+  font-size: 1rem;
+  font-weight:800;
+  cursor:pointer;
+  transition: transform .08s ease, box-shadow .18s ease, filter .18s ease;
+  box-shadow: var(--shadow-md);
 }
 
-.btn:hover {
-  opacity: 0.85;
+.btn.admin{
+  background: linear-gradient(180deg, #2f6575, var(--brand));
+  color:#fff;
+}
+.btn.agente{
+  background: linear-gradient(180deg, #05d16a, #00c853);
+  color:#fff;
+}
+
+@media (hover:hover){
+  .btn:hover{ filter: brightness(1.03) saturate(1.02); }
+}
+.btn:active{
+  transform: translateY(1px);
+}
+
+/* =========
+   Reduce motion
+   ========= */
+@media (prefers-reduced-motion: reduce){
+  .btn, .login-container, body{
+    transition: none !important;
+    animation: none !important;
+  }
 }

@@ -1,130 +1,285 @@
-/*DASHBOARD-AGE.CSS*/
+/* DASHBOARD-AGE.CSS */
+
+/* =========
+   Variables
+=========== */
+:root{
+  --bg-grad-a: #0056b3;
+  --bg-grad-b: #00b3ff;
+  --card-bg: #ffffff;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --border: #e5e7eb;
+  --ring: rgba(0,123,255,.18);
+
+  --primary: #0056b3;
+  --primary-dark: #00489a;
+  --danger: #e74c3c;
+  --danger-dark: #c74134;
+
+  --radius: 14px;
+  --shadow-sm: 0 6px 16px rgba(0,0,0,0.12);
+  --shadow-md: 0 10px 28px rgba(0,0,0,0.16);
+}
+
+/* =========
+   Base
+=========== */
+*{ box-sizing: border-box; }
+html, body{ height: 100%; }
 
 body {
   margin: 0;
-  font-family: 'Arial', sans-serif;
-  background: linear-gradient(135deg, #0056b3, #00b3ff);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100vh;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, 'Arial', sans-serif;
+  background: linear-gradient(135deg, var(--bg-grad-a), var(--bg-grad-b));
+  display: grid;
+  place-items: center;
+  padding: 20px;
 }
 
+/* =========
+   Card principal
+=========== */
 .container {
-  background: #fff;
-  border-radius: 12px;
-  padding: 2rem;
-  width: 400px;
-  max-width: 90%;
-  box-shadow: 0 8px 20px rgba(0,0,0,0.25);
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  width: min(520px, 92vw);
+  box-shadow: var(--shadow-md);
+  color: var(--text);
 }
 
+/* En pantallas medianas+, más aire interno */
+@media (min-width: 540px){
+  .container { padding: 1.75rem; }
+}
+
+/* =========
+   Header
+=========== */
 header {
   text-align: center;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1rem;
 }
 
 header h1 {
   margin: 0;
-  color: #0056b3;
-  font-size: 1.5rem;
+  color: var(--primary);
+  font-size: 1.45rem;
+  letter-spacing: .2px;
+  font-weight: 800;
 }
 
-.relojStyle {
-  font-size: 1.4rem;
-  color: #004080;
-  margin-top: 0.5rem;
+.relojStyle,
+#reloj {
+  font-size: 1.25rem;
+  color: #0b4a88;
+  margin-top: .35rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.form-group {
-  margin-bottom: 1rem;
+/* =========
+   Sub-card visual (sección de formulario)
+=========== */
+.card{
+  margin-top: .75rem;
+  background: #fbfcff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem;
+  box-shadow: var(--shadow-sm);
+}
+
+/* =========
+   Campos
+=========== */
+.form-group,
+.field {
+  margin-bottom: .95rem;
 }
 
 label {
   display: block;
-  margin-bottom: 0.3rem;
-  font-weight: bold;
+  margin-bottom: .4rem;
+  font-weight: 700;
+  font-size: .95rem;
+  color: #374151;
 }
 
 input, select, textarea {
   width: 100%;
-  padding: 0.6rem;
-  border-radius: 8px;
-  border: 1px solid #ccc;
+  padding: .75rem .85rem;
+  border-radius: 10px;
+  border: 1px solid #cfd6df;
   font-size: 1rem;
-  box-sizing: border-box;
+  background: #fff;
+  transition: border-color .15s ease, box-shadow .15s ease, transform .02s ease;
+}
+
+input::placeholder, textarea::placeholder{
+  color: #9aa3ad;
+}
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 6px var(--ring);
+}
+
+input:disabled, select:disabled, textarea:disabled{
+  background: #f3f4f6;
+  color: #6b7280;
+  cursor: not-allowed;
 }
 
 textarea {
   resize: vertical;
-  min-height: 60px;
+  min-height: 70px;
 }
 
+.hint{
+  display:block;
+  margin-top:.35rem;
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+/* =========
+   Acciones / Botones
+=========== */
+.actions,
 .buttons {
-  display: flex;
-  gap: 0.5rem;
+  display: grid;
+  gap: .6rem;
+  margin-top: .6rem;
 }
 
-button {
-  flex: 1;
-  padding: 0.8rem;
-  margin: 0 0.2rem;
+/* En pantallas más anchas, botones lado a lado */
+@media (min-width: 460px){
+  .actions,
+  .buttons{
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+button,
+.btn{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+
+  padding: .85rem 1rem;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   font-size: 1rem;
+  font-weight: 800;
   cursor: pointer;
-  background-color: #0056b3;
-  color: white;
-  transition: background 0.2s;
+  transition: transform .06s ease, box-shadow .2s ease, opacity .2s ease;
+  color: #fff;
+
+  background-color: var(--primary);
+  box-shadow: var(--shadow-sm);
 }
 
-button:hover {
-  background-color: #004080;
+button:hover,
+.btn:hover{
+  opacity: .96;
 }
 
+button:active:not(:disabled),
+.btn:active:not(:disabled){
+  transform: translateY(1px);
+}
+
+button:disabled,
+.btn:disabled{
+  background: #d6dbe3;
+  color: #8b95a5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* variantes */
+.btn-primary{ background-color: var(--primary); }
+.btn-primary:hover{ background-color: var(--primary-dark); }
+
+.btn-danger{ background-color: var(--danger); }
+.btn-danger:hover{ background-color: var(--danger-dark); }
+
+.btn-ghost{
+  background: #eef2f7;
+  color: #1f2937;
+}
+.btn-ghost:hover{
+  background: #e6ebf3;
+}
+
+/* Compatibilidad con el estilo previo de .buttons */
+.buttons button {
+  flex: 1;
+  margin: 0; /* el grid ya maneja el gap */
+}
+
+/* =========
+   Utilidades
+=========== */
 .hidden {
   display: none !important;
 }
 
 .msg {
   text-align: center;
-  margin-bottom: 1rem;
+  margin-bottom: .9rem;
   font-size: 0.95rem;
   color: #d93025;
   min-height: 1.2em;
 }
 
-/* Modal overlay */
+/* =========
+   Modal overlay
+=========== */
 .modal {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.6);
+  background: rgba(2, 6, 23, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
+  padding: 14px;
+  backdrop-filter: blur(1px);
 }
 
 /* Caja interna del modal */
 .modal-content {
   background: #fff;
-  padding: 20px;
-  border-radius: 12px;
-  max-width: 400px;
-  width: 90%;
-  text-align: center;
-  box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+  padding: 18px;
+  border-radius: 14px;
+  max-width: 460px;
+  width: min(92vw, 460px);
+  text-align: left;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.22);
+}
+
+.modal-content h3{
+  margin: 0 0 .6rem 0;
+  font-size: 1.15rem;
+  color: #0f172a;
 }
 
 .modal-buttons {
-  margin-top: 20px;
+  margin-top: 16px;
   display: flex;
-  justify-content: space-around;
+  gap: .6rem;
+  justify-content: flex-end;
+  flex-wrap: wrap;
 }
 
-/* 🎉 Toast Notifications
-   Aplica tanto a #toastContainer (id usado en JS)
-   como a .toast-container (por compatibilidad) */
+/* =========
+   Toast Notifications
+   (Aplica a #toastContainer y .toast-container)
+=========== */
 #toastContainer,
 .toast-container {
   position: fixed;
@@ -138,8 +293,7 @@ button:hover {
   pointer-events: none; /* no bloquear clicks del formulario */
 }
 
-/* Variante opcional si algún día quieres centrar toasts:
-   <div id="toastContainer" class="toast-center"> */
+/* Centrado opcional: agrega la clase .toast-center al contenedor */
 #toastContainer.toast-center,
 .toast-container.toast-center {
   inset: 0;
@@ -156,7 +310,7 @@ button:hover {
   padding: 12px 18px;
   border-radius: 10px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   color: #fff;
   min-width: 260px;
   max-width: 360px;
@@ -182,7 +336,7 @@ button:hover {
   100% { opacity: 0; transform: translate3d(0, -10px, 0) scale(.98); }
 }
 
-/* Responsivo: en pantallas muy pequeñas, separa un poco de los bordes */
+/* Responsivo toasts */
 @media (max-width: 480px) {
   #toastContainer,
   .toast-container {
@@ -198,4 +352,3 @@ button:hover {
     font-size: 13px;
   }
 }
-/* Fin de DASHBOARD-AGE.CSS */

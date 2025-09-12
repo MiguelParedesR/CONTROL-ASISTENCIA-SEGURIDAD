@@ -27,7 +27,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const observacionInput = document.getElementById("observacion");
   const relojEl = document.getElementById("reloj");
 
-  // Modal operador turno
+  // Modal operador turno (para seleccionar ANTES del ingreso)
   const modalOperadorTurno = document.getElementById("modalOperadorTurno");
   const operadorTurnoSelect = document.getElementById("operadorTurnoSelect");
   const nuevoOperadorTurnoWrapper = document.getElementById("nuevoOperadorTurnoWrapper");
@@ -37,7 +37,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const operadorTurnoBadge = document.getElementById("operadorTurnoBadge");
   const btnElegirOperador = document.getElementById("btnElegirOperador");
 
-  // Modal salida anticipada
+  // Modal salida anticipada (operador + motivo)
   const modal = document.getElementById("modalSalida");
   const observacionSalidaInput = document.getElementById("observacionSalida");
   const operadorSelect = document.getElementById("operadorControl");
@@ -56,8 +56,53 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   console.log("👤 Usuario cargado:", usuario);
 
-  // Estado operador de turno seleccionado (string final)
-  let operadorTurno = null;
+  // ====== BOTÓN CERRAR SESIÓN ======
+  (function ensureLogoutButton() {
+    const headerEl = document.querySelector(".header") || document.querySelector("header");
+    if (!headerEl) return;
+
+    // Evitar duplicado si ya existe en el DOM
+    let btnLogout = document.getElementById("btnLogout");
+    if (!btnLogout) {
+      btnLogout = document.createElement("button");
+      btnLogout.id = "btnLogout";
+      btnLogout.type = "button";
+      // Usa clases existentes si tienes .btn y .btn-ghost en tu CSS
+      btnLogout.className = "btn btn-ghost";
+      btnLogout.textContent = "Cerrar sesión";
+      // Pequeño contenedor para alinearlo a la derecha si no hay estilos
+      btnLogout.style.marginTop = ".5rem";
+
+      // Si el header ya tiene reloj, lo coloco después
+      if (relojEl && relojEl.parentElement === headerEl) {
+        headerEl.appendChild(btnLogout);
+      } else {
+        // fallback: lo inserto al final del header
+        headerEl.appendChild(btnLogout);
+      }
+    }
+
+    btnLogout.addEventListener("click", async () => {
+      try {
+        // Si usas Supabase Auth, esto cierra la sesión
+        if (supabase?.auth?.signOut) {
+          await supabase.auth.signOut();
+        }
+      } catch (e) {
+        console.warn("⚠️ supabase.auth.signOut() no disponible o falló:", e);
+      } finally {
+        // Limpia cualquier sesión local y redirige
+        localStorage.removeItem("agente");
+        localStorage.removeItem("admin");
+        window.location.href = "login.html";
+      }
+    });
+  })();
+  // ====== FIN BOTÓN CERRAR SESIÓN ======
+
+  // Estado
+  let operadorTurno = null;          // operador de turno elegido al ingresar
+  let lockedByOpenAsistencia = false; // lock UI cuando hay asistencia abierta
 
   // 🕑 Reloj en tiempo real
   function nowLima() {
@@ -67,8 +112,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return nowLima().toISOString().split("T")[0];
   }
   function dowPE() {
-    // 0=domingo ... 6=sábado
-    return nowLima().getDay();
+    return nowLima().getDay(); // 0..6
   }
   function actualizarReloj() {
     const now = nowLima();
@@ -79,13 +123,13 @@ document.addEventListener("DOMContentLoaded", () => {
   setInterval(actualizarReloj, 1000);
   actualizarReloj();
 
-  // Mostrar input "otro operador" según selección (modal salida)
+  // Mostrar input "otro operador" según selección (modal salida anticipada)
   if (operadorSelect) {
     operadorSelect.addEventListener("change", () => {
       nuevoOperadorInput.classList.toggle("hidden", operadorSelect.value !== "Otro");
     });
   }
-  // Mostrar input "otro operador" en modal Operador Turno
+  // Mostrar input "otro operador" en modal Operador Turno (antes del ingreso)
   if (operadorTurnoSelect) {
     operadorTurnoSelect.addEventListener("change", () => {
       nuevoOperadorTurnoWrapper.classList.toggle("hidden", operadorTurnoSelect.value !== "Otro");
@@ -124,20 +168,25 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Pinta los locales en el <select id="local">
+  // Pinta los locales en el <select id="local"> (respeta lock)
   function renderLocalesOptions() {
     if (!localSelect) return;
-    if (localSelect.disabled && localSelect.value) return; // fijado por asistencia abierta
+
+    // Si está bloqueado (hay asistencia abierta), NO tocar
+    if (localSelect.dataset.locked === "1") return;
 
     localSelect.innerHTML = `<option value="" disabled selected>Selecciona un local</option>`;
     _locales.forEach(loc => {
       const opt = document.createElement("option");
-      opt.value = loc.codigo;       // TPP1, TPP2, TPP3, TPP4, ANEXO, etc.
-      opt.textContent = loc.codigo; // o loc.nombre si prefieres mostrar nombre
+      opt.value = loc.codigo;
+      opt.textContent = loc.codigo;
       localSelect.appendChild(opt);
     });
 
-    localSelect.disabled = false;
+    // habilitar solo si no está bloqueado
+    if (!lockedByOpenAsistencia) {
+      localSelect.disabled = false;
+    }
   }
 
   cargarCatalogosBasicos();
@@ -176,13 +225,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Poblamos operadores para ambos contextos (salida y operador de turno)
-  populateOperadores(operadorSelect);
-  populateOperadores(operadorTurnoSelect);
+  // Poblamos operadores para ambos contextos
+  populateOperadores(operadorSelect);       // solo se usa si salida anticipada
+  populateOperadores(operadorTurnoSelect);  // se usa antes del ingreso
 
   // Determinar turno por hora ingreso
   function turnoCodigoPorHora(hora) {
-    // 'HH:MM' -> 'DIA' o 'NOCHE'
     if (!hora || hora.length < 5) return "DIA";
     const h = hora.slice(0, 5);
     return (h >= "19:00" || h < "07:00") ? "NOCHE" : "DIA";
@@ -307,7 +355,8 @@ document.addEventListener("DOMContentLoaded", () => {
         puestoInput.appendChild(opt);
       });
 
-      puestoInput.disabled = false;
+      // habilitar solo si NO hay lock por asistencia abierta
+      puestoInput.disabled = !!lockedByOpenAsistencia;
 
       // Si todos están ocupados para este turno
       if (puestosLocal.length > 0 && puestosLocal.every(p => ocupadasMismoTurno.has(p.nombre))) {
@@ -320,12 +369,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // 🔁 Reacciona al cambio de local
+  // 🔁 Reacciona al cambio de local (si no está bloqueado)
   localSelect?.addEventListener("change", async () => {
-    // Si aún no hay operador de turno, pedimos selección antes de cargar puestos
+    if (lockedByOpenAsistencia) return; // respetar lock
     if (!operadorTurno) {
       openOperadorTurnoModal();
-      // El modal, al confirmar, llamará a cargarPuestosPorLocal. Si cancela, no hacemos nada.
       return;
     }
     await cargarPuestosPorLocal(localSelect.value);
@@ -335,21 +383,28 @@ document.addEventListener("DOMContentLoaded", () => {
   async function fijarLocalYPuestoDesdeAsistencia(asistencia) {
     if (!asistencia) return;
 
+    // lock persistente en los selects
+    lockedByOpenAsistencia = true;
     if (localSelect) {
+      localSelect.dataset.locked = "1";
       localSelect.value = asistencia.local;
       localSelect.disabled = true;
     }
     await cargarPuestosPorLocal(asistencia.local);
 
     if (puestoInput) {
+      puestoInput.dataset.locked = "1";
       puestoInput.value = asistencia.puesto || "";
       puestoInput.disabled = true;
     }
 
-    // Si el registro ya tenía operador_control guardado, muéstralo como badge
+    // Si el registro ya tenía operador_control guardado, badge estático (sin cambiar)
     if (asistencia.operador_control) {
       operadorTurno = asistencia.operador_control;
-      renderOperadorBadge();
+      renderOperadorBadge(true); // read-only
+    } else {
+      // Si no existiera (caso legacy), permitimos elegirlo una vez
+      renderOperadorBadge(false);
     }
   }
 
@@ -372,18 +427,26 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (asistencia && asistencia.hora_ingreso && !asistencia.hora_salida) {
+      // Modo SALIDA (bloqueado)
       btnIngreso?.classList.add("hidden");
       btnSalida?.classList.remove("hidden");
       await fijarLocalYPuestoDesdeAsistencia(asistencia);
     } else {
-      btnIngreso?.classList.remove("hidden");
-      btnSalida?.classList.add("hidden");
-      if (localSelect) localSelect.disabled = false;
+      // Modo INGRESO (desbloqueado)
+      lockedByOpenAsistencia = false;
+      if (localSelect) {
+        localSelect.dataset.locked = "0";
+        localSelect.disabled = false;
+      }
       if (puestoInput) {
+        puestoInput.dataset.locked = "0";
         puestoInput.innerHTML = `<option value="" disabled selected>Selecciona un local primero</option>`;
         puestoInput.disabled = true;
       }
       renderLocalesOptions?.();
+      renderOperadorBadge(false); // permitir seleccionar operador turno
+      btnIngreso?.classList.remove("hidden");
+      btnSalida?.classList.add("hidden");
     }
   }
   verificarIngreso();
@@ -471,7 +534,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
 
-      // Inserción (ahora guardamos operador_control desde el ingreso)
+      // Inserción (guardamos operador_control desde el ingreso)
       const { error } = await supabase.from("asistencias").insert([{
         usuario_id: usuario.id,
         local: localSelect.value,
@@ -479,7 +542,7 @@ document.addEventListener("DOMContentLoaded", () => {
         fecha_ingreso,
         hora_ingreso,
         estado_ingreso,
-        operador_control: operadorTurno,          // ← nuevo: operador de turno seleccionado
+        operador_control: operadorTurno,          // ← operador de turno seleccionado
         observacion_entrada: observacionInput?.value || null,
       }]);
 
@@ -496,11 +559,19 @@ document.addEventListener("DOMContentLoaded", () => {
         ? showToast("✅ Marcación registrada, gracias por tu puntualidad", "success")
         : showToast("⚠️ Marcación registrada, usted está ingresando tarde", "warning");
 
+      // Bloquear UI inmediatamente (y permanecer bloqueado tras recarga)
+      lockedByOpenAsistencia = true;
+      localSelect.dataset.locked = "1";
+      puestoInput.dataset.locked = "1";
+
       btnIngreso.classList.add("hidden");
       btnSalida?.classList.remove("hidden");
       if (localSelect) localSelect.disabled = true;
       if (puestoInput) puestoInput.disabled = true;
       if (observacionInput) observacionInput.value = "";
+
+      // Mostrar operador como badge estático
+      renderOperadorBadge(true);
     } catch (err) {
       console.error("❌ Error al registrar ingreso:", err);
       showToast("❌ Error al registrar ingreso", "error");
@@ -572,7 +643,7 @@ document.addEventListener("DOMContentLoaded", () => {
             fecha_salida,
             horas_totales: horasTotales,
             observacion_salida: observacionSalidaInput.value,
-            operador_control: operador, // Guardamos NOMBRE como texto
+            operador_control: operador, // Guardamos NOMBRE del operador que autoriza la salida anticipada
           })
           .eq("id", asistencia.id);
 
@@ -598,20 +669,22 @@ document.addEventListener("DOMContentLoaded", () => {
         showToast("✅ Salida registrada correctamente", "success");
       }
 
-      // Reset UI después de salida
+      // Reset UI después de salida (vuelve a ingreso)
+      lockedByOpenAsistencia = false;
+      if (localSelect) {
+        localSelect.dataset.locked = "0";
+        localSelect.disabled = false;
+      }
+      if (puestoInput) {
+        puestoInput.dataset.locked = "0";
+        puestoInput.disabled = true;
+        puestoInput.innerHTML = `<option value="" disabled selected>Selecciona un local primero</option>`;
+      }
+      operadorTurno = null; // limpiar operador de turno para siguiente ingreso
+      renderOperadorBadge(false);
+
       btnSalida?.classList.add("hidden");
       btnIngreso?.classList.remove("hidden");
-      if (localSelect) localSelect.disabled = false;
-      if (puestoInput) {
-        puestoInput.disabled = false;
-        // restablece la lista de puestos según local actual seleccionado o placeholder
-        if (localSelect?.value) {
-          cargarPuestosPorLocal(localSelect.value);
-        } else {
-          puestoInput.innerHTML = `<option value="" disabled selected>Selecciona un local primero</option>`;
-          puestoInput.disabled = true;
-        }
-      }
     } catch (err) {
       console.error("❌ Error al registrar salida:", err);
       showToast("❌ Error al registrar salida", "error");
@@ -685,7 +758,7 @@ document.addEventListener("DOMContentLoaded", () => {
      Modal Operador de Turno
   ========================= */
   function openOperadorTurnoModal() {
-    // refrescar lista por si cambió
+    if (lockedByOpenAsistencia) return; // no permitir cambiar en modo salida
     populateOperadores(operadorTurnoSelect);
     nuevoOperadorTurnoInput.value = "";
     nuevoOperadorTurnoWrapper.classList.add("hidden");
@@ -713,7 +786,7 @@ document.addEventListener("DOMContentLoaded", () => {
     } else {
       operadorTurno = sel;
     }
-    renderOperadorBadge();
+    renderOperadorBadge(false);
     closeOperadorTurnoModal();
 
     // Si ya hay un local seleccionado y no se han cargado puestos, procedemos
@@ -722,9 +795,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  function renderOperadorBadge() {
+  // readOnly = true cuando hay asistencia abierta (no se puede cambiar)
+  function renderOperadorBadge(readOnly = false) {
     if (!operadorTurnoBadge) return;
+
     if (!operadorTurno) {
+      if (readOnly) {
+        operadorTurnoBadge.innerHTML = `<span class="pill">Operador de turno: —</span>`;
+        return;
+      }
       operadorTurnoBadge.innerHTML = `
         <button id="btnElegirOperador" class="btn btn-secondary" type="button">Seleccionar operador</button>
         <small class="hint">Se solicitará al elegir local si aún no lo seleccionaste.</small>
@@ -733,6 +812,13 @@ document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("btnElegirOperador")?.addEventListener("click", () => openOperadorTurnoModal());
       return;
     }
+
+    // Mostrar solo badge si readOnly (sin botón cambiar)
+    if (readOnly) {
+      operadorTurnoBadge.innerHTML = `<span class="pill blue">Operador: ${operadorTurno}</span>`;
+      return;
+    }
+
     operadorTurnoBadge.innerHTML = `
       <span class="pill blue">Operador: ${operadorTurno}</span>
       <button id="btnCambiarOperador" class="btn btn-ghost" type="button" style="margin-left:.5rem;">Cambiar</button>
@@ -740,4 +826,3 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("btnCambiarOperador")?.addEventListener("click", () => openOperadorTurnoModal());
   }
 });
-// Fin dashboard-age.js

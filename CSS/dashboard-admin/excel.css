@@ -1,5 +1,6 @@
 /* Importar estilos base */
 @import url("dashboard-adm.css");
+/* EXCEL.CSS */
 
 /* Contenedor principal */
 .container {
@@ -112,3 +113,4 @@
 #tablaExcel tr:hover {
   background: #eef6fd;
 }
+/* EXCEL.CSS */

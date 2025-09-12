@@ -1,6 +1,5 @@
 // LOGIN-ADM.JS
 
-
 // Inicializar Supabase
 import { supabase } from "../config.js";
 
