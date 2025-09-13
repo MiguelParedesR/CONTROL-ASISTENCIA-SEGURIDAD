@@ -39,9 +39,12 @@
       document.getElementById('y').textContent = new Date().getFullYear();
     }catch(e){} })();
   </script>
+<!-- Fingerprint primero (para que el guard lo use) -->
+<script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
 
-  <!--   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.37.0/dist/supabase.min.js"></script> v2 -->
-  <script type="module" src="../js/login-adm.js" defer></script>
+<!-- Guard: AJUSTA RUTA según tu estructura. -->
+<script type="module" src="../js/guards/device-guard.js"></script>
+<script type="module" src="../js/login-adm.js" defer></script>
 </body>
 </html>
 <!-- login-adm.html -->

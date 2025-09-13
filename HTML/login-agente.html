@@ -35,8 +35,11 @@
     <!-- Botón Volver -->
     <button type="button" id="btnVolver" class="btn-volver">Volver</button>
   </div>
+<!-- Fingerprint primero (para que el guard lo use) -->
+<script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
 
-  <!-- SDK de CompreFace (ejemplo, debes apuntar a tu instancia) -->
+<!-- Guard: AJUSTA RUTA según tu estructura. -->
+<script type="module" src="../js/guards/device-guard.js"></script>
   <script type="module" src="../js/login-agente.js" defer></script>
 </body>
 </html>

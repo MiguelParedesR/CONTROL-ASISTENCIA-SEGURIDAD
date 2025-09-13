@@ -19,6 +19,15 @@
     </div>
   </div>
 
-  <script type="module" src="../js/login.js"></script>
+<!-- Fingerprint primero (para que el guard lo use) -->
+<script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+
+<!-- Guard: AJUSTA RUTA según tu estructura. 
+     Si login.html está en /HTML, y tu config está en /js/config.js, entonces: -->
+<script type="module" src="../js/guards/device-guard.js"></script>
+
+<!-- Tu JS de la página -->
+<script type="module" src="../js/login.js"></script>
+
 </body>
 </html>

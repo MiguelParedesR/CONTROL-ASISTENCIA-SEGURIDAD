@@ -1,4 +1,3 @@
-<!-- agentes.html -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -6,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Panel de Agentes</title>
   <link rel="stylesheet" href="../../CSS/dashboard-admin/agentes.css">
+
+  <!-- Fingerprint primero (para que el guard lo use) -->
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+  <!-- Ruta de bloqueo correcta desde /HTML/dashboard-admin/ -->
+  <script>window.__DEVICE_BLOCK_URL__ = "../device-block.html";</script>
+  <!-- Guard -->
+  <script type="module" src="../../js/guards/device-guard.js"></script>
 </head>
 <body>
   <!-- Sidebar -->

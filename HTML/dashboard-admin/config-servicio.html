@@ -1,4 +1,3 @@
-<!-- dashboard-admin/config-servicio.html -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -7,6 +6,11 @@
   <title>Config. Servicio (Puestos / Reglas / Dotación)</title>
   <link rel="stylesheet" href="../../CSS/dashboard-admin/config-servicio.css">
   <script type="module" src="../../config.js"></script>
+
+  <!-- Fingerprint + ruta de bloqueo + guard -->
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+  <script>window.__DEVICE_BLOCK_URL__ = "../device-block.html";</script>
+  <script type="module" src="../../js/guards/device-guard.js"></script>
 </head>
 <body>
   <!-- Sidebar (opcional, igual que otros módulos) -->
