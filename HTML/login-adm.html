@@ -1,4 +1,3 @@
-<!-- LOGIN-ADM.HTML -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -34,17 +33,16 @@
   </div>
 
   <script>
-    // Año dinámico del footer (no interfiere con tu JS)
     (function(){ try{
       document.getElementById('y').textContent = new Date().getFullYear();
     }catch(e){} })();
   </script>
-<!-- Fingerprint primero (para que el guard lo use) -->
-<script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
-
-<!-- Guard: AJUSTA RUTA según tu estructura. -->
-<script type="module" src="../js/guards/device-guard.js"></script>
-<script type="module" src="../js/login-adm.js" defer></script>
+  <!-- Fingerprint primero -->
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+  <!-- Guard (nivel /HTML) -->
+  <script type="module" src="../js/guards/device-guard.js"></script>
+  <!-- Tu JS -->
+  <script type="module" src="../js/login-adm.js" defer></script>
 </body>
 </html>
 <!-- login-adm.html -->

@@ -1,4 +1,3 @@
-<!-- registro.html -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -46,14 +45,13 @@
       </div>
     </form>
   </div>
-<!-- Fingerprint primero (para que el guard lo use) -->
-<script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
 
-<!-- Guard: AJUSTA RUTA según tu estructura. 
-     Si login.html está en /HTML, y tu config está en /js/config.js, entonces: -->
-<script type="module" src="../js/guards/device-guard.js"></script>
+  <!-- Fingerprint primero -->
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+  <!-- Guard (nivel /HTML) -->
+  <script type="module" src="../js/guards/device-guard.js"></script>
   <!-- JS Registro -->
   <script type="module" src="../js/registro.js"></script>
-  <!--  <script src="../config.js"></script>  -->
 </body>
 </html>
+<!-- registro.html -->
