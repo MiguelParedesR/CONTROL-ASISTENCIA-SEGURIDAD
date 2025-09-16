@@ -49,6 +49,68 @@ function bestSubject(json) {
   return r ? { subject: r.subject, similarity: r.similarity } : null;
 }
 
+// ---------- Modal de cámara (1 foto) ----------
+function openCameraModalLogin() {
+  // Crea contenedor si no existe
+  let root = document.getElementById("camera-modal-root");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "camera-modal-root";
+    document.body.appendChild(root);
+  }
+
+  root.innerHTML = `
+    <div class="cam-backdrop">
+      <div class="cam-dialog" role="dialog" aria-modal="true">
+        <h3>Validación facial</h3>
+        <p class="cam-hint">Coloca tu rostro centrado dentro del círculo</p>
+        <div class="face-guide"></div>
+        <video id="camVideoLogin" autoplay playsinline></video>
+        <canvas id="camCanvasLogin" style="display:none;"></canvas>
+        <div class="cam-actions">
+          <button id="btnShotLogin" type="button">Tomar foto</button>
+          <button id="btnCancelLogin" type="button">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const state = { stream: null };
+  const video = $("#camVideoLogin");
+  const canvas = $("#camCanvasLogin");
+
+  async function start() {
+    state.stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user" } // cámara frontal
+    });
+    video.srcObject = state.stream;
+    await video.play();
+  }
+  function stop() {
+    if (state.stream) state.stream.getTracks().forEach(t => t.stop());
+  }
+
+  $("#btnCancelLogin").onclick = () => { stop(); root.innerHTML = ""; };
+
+  $("#btnShotLogin").onclick = async () => {
+    // Snapshot del frame actual
+    const w = video.videoWidth || 640, h = video.videoHeight || 480;
+    canvas.width = w; canvas.height = h;
+    canvas.getContext("2d").drawImage(video, 0, 0, w, h);
+    const blob = await new Promise(res => canvas.toBlob(res, "image/jpeg", 0.92));
+    // Cerramos cámara y devolvemos el blob
+    stop();
+    root.innerHTML = "";
+    window.dispatchEvent(new CustomEvent("camera:shot:login", { detail: { blob } }));
+  };
+
+  start().catch(err => {
+    console.error(err);
+    showStatus("No se pudo abrir la cámara. Revisa permisos.", "error");
+    root.innerHTML = "";
+  });
+}
+
 // ---------- Estado ----------
 let rostroValidado = false;
 let rostroFallido = false;
@@ -76,26 +138,30 @@ document.addEventListener("DOMContentLoaded", () => {
     showStatus(cleaned ? "DNI modificado. Valide el rostro." : "Ingrese su DNI.", cleaned ? "warn" : "info");
   });
 
-  // ------- Validar rostro con CompreFace -------
+  // ------- Validar rostro con CompreFace (con modal de cámara) -------
   btnValidar?.addEventListener("click", async () => {
     const dni = dniInput?.value.trim();
     if (!/^\d{8}$/.test(dni)) { showStatus("DNI inválido.", "error"); return; }
 
-    // Abrir cámara, tomar 1 foto y reconocer
     try {
       showStatus("Abriendo cámara...", "info");
-      const video = document.createElement("video");
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
-      video.srcObject = stream; await video.play();
-      await new Promise(res => { if (video.readyState >= 2) res(); else video.onloadedmetadata = res; });
+      openCameraModalLogin();
 
-      const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth || 640; canvas.height = video.videoHeight || 480;
-      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise(res => canvas.toBlob(res, "image/jpeg", 0.92));
+      // Esperar un único disparo desde el modal
+      const blob = await new Promise((resolve, reject) => {
+        const onShot = (ev) => {
+          window.removeEventListener("camera:shot:login", onShot);
+          resolve(ev.detail?.blob);
+        };
+        window.addEventListener("camera:shot:login", onShot, { once: true });
+        // timeout de seguridad (si cancelan)
+        setTimeout(() => {
+          window.removeEventListener("camera:shot:login", onShot);
+          reject(new Error("Captura cancelada o expirada"));
+        }, 60000);
+      });
 
-      // Cerrar cámara
-      stream.getTracks().forEach(t => t.stop());
+      if (!blob) throw new Error("No se obtuvo la foto");
 
       showStatus("Validando rostro...", "info");
       const data = await cfRecognize(blob);
@@ -152,7 +218,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // ------- Ingresar con PIN (fallback) -------
   btnIngresarPin?.addEventListener("click", async () => {
     const dni = dniInput?.value.trim();
-    const pin = pinInput?.value.trim();
+    const pin = $("#pin")?.value.trim();
     if (!/^\d{8}$/.test(dni)) return showStatus("DNI inválido.", "error");
     if (!rostroFallido) return showStatus("El PIN solo se usa si falló el rostro.", "warn");
     if (!/^\d{4}$/.test(pin)) return showStatus("PIN inválido (4 dígitos).", "error");
