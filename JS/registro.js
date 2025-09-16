@@ -2,9 +2,13 @@
 import { CFG, supabase } from "../config.js";
 
 // ---------- Helpers CompreFace ----------
-async function cfStatus() {
-  const r = await fetch(`${CFG.COMPREFACE_URL}/api/v1/status`);
-  if (!r.ok) throw new Error("CompreFace no responde");
+async function cfPing() {
+  // Usamos /recognition/subjects con x-api-key porque /status en tu instancia exige key
+  // y a veces responde 400/500 si no se envía.
+  const r = await fetch(`${CFG.COMPREFACE_URL}/api/v1/recognition/subjects`, {
+    headers: { "x-api-key": CFG.COMPREFACE_API_KEY }
+  });
+  if (!r.ok) throw new Error(`Ping error ${r.status}`);
   return r.json();
 }
 
@@ -128,7 +132,10 @@ document.addEventListener("DOMContentLoaded", () => {
       setFaceStatus("Primero ingresa un DNI válido (8 dígitos).", "warn");
       return;
     }
-    try { await cfStatus(); } catch { setFaceStatus("CompreFace no responde.", "err"); return; }
+    // Cambiado: ping con x-api-key a /recognition/subjects
+    try { await cfPing(); } 
+    catch { setFaceStatus("CompreFace no responde.", "err"); return; }
+
     openCameraModal();
   });
 
