@@ -200,10 +200,10 @@ input[type="text"]#dni{
   color: var(--text-muted);
 }
 
-/* Estado informativo si lo usas dinámicamente */
-.status-ok{ color: var(--success-600); font-weight:700; }
-.status-warn{ color: var(--warning); font-weight:700; }
-.status-err{ color: var(--danger); font-weight:700; }
+/* Estados informativos usados por setFaceStatus() */
+.ok{ color: var(--success-600); font-weight:700; }
+.warn{ color: var(--warning); font-weight:700; }
+.err{ color: var(--danger); font-weight:700; }
 
 /* =========
    Submit & volver
@@ -257,4 +257,118 @@ input[type="text"]#dni{
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* =========
+   MODALES (Cámara + Alerta DNI existente)
+   ========= */
+
+/* overlay a pantalla completa, centrado, por encima de todo */
+.cm-backdrop{
+  position: fixed;
+  inset: 0;
+  min-height: 100vh;
+  height: 100svh; /* viewport real en móviles */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: rgba(0,0,0,.55);
+  z-index: 2147483647; /* máximo */
+}
+
+/* tarjeta del modal (compartido por cámara y alerta) */
+.cm-dialog{
+  position: relative;
+  background: #fff;
+  width: min(560px, 92vw);
+  max-height: 92svh;
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  display: grid;
+  gap: .6rem;
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+/* Encabezados dentro del modal */
+.cm-dialog h2,
+.cm-dialog h3{
+  margin: .2rem 0 .3rem 0;
+  color: var(--brand-700);
+  font-weight: 900;
+  letter-spacing: .2px;
+  font-size: clamp(18px, 4.2vw, 22px);
+}
+
+/* Texto del modal */
+.cm-dialog p{
+  margin: .25rem 0 .5rem 0;
+  color: var(--text-strong);
+  font-size: .98rem;
+}
+
+/* Área de video (cámara) */
+#camVideo{
+  width: 100%;
+  border-radius: 12px;
+  background:#000;
+}
+
+/* grid de miniaturas capturadas */
+.cm-preview{
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 84px;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+/* acciones del modal */
+.cm-actions{
+  display:flex;
+  gap:.6rem;
+  justify-content:center;
+  flex-wrap: wrap;
+}
+
+/* botones del modal (primario/neutral) */
+.cm-actions button{
+  padding: .75rem 1rem;
+  border: none;
+  border-radius: 10px;
+  font-size: .98rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: var(--shadow-md);
+  transition: transform .06s ease, filter .16s ease;
+}
+.cm-actions button:active{ transform: translateY(1px); }
+
+/* heurística de colores: primero primario, los demás neutrales */
+.cm-actions button:first-child{
+  background: linear-gradient(180deg, var(--brand), var(--brand-600));
+  color:#fff;
+}
+.cm-actions button:not(:first-child){
+  background: #eef2f7;
+  color:#1f2a37;
+}
+.cm-actions button:not(:first-child):hover{
+  filter: brightness(1.03);
+}
+
+/* contador de cámara (opcional si lo muestras) */
+#cmCounter{
+  margin-top: 2px;
+  font-size: .95rem;
+  color: var(--text-muted);
+}
+
+/* Responsivo modal */
+@media (max-width: 380px){
+  .cm-dialog{ width: 94vw; padding: 14px; }
 }
