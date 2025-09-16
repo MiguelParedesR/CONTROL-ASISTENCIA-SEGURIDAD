@@ -78,19 +78,25 @@ function openCameraModalLogin() {
   document.body.style.overflow = "hidden";
 
   root.innerHTML = `
-    <div class="cam-backdrop" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);z-index:9999;">
-      <div class="cam-dialog" role="dialog" aria-modal="true" style="position:relative;background:#fff;width:360px;max-width:92vw;border-radius:14px;padding:12px;display:grid;gap:.5rem;text-align:center;">
+    <div class="cam-backdrop">
+      <div class="cam-dialog" role="dialog" aria-modal="true">
         <h3 style="margin:6px 0 2px">Validación facial</h3>
-        <p class="cam-hint" style="margin:0 8px 6px;color:#333;font-size:.95rem">Coloca tu rostro centrado dentro del círculo</p>
-        <div class="face-guide" style="position:absolute;left:50%;top:120px;transform:translateX(-50%);width:220px;height:220px;border:2px dashed rgba(255,255,255,0.95);border-radius:999px;pointer-events:none;box-shadow:0 0 0 0 rgba(46,204,113,0);"></div>
-        <div id="countdownBubble" style="position:absolute;left:50%;top:120px;transform:translate(-50%,-60%);font-size:2.2rem;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);display:none;">3</div>
-        <video id="camVideoLogin" autoplay playsinline style="width:100%;border-radius:10px;background:#000"></video>
+        <p class="cam-hint">Coloca tu rostro centrado dentro del círculo</p>
+
+        <div class="cam-video-wrap">
+          <div class="face-guide"></div>
+          <div id="countdownBubble">3</div>
+          <video id="camVideoLogin" autoplay playsinline></video>
+        </div>
+
         <canvas id="camCanvasLogin" style="display:none;"></canvas>
-        <div class="cam-actions" style="display:flex;gap:.5rem;justify-content:center;">
+
+        <div class="cam-actions">
           <button id="btnShotLogin" type="button">Tomar foto</button>
           <button id="btnCancelLogin" type="button">Cancelar</button>
         </div>
-        <small id="autoHint" style="color:#666;margin-top:-4px;">Se autocapturará cuando el rostro esté centrado</small>
+
+        <small id="autoHint">Se autocapturará cuando el rostro esté centrado</small>
       </div>
     </div>
   `;
@@ -155,6 +161,8 @@ function openCameraModalLogin() {
       try {
         const faces = await state.detector.detect(video);
         const face = faces?.[0];
+
+        // rects para calcular centro relativo
         const vrect = video.getBoundingClientRect();
         const grect = faceGuide.getBoundingClientRect();
 
@@ -236,7 +244,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnValidar = $("#btnValidar");
   const btnIngresar = $("#btnIngresar");
   const btnIngresarPin = $("#btnIngresarPin");
-  const btnVolver = $("#btnVolver");              // <- agregado
+  const btnVolver = $("#btnVolver");
   const pinContainer = $("#pin-container");
   const dniInput = $("#dni");
   const pinInput = $("#pin");
@@ -360,3 +368,4 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 // ---------- FIN DE ARCHIVO ----------
+  

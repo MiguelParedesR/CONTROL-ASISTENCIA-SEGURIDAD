@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Login Agente</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="stylesheet" href="../css/login-agente.css">
 </head>
 <body>
@@ -29,14 +30,12 @@
     <p class="registro-link">
       ¿Nuevo aquí? <a href="registro.html">Registrar nuevo agente</a>
     </p>
-<div class="cam-video-wrap">
-  <div class="face-guide"></div>
-  <div id="countdownBubble">3</div>
-  <video id="camVideoLogin" autoplay playsinline></video>
-</div>
 
     <button type="button" id="btnVolver" class="btn-volver">Volver</button>
   </div>
+
+  <!-- Contenedor del modal de cámara -->
+  <div id="camera-modal-root" aria-hidden="true"></div>
 
   <!-- Fingerprint primero -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
@@ -44,7 +43,6 @@
   <script type="module" src="../js/guards/device-guard.js"></script>
   <!-- Tu JS -->
   <script type="module" src="../js/login-agente.js" defer></script>
-
 </body>
 </html>
 <!-- login-agente.html -->
