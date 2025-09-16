@@ -21,9 +21,29 @@ function showStatus(text = "", type = "info") {
   el.style.color = color; el.style.background = bg;
 }
 
+// ---------- Beep helper (Web Audio) ----------
+let __audioCtx = null;
+async function playBeep(freq = 880, dur = 0.15, vol = 0.2) {
+  try {
+    __audioCtx = __audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (__audioCtx.state === "suspended") await __audioCtx.resume();
+    const osc = __audioCtx.createOscillator();
+    const gain = __audioCtx.createGain();
+    osc.frequency.value = freq;
+    gain.gain.value = vol;
+    osc.connect(gain);
+    gain.connect(__audioCtx.destination);
+    osc.start();
+    setTimeout(() => {
+      gain.gain.exponentialRampToValueAtTime(0.0001, __audioCtx.currentTime + 0.05);
+      osc.stop(__audioCtx.currentTime + 0.05);
+    }, dur * 1000);
+  } catch (_) {}
+}
+
 // ---------- Helpers CompreFace ----------
 async function cfRecognize(blob) {
-  // Enviar como archivo con nombre y extensión .jpg (requerido por CompreFace)
+  // Enviar como archivo con nombre .jpg
   const file = new File([blob], `probe_${Date.now()}.jpg`, { type: "image/jpeg" });
 
   const fd = new FormData();
@@ -37,10 +57,8 @@ async function cfRecognize(blob) {
     body: fd
   });
 
-  const text = await r.text(); // leemos siempre para poder mostrar detalle si hay error
-  if (!r.ok) {
-    throw new Error(`Recognize error ${r.status}: ${text.slice(0, 500)}`);
-  }
+  const text = await r.text();
+  if (!r.ok) throw new Error(`Recognize error ${r.status}: ${text.slice(0, 500)}`);
   try { return JSON.parse(text); } catch { return { raw: text }; }
 }
 
@@ -53,13 +71,9 @@ function bestSubject(json) {
 function openCameraModalLogin() {
   // Crea contenedor si no existe
   let root = document.getElementById("camera-modal-root");
-  if (!root) {
-    root = document.createElement("div");
-    root.id = "camera-modal-root";
-    document.body.appendChild(root);
-  }
+  if (!root) { root = document.createElement("div"); root.id = "camera-modal-root"; document.body.appendChild(root); }
 
-  // Bloquear scroll del fondo (mejor UX en móvil)
+  // Bloquear scroll del fondo (UX móvil)
   const prevOverflow = document.body.style.overflow;
   document.body.style.overflow = "hidden";
 
@@ -68,7 +82,7 @@ function openCameraModalLogin() {
       <div class="cam-dialog" role="dialog" aria-modal="true" style="position:relative;background:#fff;width:360px;max-width:92vw;border-radius:14px;padding:12px;display:grid;gap:.5rem;text-align:center;">
         <h3 style="margin:6px 0 2px">Validación facial</h3>
         <p class="cam-hint" style="margin:0 8px 6px;color:#333;font-size:.95rem">Coloca tu rostro centrado dentro del círculo</p>
-        <div class="face-guide" style="position:absolute;left:50%;top:120px;transform:translateX(-50%);width:220px;height:220px;border:2px dashed rgba(255,255,255,0.95);border-radius:999px;pointer-events:none;"></div>
+        <div class="face-guide" style="position:absolute;left:50%;top:120px;transform:translateX(-50%);width:220px;height:220px;border:2px dashed rgba(255,255,255,0.95);border-radius:999px;pointer-events:none;box-shadow:0 0 0 0 rgba(46,204,113,0);"></div>
         <div id="countdownBubble" style="position:absolute;left:50%;top:120px;transform:translate(-50%,-60%);font-size:2.2rem;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);display:none;">3</div>
         <video id="camVideoLogin" autoplay playsinline style="width:100%;border-radius:10px;background:#000"></video>
         <canvas id="camCanvasLogin" style="display:none;"></canvas>
@@ -89,8 +103,17 @@ function openCameraModalLogin() {
   const btnCancel = $("#btnCancelLogin");
   const btnShot = $("#btnShotLogin");
 
+  function setGuideActive(active) {
+    if (active) {
+      faceGuide.style.border = "3px solid rgba(46,204,113,0.95)";
+      faceGuide.style.boxShadow = "0 0 18px 2px rgba(46,204,113,0.65)";
+    } else {
+      faceGuide.style.border = "2px dashed rgba(255,255,255,0.95)";
+      faceGuide.style.boxShadow = "0 0 0 0 rgba(46,204,113,0)";
+    }
+  }
+
   function cleanup() {
-    // restaurar scroll
     document.body.style.overflow = prevOverflow || "";
     if (state.stream) state.stream.getTracks().forEach(t => t.stop());
     if (state.rafId) cancelAnimationFrame(state.rafId);
@@ -136,36 +159,37 @@ function openCameraModalLogin() {
         const grect = faceGuide.getBoundingClientRect();
 
         if (face) {
-          // Coordenadas del bounding box relativas al video (FaceDetector suele devolver en espacio del elemento)
           const bb = face.boundingBox;
           const cx = bb.x + bb.width / 2;
           const cy = bb.y + bb.height / 2;
 
-          // Centro y radio de la guía en coords del video (convertimos del viewport restando el offset del video)
           const gx = (grect.left - vrect.left) + grect.width / 2;
           const gy = (grect.top - vrect.top) + grect.height / 2;
           const radius = grect.width / 2;
 
           const dx = cx - gx, dy = cy - gy;
           const dist = Math.sqrt(dx*dx + dy*dy);
-          const faceFits = bb.width > radius * 0.8 && bb.width < radius * 1.4; // tamaño aproximado
+          const faceFits = bb.width > radius * 0.8 && bb.width < radius * 1.4;
           const centered = dist < radius * 0.55;
 
           if (centered && faceFits) {
-            // iniciar o continuar conteo
+            setGuideActive(true);
             if (!state.counting) {
               state.counting = true;
               state.count = 3;
               countdownBubble.style.display = "block";
               countdownBubble.textContent = String(state.count);
+              playBeep(); // 3
               const tick = () => {
                 if (!state.counting) return;
                 state.count -= 1;
                 if (state.count > 0) {
                   countdownBubble.textContent = String(state.count);
+                  playBeep(); // 2, luego 1
                   setTimeout(tick, 1000);
                 } else {
-                  // Capturar
+                  // Capturar (beep final)
+                  playBeep(1200, 0.2, 0.25);
                   const w = video.videoWidth || 640, h = video.videoHeight || 480;
                   canvas.width = w; canvas.height = h;
                   canvas.getContext("2d").drawImage(video, 0, 0, w, h);
@@ -178,13 +202,14 @@ function openCameraModalLogin() {
               setTimeout(tick, 1000);
             }
           } else {
-            // resetear conteo si se salió del centro
+            setGuideActive(false);
             if (state.counting) {
               state.counting = false;
               countdownBubble.style.display = "none";
             }
           }
         } else {
+          setGuideActive(false);
           if (state.counting) {
             state.counting = false;
             countdownBubble.style.display = "none";
@@ -192,7 +217,6 @@ function openCameraModalLogin() {
         }
       } catch (e) {
         // Si la detección falla, no interrumpe el flujo; queda el botón manual
-        // console.warn("FaceDetector detect error:", e);
       }
 
       state.pollTimer = setTimeout(() => { state.rafId = requestAnimationFrame(poll); }, 250);
@@ -212,6 +236,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnValidar = $("#btnValidar");
   const btnIngresar = $("#btnIngresar");
   const btnIngresarPin = $("#btnIngresarPin");
+  const btnVolver = $("#btnVolver");              // <- agregado
   const pinContainer = $("#pin-container");
   const dniInput = $("#dni");
   const pinInput = $("#pin");
@@ -220,6 +245,9 @@ document.addEventListener("DOMContentLoaded", () => {
   if (btnIngresarPin) btnIngresarPin.disabled = true;
   if (pinContainer) pinContainer.classList.add("hidden");
   showStatus("Ingrese su DNI y valide su rostro.", "info");
+
+  // Botón Volver → a login.html (misma carpeta)
+  btnVolver?.addEventListener("click", () => { window.location.href = "login.html"; });
 
   dniInput?.addEventListener("input", (e) => {
     const cleaned = e.target.value.replace(/\D/g, "").slice(0, 8);
@@ -231,7 +259,7 @@ document.addEventListener("DOMContentLoaded", () => {
     showStatus(cleaned ? "DNI modificado. Valide el rostro." : "Ingrese su DNI.", cleaned ? "warn" : "info");
   });
 
-  // ------- Validar rostro con CompreFace (con modal de cámara y autocaptura) -------
+  // ------- Validar rostro con CompreFace (modal + autocaptura) -------
   btnValidar?.addEventListener("click", async () => {
     const dni = dniInput?.value.trim();
     if (!/^\d{8}$/.test(dni)) { showStatus("DNI inválido.", "error"); return; }

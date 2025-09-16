@@ -1,295 +1,299 @@
-/* login-agente.css */
+  /* login-agente.css */
 
-/* =========
-   Variables
-=========== */
-:root{
-  --bg: #f5f6fa;
-  --card-bg: #ffffff;
-  --text: #2b2f33;
-  --muted: #6b7280;
-  --border: #e5e7eb;
-  --primary: #3498db;
-  --primary-dark: #2c80b8;
-  --success: #2ecc71;
-  --success-dark: #27b863;
-  --warning: #e67e22;
-  --warning-dark: #c96e15;
-  --neutral: #95a5a6;
-  --neutral-dark: #7f8c8d;
-  --focus: 0 0 0 4px rgba(52,152,219,.15);
-  --radius: 14px;
-  --shadow-sm: 0 3px 10px rgba(0,0,0,0.08);
-  --shadow-md: 0 8px 24px rgba(0,0,0,0.10);
-}
-
-/* =========
-   Base
-=========== */
-*{ box-sizing: border-box; }
-html, body{
-  height: 100%;
-}
-
-body {
-  font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
-  background: radial-gradient(1200px 600px at 10% -10%, #eaf4ff 0%, transparent 60%),
-              radial-gradient(1200px 600px at 110% 10%, #f2fff7 0%, transparent 60%),
-              var(--bg);
-  margin: 0;
-  color: var(--text);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  padding: 2.5rem 1rem;
-  display: grid;
-  place-items: start center;
-}
-
-/* =========
-   Card
-=========== */
-.login-container {
-  width: min(440px, 92vw);
-  background: var(--card-bg);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-md);
-  padding: 2rem;
-  position: relative;
-  overflow: hidden;
-}
-
-/* sutil “header line” decorativa */
-.login-container::before{
-  content:"";
-  position:absolute;
-  inset:0 0 auto 0;
-  height: 6px;
-  background: linear-gradient(90deg, var(--primary), #66d4a2);
-  opacity:.85;
-}
-
-h2 {
-  margin: .25rem 0 .75rem 0;
-  color: var(--text);
-  font-weight: 800;
-  letter-spacing: .2px;
-  font-size: 1.35rem;
-}
-
-/* subtítulo opcional (si existe en el HTML) */
-.subtitle{
-  color: var(--muted);
-  font-size: .95rem;
-  margin: 0 0 1rem 0;
-}
-
-/* =========
-   Form
-=========== */
-label {
-  display: block;
-  margin-top: 1rem;
-  margin-bottom: .4rem;
-  font-size: 0.92rem;
-  color: #374151;
-  font-weight: 600;
-}
-
-input {
-  width: 100%;
-  padding: .8rem .9rem;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  font-size: 1rem;
-  background: #fff;
-  transition: box-shadow .15s ease, border-color .15s ease, transform .02s ease;
-}
-
-input::placeholder{
-  color: #9ca3af;
-}
-
-input:focus{
-  outline: none;
-  border-color: var(--primary);
-  box-shadow: var(--focus);
-}
-
-input:disabled{
-  background: #f3f4f6;
-  color: #6b7280;
-  cursor: not-allowed;
-}
-
-/* Grupos verticales con aire entre campos */
-.form-stack{
-  display: grid;
-  gap: .75rem;
-  margin-top: .25rem;
-}
-
-/* Ayuda debajo de inputs (si la usas) */
-.hint{
-  display: block;
-  margin-top: .35rem;
-  color: var(--muted);
-  font-size: .85rem;
-}
-
-/* =========
-   Buttons
-=========== */
-.buttons {
-  margin-top: 1.25rem;
-  display: grid;
-  gap: .6rem;
-}
-
-/* en pantallas anchas, botones principales lado a lado */
-@media (min-width: 460px){
-  .buttons{
-    grid-template-columns: 1fr 1fr;
+  /* =========
+    Variables
+  =========== */
+  :root{
+    --bg: #f5f6fa;
+    --card-bg: #ffffff;
+    --text: #2b2f33;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --primary: #3498db;
+    --primary-dark: #2c80b8;
+    --success: #2ecc71;
+    --success-dark: #27b863;
+    --warning: #e67e22;
+    --warning-dark: #c96e15;
+    --neutral: #95a5a6;
+    --neutral-dark: #7f8c8d;
+    --focus: 0 0 0 4px rgba(52,152,219,.15);
+    --radius: 14px;
+    --shadow-sm: 0 3px 10px rgba(0,0,0,0.08);
+    --shadow-md: 0 8px 24px rgba(0,0,0,0.10);
   }
-}
 
-button {
-  padding: 0.9rem 1.1rem;
-  border: none;
-  border-radius: 10px;
-  font-size: 1rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform .06s ease, box-shadow .2s ease, opacity .2s ease;
-  box-shadow: var(--shadow-sm);
-}
+  /* =========
+    Base
+  =========== */
+  *{ box-sizing: border-box; }
+  html, body{
+    height: 100%;
+  }
 
-/* efecto “press” */
-button:active:not(:disabled){
-  transform: translateY(1px);
-}
+  body {
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    background: radial-gradient(1200px 600px at 10% -10%, #eaf4ff 0%, transparent 60%),
+                radial-gradient(1200px 600px at 110% 10%, #f2fff7 0%, transparent 60%),
+                var(--bg);
+    margin: 0;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    padding: 2.5rem 1rem;
+    display: grid;
+    place-items: start center;
+  }
 
-/* Estados comunes */
-button:disabled {
-  background: #e5e7eb;
-  color: #9ca3af;
-  cursor: not-allowed;
-  box-shadow: none;
-}
+  /* =========
+    Card
+  =========== */
+  .login-container {
+    width: min(440px, 92vw);
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-md);
+    padding: 2rem;
+    position: relative;
+    overflow: hidden;
+  }
 
-button:hover:not(:disabled) {
-  opacity: .95;
-}
+  /* sutil “header line” decorativa */
+  .login-container::before{
+    content:"";
+    position:absolute;
+    inset:0 0 auto 0;
+    height: 6px;
+    background: linear-gradient(90deg, var(--primary), #66d4a2);
+    opacity:.85;
+  }
 
-/* Botones por ID (mantengo tus IDs) */
-#btnValidar {
-  background: var(--primary);
-  color: white;
-}
-#btnValidar:hover{ background: var(--primary-dark); }
+  h2 {
+    margin: .25rem 0 .75rem 0;
+    color: var(--text);
+    font-weight: 800;
+    letter-spacing: .2px;
+    font-size: 1.35rem;
+  }
 
-#btnIngresar {
-  background: var(--success);
-  color: white;
-}
-#btnIngresar:hover{ background: var(--success-dark); }
+  /* subtítulo opcional (si existe en el HTML) */
+  .subtitle{
+    color: var(--muted);
+    font-size: .95rem;
+    margin: 0 0 1rem 0;
+  }
 
-#btnIngresarPin {
-  background: var(--warning);
-  color: white;
-  width: 100%;
-  margin-top: .4rem;
-}
-#btnIngresarPin:hover{ background: var(--warning-dark); }
+  /* =========
+    Form
+  =========== */
+  label {
+    display: block;
+    margin-top: 1rem;
+    margin-bottom: .4rem;
+    font-size: 0.92rem;
+    color: #374151;
+    font-weight: 600;
+  }
 
-/* Botón ancho inferior */
-.btn-volver {
-  margin-top: 1rem;
-  background: var(--neutral);
-  color: white;
-  width: 100%;
-}
-.btn-volver:hover{ background: var(--neutral-dark); }
+  input {
+    width: 100%;
+    padding: .8rem .9rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: 1rem;
+    background: #fff;
+    transition: box-shadow .15s ease, border-color .15s ease, transform .02s ease;
+  }
 
-/* =========
-   Layout fino
-=========== */
-.section {
-  background: #fbfcfe;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 1rem;
-  margin-top: 1rem;
-}
+  input::placeholder{
+    color: #9ca3af;
+  }
 
-/* separadores suaves */
-.divider{
-  height:1px;
-  width:100%;
-  background: var(--border);
-  margin: 1rem 0;
-  border-radius: 1px;
-}
+  input:focus{
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: var(--focus);
+  }
 
-/* =========
-   Utilidades
-=========== */
-.hidden {
-  display: none !important;
-}
+  input:disabled{
+    background: #f3f4f6;
+    color: #6b7280;
+    cursor: not-allowed;
+  }
 
-.registro-link {
-  margin-top: 1rem;
-  font-size: 0.9rem;
-  color: var(--muted);
-}
+  /* Grupos verticales con aire entre campos */
+  .form-stack{
+    display: grid;
+    gap: .75rem;
+    margin-top: .25rem;
+  }
 
-.registro-link a{
-  color: var(--primary);
-  text-decoration: none;
-  font-weight: 600;
-}
-.registro-link a:hover{
-  text-decoration: underline;
-}
+  /* Ayuda debajo de inputs (si la usas) */
+  .hint{
+    display: block;
+    margin-top: .35rem;
+    color: var(--muted);
+    font-size: .85rem;
+  }
 
-/* mensajes de error/success si los usas como bloques */
-.alert{
-  padding: .75rem .9rem;
-  border-radius: 10px;
-  font-size: .95rem;
-  margin-top: .5rem;
-}
-.alert.error{
-  background: #fee2e2;
-  color: #991b1b;
-  border: 1px solid #fecaca;
-}
-.alert.success{
-  background: #e6f9ef;
-  color: #17643b;
-  border: 1px solid #c9f1db;
-}
-/* Modal de cámara (login) */
-.cam-backdrop {
-  position: fixed; inset: 0; background: rgba(0,0,0,0.55);
-  display: grid; place-items: center; z-index: 9999;
-}
-.cam-dialog {
-  position: relative;
-  background: #fff; width: 360px; max-width: 92vw; border-radius: 14px;
-  padding: 12px; display: grid; gap: .5rem; text-align: center;
-}
-#camVideoLogin { width: 100%; border-radius: 10px; background:#000; }
-.cam-actions { display: flex; gap:.5rem; justify-content: center; }
-.face-guide {
-  position: absolute; left: 50%; top: 122px; transform: translateX(-50%);
-  width: 220px; height: 220px; border: 2px dashed rgba(255,255,255,0.9);
-  border-radius: 999px; pointer-events: none;
-}
-.cam-hint { font-size: .9rem; color: #333; }
-/* Asegura centrado del modal en móviles y body sin scroll cuando aparece */
-.cam-backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); z-index: 9999; }
-.cam-dialog { position: relative; background: #fff; width: 360px; max-width: 92vw; border-radius: 14px; padding: 12px; display: grid; gap: .5rem; text-align: center; }
-#camVideoLogin { width: 100%; border-radius: 10px; background: #000; }
-.face-guide { position: absolute; left: 50%; top: 120px; transform: translateX(-50%); width: 220px; height: 220px; border: 2px dashed rgba(255,255,255,0.95); border-radius: 999px; pointer-events: none; }
-.cam-actions { display: flex; gap: .5rem; justify-content: center; }
+  /* =========
+    Buttons
+  =========== */
+  .buttons {
+    margin-top: 1.25rem;
+    display: grid;
+    gap: .6rem;
+  }
+
+  /* en pantallas anchas, botones principales lado a lado */
+  @media (min-width: 460px){
+    .buttons{
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  button {
+    padding: 0.9rem 1.1rem;
+    border: none;
+    border-radius: 10px;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform .06s ease, box-shadow .2s ease, opacity .2s ease;
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* efecto “press” */
+  button:active:not(:disabled){
+    transform: translateY(1px);
+  }
+
+  /* Estados comunes */
+  button:disabled {
+    background: #e5e7eb;
+    color: #9ca3af;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  button:hover:not(:disabled) {
+    opacity: .95;
+  }
+
+  /* Botones por ID (mantengo tus IDs) */
+  #btnValidar {
+    background: var(--primary);
+    color: white;
+  }
+  #btnValidar:hover{ background: var(--primary-dark); }
+
+  #btnIngresar {
+    background: var(--success);
+    color: white;
+  }
+  #btnIngresar:hover{ background: var(--success-dark); }
+
+  #btnIngresarPin {
+    background: var(--warning);
+    color: white;
+    width: 100%;
+    margin-top: .4rem;
+  }
+  #btnIngresarPin:hover{ background: var(--warning-dark); }
+
+  /* Botón ancho inferior */
+  .btn-volver {
+    margin-top: 1rem;
+    background: var(--neutral);
+    color: white;
+    width: 100%;
+  }
+  .btn-volver:hover{ background: var(--neutral-dark); }
+
+  /* =========
+    Layout fino
+  =========== */
+  .section {
+    background: #fbfcfe;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1rem;
+    margin-top: 1rem;
+  }
+
+  /* separadores suaves */
+  .divider{
+    height:1px;
+    width:100%;
+    background: var(--border);
+    margin: 1rem 0;
+    border-radius: 1px;
+  }
+
+  /* =========
+    Utilidades
+  =========== */
+  .hidden {
+    display: none !important;
+  }
+
+  .registro-link {
+    margin-top: 1rem;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+
+  .registro-link a{
+    color: var(--primary);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .registro-link a:hover{
+    text-decoration: underline;
+  }
+
+  /* mensajes de error/success si los usas como bloques */
+  .alert{
+    padding: .75rem .9rem;
+    border-radius: 10px;
+    font-size: .95rem;
+    margin-top: .5rem;
+  }
+  .alert.error{
+    background: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fecaca;
+  }
+  .alert.success{
+    background: #e6f9ef;
+    color: #17643b;
+    border: 1px solid #c9f1db;
+  }
+  /* Modal de cámara (login) */
+  .cam-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+    display: grid; place-items: center; z-index: 9999;
+  }
+  .cam-dialog {
+    position: relative;
+    background: #fff; width: 360px; max-width: 92vw; border-radius: 14px;
+    padding: 12px; display: grid; gap: .5rem; text-align: center;
+  }
+  #camVideoLogin { width: 100%; border-radius: 10px; background:#000; }
+  .cam-actions { display: flex; gap:.5rem; justify-content: center; }
+  .face-guide {
+    position: absolute; left: 50%; top: 122px; transform: translateX(-50%);
+    width: 220px; height: 220px; border: 2px dashed rgba(255,255,255,0.9);
+    border-radius: 999px; pointer-events: none;
+  }
+  .cam-hint { font-size: .9rem; color: #333; }
+  /* Asegura centrado del modal en móviles y body sin scroll cuando aparece */
+  .cam-backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); z-index: 9999; }
+  .cam-dialog { position: relative; background: #fff; width: 360px; max-width: 92vw; border-radius: 14px; padding: 12px; display: grid; gap: .5rem; text-align: center; }
+  #camVideoLogin { width: 100%; border-radius: 10px; background: #000; }
+  .face-guide { position: absolute; left: 50%; top: 120px; transform: translateX(-50%); width: 220px; height: 220px; border: 2px dashed rgba(255,255,255,0.95); border-radius: 999px; pointer-events: none; }
+  .cam-actions { display: flex; gap: .5rem; justify-content: center; }
+.cam-backdrop{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);z-index:9999}
+.cam-dialog{position:relative;background:#fff;width:360px;max-width:92vw;border-radius:14px;padding:12px;display:grid;gap:.5rem;text-align:center}
+#camVideoLogin{width:100%;border-radius:10px;background:#000}
+.face-guide{position:absolute;left:50%;top:120px;transform:translateX(-50%);width:220px;height:220px;border:2px dashed rgba(255,255,255,.95);border-radius:999px;pointer-events:none;box-shadow:0 0 0 0 rgba(46,204,113,0)}
