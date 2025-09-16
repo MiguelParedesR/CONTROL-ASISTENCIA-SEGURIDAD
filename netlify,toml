@@ -1,0 +1,8 @@
+[build]
+  publish = "login.html"   # <- apunta a la carpeta donde está index.html
+
+# Si tu app es SPA y usas rutas client-side
+[[redirects]]
+  from = "/*"
+  to = "/login.html"
+  status = 200
