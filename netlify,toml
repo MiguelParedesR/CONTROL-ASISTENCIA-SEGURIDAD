@@ -1,8 +1,8 @@
 [build]
-  publish = "login.html"   # <- apunta a la carpeta donde está index.html
+  publish = "."   # publica la RAÍZ; así servimos /css y /js
 
-# Si tu app es SPA y usas rutas client-side
+# Redirige la raíz "/" a tu página de inicio real:
 [[redirects]]
-  from = "/*"
-  to = "/login.html"
-  status = 200
+  from = "/"
+  to = "/html/login.html"
+  status = 301
