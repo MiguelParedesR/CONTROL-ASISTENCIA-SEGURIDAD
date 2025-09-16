@@ -35,7 +35,7 @@ async function cfEnrollFace(blob, subject) {
     body: fd
   });
 
-  const text = await res.text(); // leemos siempre para mostrar detalle si hay error
+  const text = await res.text(); // siempre leemos para detalle de error
   if (!res.ok) {
     throw new Error(`Enroll error ${res.status}: ${text.slice(0, 500)}`);
   }
@@ -45,7 +45,6 @@ async function cfEnrollFace(blob, subject) {
 
 // ---------- Helpers Supabase ----------
 async function subirFotoYGetUrl(dni, blob) {
-  // Subir a Storage y devolver URL pública
   const path = `${dni}/face_${Date.now()}.jpg`;
   const { data: upData, error: upErr } = await supabase
     .storage.from(BUCKET_FOTOS)
@@ -63,7 +62,7 @@ async function buscarUsuarioPorDni(dni) {
     .select("id, dni, nombre, foto_url")
     .eq("dni", dni)
     .maybeSingle();
-  if (error && error.code !== "PGRST116") throw error; // PGRST116 -> not found (maybeSingle)
+  if (error && error.code !== "PGRST116") throw error;
   return data || null;
 }
 
@@ -74,10 +73,10 @@ function setFaceStatus(msg, kind = "info") {
   if (!el) return;
   el.textContent = msg;
   el.className = "";
-  el.classList.add(kind); // define estilos en CSS si quieres (.ok, .warn, .err)
+  el.classList.add(kind); // clases: .ok, .warn, .err (mapeadas en CSS)
 }
 
-// Modal genérico de alerta para DNI duplicado
+// Modal de alerta para DNI duplicado
 function showExistingUserModal(usuario) {
   let root = document.getElementById("alert-modal-root");
   if (!root) {
@@ -92,7 +91,7 @@ function showExistingUserModal(usuario) {
   root.innerHTML = `
     <div class="cm-backdrop">
       <div class="cm-dialog" role="dialog" aria-modal="true" style="max-width:420px;">
-        <h3 style="margin:.25rem 0 .35rem 0;">Usuario ya registrado</h3>
+        <h3>Usuario ya registrado</h3>
         <div style="display:flex;align-items:center;gap:.75rem;justify-content:center;margin:.25rem 0 .5rem;">
           ${fotoHtml}
           <div>
@@ -100,9 +99,7 @@ function showExistingUserModal(usuario) {
             <div style="font-size:.95rem;color:#555">DNI: ${usuario?.dni}</div>
           </div>
         </div>
-        <p style="margin:.25rem 0 .75rem 0;color:#333;">
-          Según el DNI ingresado, <strong>ya tiene una cuenta creada</strong>.
-        </p>
+        <p>Según el DNI ingresado, <strong>ya tiene una cuenta creada</strong>.</p>
         <div class="cm-actions" style="justify-content:center;gap:.5rem;">
           <button id="goLogin" type="button">Iniciar sesión</button>
           <button id="cancelDup" type="button">Cancelar</button>
@@ -229,10 +226,11 @@ function openCameraModal() {
 
 // ---------- Eventos de Registro ----------
 document.addEventListener("DOMContentLoaded", () => {
-  const faceFlag = document.getElementById("faceEnrolled"); // hidden en tu HTML
+  const faceFlag = document.getElementById("faceEnrolled");
   const dniInput = $("#dni");
+  const fotoUrlInput = $("#fotoUrl");
 
-  // Chequeo temprano de DNI (apenas hay 8 dígitos)
+  // Chequeo temprano de DNI
   dniInput?.addEventListener("input", () => {
     const dni = dniInput.value.replace(/\D/g, "").slice(0, 8);
     if (dniInput.value !== dni) dniInput.value = dni;
@@ -255,13 +253,7 @@ document.addEventListener("DOMContentLoaded", () => {
       setFaceStatus("Primero ingresa un DNI válido (8 dígitos).", "warn");
       return;
     }
-    // Ping con x-api-key (evita 400/500 de /status)
-    try {
-      await cfPing();
-    } catch {
-      setFaceStatus("CompreFace no responde.", "err");
-      return;
-    }
+    try { await cfPing(); } catch { setFaceStatus("CompreFace no responde.", "err"); return; }
     openCameraModal();
   });
 
@@ -270,6 +262,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const { blobs } = ev.detail || {};
     const dni = $("#dni").value.trim();
     if (!blobs?.length) return;
+
     setFaceStatus("Enrolando rostro en CompreFace...", "info");
     try {
       for (const b of blobs) await cfEnrollFace(b, dni);
@@ -277,8 +270,22 @@ document.addEventListener("DOMContentLoaded", () => {
       setFaceStatus("✅ Rostro enrolado correctamente", "ok");
     } catch (e) {
       console.error(e);
-      // Mostramos el detalle real del error
       setFaceStatus(`❌ Error enrolando rostro: ${e.message}`, "err");
+      return;
+    }
+
+    // Subir foto inmediatamente (si la tenemos) y guardar URL en hidden
+    if (lastFaceBlob) {
+      try {
+        const url = await subirFotoYGetUrl(dni, lastFaceBlob);
+        if (url) {
+          fotoUrlInput.value = url;
+        } else {
+          console.warn("Upload OK pero sin public URL");
+        }
+      } catch (upErr) {
+        console.warn("No se pudo subir la foto a Storage:", upErr?.message || upErr);
+      }
     }
   });
 
@@ -294,24 +301,22 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!empresa_id) return alert("Seleccione empresa");
     if (faceFlag.value !== "1") return alert("Primero registra el rostro (3 fotos).");
 
-    // Subir foto a Storage (si la tenemos)
-    let foto_url = null;
-    try {
-      if (lastFaceBlob) {
+    // Si aún no tenemos URL (por cualquier motivo), intento subida aquí como fallback
+    let foto_url = $("#fotoUrl").value || null;
+    if (!foto_url && lastFaceBlob) {
+      try {
         foto_url = await subirFotoYGetUrl(dni, lastFaceBlob);
+        $("#fotoUrl").value = foto_url || "";
+      } catch (upErr) {
+        console.warn("Fallback: no se pudo subir la foto en submit:", upErr?.message || upErr);
       }
-    } catch (upErr) {
-      console.warn("No se pudo subir la foto a Storage:", upErr?.message || upErr);
-      // Continuaremos sin foto_url
     }
 
     try {
-      // Insert (no upsert) para evitar sobreescritura accidental
-      const payload = { dni, nombre, empresa_id, compreface_subject: dni, foto_url };
+      const payload = { dni, nombre, empresa_id, compreface_subject: dni, foto_url: foto_url || null };
       const { error } = await supabase.from("usuarios").insert([payload]);
 
       if (error) {
-        // Única por DNI: code 23505 (unique_violation)
         if (error.code === "23505") {
           const existente = await buscarUsuarioPorDni(dni);
           if (existente) showExistingUserModal(existente);
@@ -321,12 +326,12 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       alert("✅ Agente registrado con éxito");
-      // Limpieza de estado
+      // Limpieza
       e.target.reset();
       lastFaceBlob = null;
       faceFlag.value = "0";
+      $("#fotoUrl").value = "";
       setFaceStatus("Pendiente de captura...", "info");
-      // Redirige al login agente
       window.location.href = "login-agente.html";
     } catch (err) {
       console.error(err);
