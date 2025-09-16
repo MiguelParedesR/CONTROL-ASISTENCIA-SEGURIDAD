@@ -23,8 +23,11 @@ function showStatus(text = "", type = "info") {
 
 // ---------- Helpers CompreFace ----------
 async function cfRecognize(blob) {
+  // Enviar como archivo con nombre y extensión .jpg (requerido por CompreFace)
+  const file = new File([blob], `probe_${Date.now()}.jpg`, { type: "image/jpeg" });
+
   const fd = new FormData();
-  fd.append("file", blob);
+  fd.append("file", file);
   fd.append("limit", "1");
   fd.append("det_prob_threshold", "0.7");
 
@@ -33,11 +36,12 @@ async function cfRecognize(blob) {
     headers: { "x-api-key": CFG.COMPREFACE_API_KEY },
     body: fd
   });
+
+  const text = await r.text(); // leemos siempre para poder mostrar detalle si hay error
   if (!r.ok) {
-    const t = await r.text();
-    throw new Error(`Recognize error ${r.status}: ${t}`);
+    throw new Error(`Recognize error ${r.status}: ${text.slice(0, 500)}`);
   }
-  return r.json();
+  try { return JSON.parse(text); } catch { return { raw: text }; }
 }
 
 function bestSubject(json) {
@@ -109,7 +113,11 @@ document.addEventListener("DOMContentLoaded", () => {
         if (btnIngresarPin) btnIngresarPin.disabled = false;
         pinContainer?.classList.remove("hidden");
         pinInput?.focus();
-        showStatus("❌ No se reconoció el DNI ingresado. Use PIN de respaldo.", "error");
+        if (best) {
+          showStatus(`❌ No coincide con el DNI. Detectado: ${best.subject} (${(best.similarity*100).toFixed(1)}%). Usa PIN o intenta nuevamente.`, "error");
+        } else {
+          showStatus("❌ No se detectó rostro. Intenta de nuevo con buena luz y rostro centrado.", "error");
+        }
       }
     } catch (e) {
       console.error(e);
@@ -117,7 +125,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (btnIngresar) btnIngresar.disabled = true;
       if (btnIngresarPin) btnIngresarPin.disabled = false;
       pinContainer?.classList.remove("hidden");
-      showStatus("❌ Error en validación facial. Use PIN o intente nuevamente.", "error");
+      showStatus(`❌ Error en validación facial: ${e.message}`, "error");
     }
   });
 
