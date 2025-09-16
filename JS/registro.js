@@ -11,33 +11,31 @@ async function cfPing() {
 }
 
 async function cfEnrollFace(blob, subject) {
+  // Aseguramos que el archivo tenga nombre y extensión .jpg
+  const file = new File([blob], `face_${Date.now()}.jpg`, { type: "image/jpeg" });
+
   const fd = new FormData();
-  fd.append("file", blob);
+  fd.append("file", file);
   fd.append("det_prob_threshold", "0.7"); // umbral de detección
 
-  // Además del form field, enviamos el subject en la URL (máxima compatibilidad)
+  // Enviamos el subject también en la URL (compatibilidad)
   const url = new URL(`${CFG.COMPREFACE_URL}/api/v1/recognition/faces`);
   url.searchParams.set("subject", subject);
 
-  const r = await fetch(url.toString(), {
+  const res = await fetch(url.toString(), {
     method: "POST",
     headers: { "x-api-key": CFG.COMPREFACE_API_KEY },
     body: fd
   });
 
-  // Leemos siempre el cuerpo (para poder mostrar el detalle real del error)
-  const text = await r.text();
-  if (!r.ok) {
-    // Superficia el detalle del backend (código + respuesta)
-    throw new Error(`Enroll error ${r.status}: ${text.slice(0, 500)}`);
+  const text = await res.text(); // leemos siempre para mostrar detalle si hay error
+  if (!res.ok) {
+    throw new Error(`Enroll error ${res.status}: ${text.slice(0, 500)}`);
   }
 
-  try {
-    return JSON.parse(text);
-  } catch {
-    return { raw: text };
-  }
+  try { return JSON.parse(text); } catch { return { raw: text }; }
 }
+
 
 // ---------- UI helpers ----------
 const $ = (s) => document.querySelector(s);
