@@ -49,7 +49,7 @@ function bestSubject(json) {
   return r ? { subject: r.subject, similarity: r.similarity } : null;
 }
 
-// ---------- Modal de cámara (1 foto) ----------
+// ---------- Modal de cámara (1 foto) con autocaptura ----------
 function openCameraModalLogin() {
   // Crea contenedor si no existe
   let root = document.getElementById("camera-modal-root");
@@ -59,56 +59,149 @@ function openCameraModalLogin() {
     document.body.appendChild(root);
   }
 
+  // Bloquear scroll del fondo (mejor UX en móvil)
+  const prevOverflow = document.body.style.overflow;
+  document.body.style.overflow = "hidden";
+
   root.innerHTML = `
-    <div class="cam-backdrop">
-      <div class="cam-dialog" role="dialog" aria-modal="true">
-        <h3>Validación facial</h3>
-        <p class="cam-hint">Coloca tu rostro centrado dentro del círculo</p>
-        <div class="face-guide"></div>
-        <video id="camVideoLogin" autoplay playsinline></video>
+    <div class="cam-backdrop" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);z-index:9999;">
+      <div class="cam-dialog" role="dialog" aria-modal="true" style="position:relative;background:#fff;width:360px;max-width:92vw;border-radius:14px;padding:12px;display:grid;gap:.5rem;text-align:center;">
+        <h3 style="margin:6px 0 2px">Validación facial</h3>
+        <p class="cam-hint" style="margin:0 8px 6px;color:#333;font-size:.95rem">Coloca tu rostro centrado dentro del círculo</p>
+        <div class="face-guide" style="position:absolute;left:50%;top:120px;transform:translateX(-50%);width:220px;height:220px;border:2px dashed rgba(255,255,255,0.95);border-radius:999px;pointer-events:none;"></div>
+        <div id="countdownBubble" style="position:absolute;left:50%;top:120px;transform:translate(-50%,-60%);font-size:2.2rem;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);display:none;">3</div>
+        <video id="camVideoLogin" autoplay playsinline style="width:100%;border-radius:10px;background:#000"></video>
         <canvas id="camCanvasLogin" style="display:none;"></canvas>
-        <div class="cam-actions">
+        <div class="cam-actions" style="display:flex;gap:.5rem;justify-content:center;">
           <button id="btnShotLogin" type="button">Tomar foto</button>
           <button id="btnCancelLogin" type="button">Cancelar</button>
         </div>
+        <small id="autoHint" style="color:#666;margin-top:-4px;">Se autocapturará cuando el rostro esté centrado</small>
       </div>
     </div>
   `;
 
-  const state = { stream: null };
+  const state = { stream: null, counting: false, count: 3, detector: null, rafId: null, pollTimer: null };
   const video = $("#camVideoLogin");
   const canvas = $("#camCanvasLogin");
+  const faceGuide = root.querySelector(".face-guide");
+  const countdownBubble = $("#countdownBubble");
+  const btnCancel = $("#btnCancelLogin");
+  const btnShot = $("#btnShotLogin");
 
-  async function start() {
-    state.stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user" } // cámara frontal
-    });
-    video.srcObject = state.stream;
-    await video.play();
-  }
-  function stop() {
+  function cleanup() {
+    // restaurar scroll
+    document.body.style.overflow = prevOverflow || "";
     if (state.stream) state.stream.getTracks().forEach(t => t.stop());
+    if (state.rafId) cancelAnimationFrame(state.rafId);
+    if (state.pollTimer) clearTimeout(state.pollTimer);
+    root.innerHTML = "";
   }
 
-  $("#btnCancelLogin").onclick = () => { stop(); root.innerHTML = ""; };
+  btnCancel.onclick = () => cleanup();
 
-  $("#btnShotLogin").onclick = async () => {
-    // Snapshot del frame actual
+  btnShot.onclick = async () => {
     const w = video.videoWidth || 640, h = video.videoHeight || 480;
     canvas.width = w; canvas.height = h;
     canvas.getContext("2d").drawImage(video, 0, 0, w, h);
     const blob = await new Promise(res => canvas.toBlob(res, "image/jpeg", 0.92));
-    // Cerramos cámara y devolvemos el blob
-    stop();
-    root.innerHTML = "";
+    cleanup();
     window.dispatchEvent(new CustomEvent("camera:shot:login", { detail: { blob } }));
   };
 
-  start().catch(err => {
-    console.error(err);
-    showStatus("No se pudo abrir la cámara. Revisa permisos.", "error");
-    root.innerHTML = "";
-  });
+  async function start() {
+    try {
+      state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+      video.srcObject = state.stream;
+      await video.play();
+    } catch (err) {
+      console.error(err);
+      showStatus("No se pudo abrir la cámara. Revisa permisos.", "error");
+      cleanup();
+      return;
+    }
+
+    // Si FaceDetector no está disponible, dejamos solo captura manual
+    if (!("FaceDetector" in window)) return;
+
+    // Iniciar detección periódica y countdown condicionado
+    state.detector = new FaceDetector({ fastMode: true });
+    const poll = async () => {
+      if (!state.stream) return;
+
+      try {
+        const faces = await state.detector.detect(video);
+        const face = faces?.[0];
+        const vrect = video.getBoundingClientRect();
+        const grect = faceGuide.getBoundingClientRect();
+
+        if (face) {
+          // Coordenadas del bounding box relativas al video (FaceDetector suele devolver en espacio del elemento)
+          const bb = face.boundingBox;
+          const cx = bb.x + bb.width / 2;
+          const cy = bb.y + bb.height / 2;
+
+          // Centro y radio de la guía en coords del video (convertimos del viewport restando el offset del video)
+          const gx = (grect.left - vrect.left) + grect.width / 2;
+          const gy = (grect.top - vrect.top) + grect.height / 2;
+          const radius = grect.width / 2;
+
+          const dx = cx - gx, dy = cy - gy;
+          const dist = Math.sqrt(dx*dx + dy*dy);
+          const faceFits = bb.width > radius * 0.8 && bb.width < radius * 1.4; // tamaño aproximado
+          const centered = dist < radius * 0.55;
+
+          if (centered && faceFits) {
+            // iniciar o continuar conteo
+            if (!state.counting) {
+              state.counting = true;
+              state.count = 3;
+              countdownBubble.style.display = "block";
+              countdownBubble.textContent = String(state.count);
+              const tick = () => {
+                if (!state.counting) return;
+                state.count -= 1;
+                if (state.count > 0) {
+                  countdownBubble.textContent = String(state.count);
+                  setTimeout(tick, 1000);
+                } else {
+                  // Capturar
+                  const w = video.videoWidth || 640, h = video.videoHeight || 480;
+                  canvas.width = w; canvas.height = h;
+                  canvas.getContext("2d").drawImage(video, 0, 0, w, h);
+                  canvas.toBlob((blob) => {
+                    cleanup();
+                    window.dispatchEvent(new CustomEvent("camera:shot:login", { detail: { blob } }));
+                  }, "image/jpeg", 0.92);
+                }
+              };
+              setTimeout(tick, 1000);
+            }
+          } else {
+            // resetear conteo si se salió del centro
+            if (state.counting) {
+              state.counting = false;
+              countdownBubble.style.display = "none";
+            }
+          }
+        } else {
+          if (state.counting) {
+            state.counting = false;
+            countdownBubble.style.display = "none";
+          }
+        }
+      } catch (e) {
+        // Si la detección falla, no interrumpe el flujo; queda el botón manual
+        // console.warn("FaceDetector detect error:", e);
+      }
+
+      state.pollTimer = setTimeout(() => { state.rafId = requestAnimationFrame(poll); }, 250);
+    };
+
+    state.rafId = requestAnimationFrame(poll);
+  }
+
+  start();
 }
 
 // ---------- Estado ----------
@@ -138,7 +231,7 @@ document.addEventListener("DOMContentLoaded", () => {
     showStatus(cleaned ? "DNI modificado. Valide el rostro." : "Ingrese su DNI.", cleaned ? "warn" : "info");
   });
 
-  // ------- Validar rostro con CompreFace (con modal de cámara) -------
+  // ------- Validar rostro con CompreFace (con modal de cámara y autocaptura) -------
   btnValidar?.addEventListener("click", async () => {
     const dni = dniInput?.value.trim();
     if (!/^\d{8}$/.test(dni)) { showStatus("DNI inválido.", "error"); return; }
@@ -147,18 +240,17 @@ document.addEventListener("DOMContentLoaded", () => {
       showStatus("Abriendo cámara...", "info");
       openCameraModalLogin();
 
-      // Esperar un único disparo desde el modal
+      // Espera a que el modal dispare un frame (auto o manual)
       const blob = await new Promise((resolve, reject) => {
         const onShot = (ev) => {
           window.removeEventListener("camera:shot:login", onShot);
           resolve(ev.detail?.blob);
         };
         window.addEventListener("camera:shot:login", onShot, { once: true });
-        // timeout de seguridad (si cancelan)
         setTimeout(() => {
           window.removeEventListener("camera:shot:login", onShot);
           reject(new Error("Captura cancelada o expirada"));
-        }, 60000);
+        }, 70000);
       });
 
       if (!blob) throw new Error("No se obtuvo la foto");

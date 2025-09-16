@@ -287,3 +287,9 @@ button:hover:not(:disabled) {
   border-radius: 999px; pointer-events: none;
 }
 .cam-hint { font-size: .9rem; color: #333; }
+/* Asegura centrado del modal en móviles y body sin scroll cuando aparece */
+.cam-backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); z-index: 9999; }
+.cam-dialog { position: relative; background: #fff; width: 360px; max-width: 92vw; border-radius: 14px; padding: 12px; display: grid; gap: .5rem; text-align: center; }
+#camVideoLogin { width: 100%; border-radius: 10px; background: #000; }
+.face-guide { position: absolute; left: 50%; top: 120px; transform: translateX(-50%); width: 220px; height: 220px; border: 2px dashed rgba(255,255,255,0.95); border-radius: 999px; pointer-events: none; }
+.cam-actions { display: flex; gap: .5rem; justify-content: center; }
