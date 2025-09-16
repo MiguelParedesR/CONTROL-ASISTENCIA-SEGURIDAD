@@ -38,6 +38,9 @@
           <p id="statusFace">Pendiente de captura...</p>
         </div>
 
+        <!-- Flag interno para saber si el rostro quedó enrolado -->
+        <input type="hidden" id="faceEnrolled" name="faceEnrolled" value="0" />
+
         <div class="form-span-2">
           <button type="submit" class="btn-guardar">Guardar</button>
           <a href="login-agente.html" class="link-volver">← Volver al Login</a>
@@ -46,12 +49,16 @@
     </form>
   </div>
 
+  <!-- Contenedor del modal de cámara (lo usa openCameraModal en registro.js) -->
+  <div id="camera-modal-root" aria-hidden="true"></div>
+
   <!-- Fingerprint primero -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
   <!-- Guard (nivel /HTML) -->
   <script type="module" src="../js/guards/device-guard.js"></script>
   <!-- JS Registro -->
   <script type="module" src="../js/registro.js"></script>
+
+  <noscript>Para registrar el rostro, habilita JavaScript en tu navegador.</noscript>
 </body>
 </html>
-<!-- registro.html -->
