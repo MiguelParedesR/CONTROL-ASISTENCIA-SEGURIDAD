@@ -3,7 +3,6 @@ import { CFG, supabase } from "../config.js";
 
 // ---------- Helpers CompreFace ----------
 async function cfPing() {
-  // Usamos /recognition/subjects con x-api-key (más estable que /status en tu instancia)
   const r = await fetch(`${CFG.COMPREFACE_URL}/api/v1/recognition/subjects`, {
     headers: { "x-api-key": CFG.COMPREFACE_API_KEY }
   });
@@ -14,27 +13,40 @@ async function cfPing() {
 async function cfEnrollFace(blob, subject) {
   const fd = new FormData();
   fd.append("file", blob);
-  fd.append("subject", subject);      // usamos DNI como subject
+  fd.append("det_prob_threshold", "0.7"); // umbral de detección
 
-  const r = await fetch(`${CFG.COMPREFACE_URL}/api/v1/recognition/faces`, {
+  // Además del form field, enviamos el subject en la URL (máxima compatibilidad)
+  const url = new URL(`${CFG.COMPREFACE_URL}/api/v1/recognition/faces`);
+  url.searchParams.set("subject", subject);
+
+  const r = await fetch(url.toString(), {
     method: "POST",
     headers: { "x-api-key": CFG.COMPREFACE_API_KEY },
     body: fd
   });
+
+  // Leemos siempre el cuerpo (para poder mostrar el detalle real del error)
+  const text = await r.text();
   if (!r.ok) {
-    const t = await r.text();
-    throw new Error(`Enroll error ${r.status}: ${t}`);
+    // Superficia el detalle del backend (código + respuesta)
+    throw new Error(`Enroll error ${r.status}: ${text.slice(0, 500)}`);
   }
-  return r.json();
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { raw: text };
+  }
 }
 
 // ---------- UI helpers ----------
 const $ = (s) => document.querySelector(s);
-function setFaceStatus(msg, kind="info") {
+function setFaceStatus(msg, kind = "info") {
   const el = $("#statusFace");
   if (!el) return;
   el.textContent = msg;
-  el.className = ""; el.classList.add(kind); // define estilos en CSS si quieres (.ok, .warn, .err)
+  el.className = "";
+  el.classList.add(kind); // define estilos en CSS si quieres (.ok, .warn, .err)
 }
 
 // ---------- Cargar empresas ----------
@@ -47,14 +59,15 @@ async function cargarEmpresas() {
     sel.innerHTML = `<option value="">❌ Error al cargar</option>`;
     return;
   }
-  sel.innerHTML = `<option value="">Seleccione...</option>` + data.map(e =>
-    `<option value="${e.id}">${e.nombre}</option>`).join("");
+  sel.innerHTML =
+    `<option value="">Seleccione...</option>` +
+    data.map((e) => `<option value="${e.id}">${e.nombre}</option>`).join("");
 }
 cargarEmpresas();
 
 // ---------- Modal de cámara ----------
 function openCameraModal() {
-  // FIX: si no existe el contenedor, lo creamos en body
+  // Si no existe el contenedor, lo creamos en body
   let root = document.getElementById("camera-modal-root");
   if (!root) {
     root = document.createElement("div");
@@ -88,23 +101,28 @@ function openCameraModal() {
     video.srcObject = state.stream;
   }
   function stop() {
-    if (state.stream) state.stream.getTracks().forEach(t => t.stop());
+    if (state.stream) state.stream.getTracks().forEach((t) => t.stop());
   }
   async function snap() {
-    await new Promise(res => {
+    await new Promise((res) => {
       if (video.readyState >= 2) return res();
       video.onloadedmetadata = () => res();
     });
-    const w = video.videoWidth || 640, h = video.videoHeight || 480;
-    canvas.width = w; canvas.height = h;
+    const w = video.videoWidth || 640,
+      h = video.videoHeight || 480;
+    canvas.width = w;
+    canvas.height = h;
     const ctx = canvas.getContext("2d");
     ctx.drawImage(video, 0, 0, w, h);
-    const blob = await new Promise(res => canvas.toBlob(res, "image/jpeg", 0.92));
+    const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.9));
     state.blobs.push(blob);
     $("#cmCounter").textContent = `${state.blobs.length} / ${state.max}`;
     const img = document.createElement("img");
     img.src = URL.createObjectURL(blob);
-    img.width = 80; img.height = 80; img.style.objectFit = "cover"; img.style.borderRadius = "8px";
+    img.width = 80;
+    img.height = 80;
+    img.style.objectFit = "cover";
+    img.style.borderRadius = "8px";
     $("#cmPreview").appendChild(img);
     if (state.blobs.length >= state.max) {
       $("#btnSnap").disabled = true;
@@ -115,14 +133,21 @@ function openCameraModal() {
   $("#btnSnap").onclick = snap;
   $("#btnFinish").onclick = () => {
     window.dispatchEvent(new CustomEvent("camera:done", { detail: { blobs: state.blobs } }));
-    stop(); root.innerHTML = "";
+    stop();
+    root.innerHTML = "";
   };
-  $("#btnCancel").onclick = () => { stop(); root.innerHTML = ""; };
+  $("#btnCancel").onclick = () => {
+    stop();
+    root.innerHTML = "";
+  };
   root.addEventListener("click", (e) => {
-    if (e.target.classList.contains("cm-backdrop")) { stop(); root.innerHTML = ""; }
+    if (e.target.classList.contains("cm-backdrop")) {
+      stop();
+      root.innerHTML = "";
+    }
   });
 
-  start().catch(err => {
+  start().catch((err) => {
     console.error(err);
     setFaceStatus("No se pudo abrir la cámara.", "err");
   });
@@ -139,8 +164,12 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     // Ping con x-api-key (evita 400/500 de /status)
-    try { await cfPing(); } 
-    catch { setFaceStatus("CompreFace no responde.", "err"); return; }
+    try {
+      await cfPing();
+    } catch {
+      setFaceStatus("CompreFace no responde.", "err");
+      return;
+    }
 
     openCameraModal();
   });
@@ -157,7 +186,8 @@ document.addEventListener("DOMContentLoaded", () => {
       setFaceStatus("✅ Rostro enrolado correctamente", "ok");
     } catch (e) {
       console.error(e);
-      setFaceStatus("❌ Error enrolando rostro", "err");
+      // Mostramos el detalle real del error
+      setFaceStatus(`❌ Error enrolando rostro: ${e.message}`, "err");
     }
   });
 
