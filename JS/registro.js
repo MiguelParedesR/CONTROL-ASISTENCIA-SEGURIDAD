@@ -3,8 +3,7 @@ import { CFG, supabase } from "../config.js";
 
 // ---------- Helpers CompreFace ----------
 async function cfPing() {
-  // Usamos /recognition/subjects con x-api-key porque /status en tu instancia exige key
-  // y a veces responde 400/500 si no se envía.
+  // Usamos /recognition/subjects con x-api-key (más estable que /status en tu instancia)
   const r = await fetch(`${CFG.COMPREFACE_URL}/api/v1/recognition/subjects`, {
     headers: { "x-api-key": CFG.COMPREFACE_API_KEY }
   });
@@ -35,7 +34,7 @@ function setFaceStatus(msg, kind="info") {
   const el = $("#statusFace");
   if (!el) return;
   el.textContent = msg;
-  el.className = ""; el.classList.add(kind); // define estilos en CSS si quieres
+  el.className = ""; el.classList.add(kind); // define estilos en CSS si quieres (.ok, .warn, .err)
 }
 
 // ---------- Cargar empresas ----------
@@ -55,7 +54,14 @@ cargarEmpresas();
 
 // ---------- Modal de cámara ----------
 function openCameraModal() {
-  const root = document.getElementById("camera-modal-root");
+  // FIX: si no existe el contenedor, lo creamos en body
+  let root = document.getElementById("camera-modal-root");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "camera-modal-root";
+    document.body.appendChild(root);
+  }
+
   root.innerHTML = `
     <div class="cm-backdrop">
       <div class="cm-dialog" role="dialog" aria-modal="true">
@@ -132,7 +138,7 @@ document.addEventListener("DOMContentLoaded", () => {
       setFaceStatus("Primero ingresa un DNI válido (8 dígitos).", "warn");
       return;
     }
-    // Cambiado: ping con x-api-key a /recognition/subjects
+    // Ping con x-api-key (evita 400/500 de /status)
     try { await cfPing(); } 
     catch { setFaceStatus("CompreFace no responde.", "err"); return; }
 
