@@ -1,6 +1,13 @@
 // /js/registro.js
 import { CFG, supabase } from "../config.js";
 
+// ======= Config fotos (ajusta si usas otro bucket) =======
+const BUCKET_FOTOS = "agentes-fotos";
+
+// ======= Estado local =======
+let lastFaceBlob = null;        // primera foto capturada (para Storage)
+let dniCheckTimer = null;       // debounce del check de DNI
+
 // ---------- Helpers CompreFace ----------
 async function cfPing() {
   const r = await fetch(`${CFG.COMPREFACE_URL}/api/v1/recognition/subjects`, {
@@ -36,6 +43,29 @@ async function cfEnrollFace(blob, subject) {
   try { return JSON.parse(text); } catch { return { raw: text }; }
 }
 
+// ---------- Helpers Supabase ----------
+async function subirFotoYGetUrl(dni, blob) {
+  // Subir a Storage y devolver URL pública
+  const path = `${dni}/face_${Date.now()}.jpg`;
+  const { data: upData, error: upErr } = await supabase
+    .storage.from(BUCKET_FOTOS)
+    .upload(path, blob, { upsert: true, contentType: "image/jpeg" });
+
+  if (upErr) throw upErr;
+
+  const { data: pub } = supabase.storage.from(BUCKET_FOTOS).getPublicUrl(path);
+  return pub?.publicUrl || null;
+}
+
+async function buscarUsuarioPorDni(dni) {
+  const { data, error } = await supabase
+    .from("usuarios")
+    .select("id, dni, nombre, foto_url")
+    .eq("dni", dni)
+    .maybeSingle();
+  if (error && error.code !== "PGRST116") throw error; // PGRST116 -> not found (maybeSingle)
+  return data || null;
+}
 
 // ---------- UI helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -45,6 +75,48 @@ function setFaceStatus(msg, kind = "info") {
   el.textContent = msg;
   el.className = "";
   el.classList.add(kind); // define estilos en CSS si quieres (.ok, .warn, .err)
+}
+
+// Modal genérico de alerta para DNI duplicado
+function showExistingUserModal(usuario) {
+  let root = document.getElementById("alert-modal-root");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "alert-modal-root";
+    document.body.appendChild(root);
+  }
+  const fotoHtml = usuario?.foto_url
+    ? `<img src="${usuario.foto_url}" alt="Foto" style="width:64px;height:64px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 3px rgba(0,0,0,.06);" />`
+    : "";
+
+  root.innerHTML = `
+    <div class="cm-backdrop">
+      <div class="cm-dialog" role="dialog" aria-modal="true" style="max-width:420px;">
+        <h3 style="margin:.25rem 0 .35rem 0;">Usuario ya registrado</h3>
+        <div style="display:flex;align-items:center;gap:.75rem;justify-content:center;margin:.25rem 0 .5rem;">
+          ${fotoHtml}
+          <div>
+            <div style="font-weight:700">${usuario?.nombre || "(sin nombre)"}</div>
+            <div style="font-size:.95rem;color:#555">DNI: ${usuario?.dni}</div>
+          </div>
+        </div>
+        <p style="margin:.25rem 0 .75rem 0;color:#333;">
+          Según el DNI ingresado, <strong>ya tiene una cuenta creada</strong>.
+        </p>
+        <div class="cm-actions" style="justify-content:center;gap:.5rem;">
+          <button id="goLogin" type="button">Iniciar sesión</button>
+          <button id="cancelDup" type="button">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const close = () => (root.innerHTML = "");
+  root.addEventListener("click", (e) => {
+    if (e.target.classList.contains("cm-backdrop")) close();
+  });
+  $("#cancelDup").onclick = close;
+  $("#goLogin").onclick = () => { window.location.href = "login-agente.html"; };
 }
 
 // ---------- Cargar empresas ----------
@@ -114,6 +186,10 @@ function openCameraModal() {
     ctx.drawImage(video, 0, 0, w, h);
     const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.9));
     state.blobs.push(blob);
+
+    // guardamos la primera como candidata para foto_url
+    if (!lastFaceBlob) lastFaceBlob = blob;
+
     $("#cmCounter").textContent = `${state.blobs.length} / ${state.max}`;
     const img = document.createElement("img");
     img.src = URL.createObjectURL(blob);
@@ -154,6 +230,24 @@ function openCameraModal() {
 // ---------- Eventos de Registro ----------
 document.addEventListener("DOMContentLoaded", () => {
   const faceFlag = document.getElementById("faceEnrolled"); // hidden en tu HTML
+  const dniInput = $("#dni");
+
+  // Chequeo temprano de DNI (apenas hay 8 dígitos)
+  dniInput?.addEventListener("input", () => {
+    const dni = dniInput.value.replace(/\D/g, "").slice(0, 8);
+    if (dniInput.value !== dni) dniInput.value = dni;
+    if (dni.length === 8) {
+      clearTimeout(dniCheckTimer);
+      dniCheckTimer = setTimeout(async () => {
+        try {
+          const existente = await buscarUsuarioPorDni(dni);
+          if (existente) showExistingUserModal(existente);
+        } catch (e) {
+          console.error("Error buscando DNI:", e);
+        }
+      }, 350);
+    }
+  });
 
   $("#btnCapturar").addEventListener("click", async () => {
     const dni = $("#dni").value.trim();
@@ -168,7 +262,6 @@ document.addEventListener("DOMContentLoaded", () => {
       setFaceStatus("CompreFace no responde.", "err");
       return;
     }
-
     openCameraModal();
   });
 
@@ -201,19 +294,43 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!empresa_id) return alert("Seleccione empresa");
     if (faceFlag.value !== "1") return alert("Primero registra el rostro (3 fotos).");
 
+    // Subir foto a Storage (si la tenemos)
+    let foto_url = null;
     try {
-      const payload = { dni, nombre, empresa_id, compreface_subject: dni };
-      const { error } = await supabase.from("usuarios").upsert(payload, { onConflict: "dni" });
-      if (error) throw error;
+      if (lastFaceBlob) {
+        foto_url = await subirFotoYGetUrl(dni, lastFaceBlob);
+      }
+    } catch (upErr) {
+      console.warn("No se pudo subir la foto a Storage:", upErr?.message || upErr);
+      // Continuaremos sin foto_url
+    }
+
+    try {
+      // Insert (no upsert) para evitar sobreescritura accidental
+      const payload = { dni, nombre, empresa_id, compreface_subject: dni, foto_url };
+      const { error } = await supabase.from("usuarios").insert([payload]);
+
+      if (error) {
+        // Única por DNI: code 23505 (unique_violation)
+        if (error.code === "23505") {
+          const existente = await buscarUsuarioPorDni(dni);
+          if (existente) showExistingUserModal(existente);
+          throw new Error("El DNI ingresado ya tiene una cuenta.");
+        }
+        throw error;
+      }
 
       alert("✅ Agente registrado con éxito");
+      // Limpieza de estado
       e.target.reset();
+      lastFaceBlob = null;
       faceFlag.value = "0";
       setFaceStatus("Pendiente de captura...", "info");
+      // Redirige al login agente
       window.location.href = "login-agente.html";
     } catch (err) {
       console.error(err);
-      alert("❌ Error guardando agente");
+      alert(`❌ Error guardando agente.\n${err.message || err}`);
     }
   });
 });
