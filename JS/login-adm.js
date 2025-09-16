@@ -1,7 +1,7 @@
 // LOGIN-ADM.JS
 
 // Inicializar Supabase
-import { supabase } from "../config.js";
+import { CFG, supabase } from "../config.js";
 
 // Referencias DOM
 const form = document.getElementById("formLoginAdm");

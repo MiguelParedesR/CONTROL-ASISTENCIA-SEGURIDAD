@@ -1,151 +1,181 @@
-// Inicializar Supabase
-import { supabase } from "../config.js";
+// /js/registro.js
+import { CFG, supabase } from "../config.js";
 
-// 🔹 API de CompreFace (REGISTRO de rostro en la colección)
-const COMPREFACE_API = "http://localhost:8000/api/v1/recognition/faces";
-const COMPREFACE_KEY = "TU_API_KEY_AQUI"; // reemplaza por tu API key real
+// ---------- Helpers CompreFace ----------
+async function cfStatus() {
+  const r = await fetch(`${CFG.COMPREFACE_URL}/api/v1/status`);
+  if (!r.ok) throw new Error("CompreFace no responde");
+  return r.json();
+}
 
-// Cargar empresas al select
+async function cfEnrollFace(blob, subject) {
+  const fd = new FormData();
+  fd.append("file", blob);
+  fd.append("subject", subject);      // usamos DNI como subject
+
+  const r = await fetch(`${CFG.COMPREFACE_URL}/api/v1/recognition/faces`, {
+    method: "POST",
+    headers: { "x-api-key": CFG.COMPREFACE_API_KEY },
+    body: fd
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    throw new Error(`Enroll error ${r.status}: ${t}`);
+  }
+  return r.json();
+}
+
+// ---------- UI helpers ----------
+const $ = (s) => document.querySelector(s);
+function setFaceStatus(msg, kind="info") {
+  const el = $("#statusFace");
+  if (!el) return;
+  el.textContent = msg;
+  el.className = ""; el.classList.add(kind); // define estilos en CSS si quieres
+}
+
+// ---------- Cargar empresas ----------
 async function cargarEmpresas() {
-  const select = document.getElementById("empresa");
-  select.innerHTML = `<option value="">Cargando...</option>`;
-
-  const { data, error } = await supabase.from("empresas").select("id, nombre").order("nombre");
-
+  const sel = $("#empresa");
+  sel.innerHTML = `<option value="">Cargando...</option>`;
+  const { data, error } = await supabase.from("empresas").select("id,nombre").order("nombre");
   if (error) {
-    console.error("Error cargando empresas:", error);
-    select.innerHTML = `<option value="">❌ Error al cargar</option>`;
+    console.error(error);
+    sel.innerHTML = `<option value="">❌ Error al cargar</option>`;
     return;
   }
-
-  select.innerHTML = `<option value="">Seleccione...</option>`;
-  data.forEach((emp) => {
-    const opt = document.createElement("option");
-    opt.value = emp.id;
-    opt.textContent = emp.nombre;
-    select.appendChild(opt);
-  });
+  sel.innerHTML = `<option value="">Seleccione...</option>` + data.map(e =>
+    `<option value="${e.id}">${e.nombre}</option>`).join("");
 }
 cargarEmpresas();
 
-// -------- Registro facial con CompreFace --------
-let comprefaceSubject = null; // usaremos el DNI como subject
+// ---------- Modal de cámara ----------
+function openCameraModal() {
+  const root = document.getElementById("camera-modal-root");
+  root.innerHTML = `
+    <div class="cm-backdrop">
+      <div class="cm-dialog" role="dialog" aria-modal="true">
+        <h2>Capturar rostro (3 fotos)</h2>
+        <video id="camVideo" autoplay playsinline></video>
+        <canvas id="camCanvas" style="display:none;"></canvas>
+        <div class="cm-actions">
+          <button id="btnSnap" type="button">Tomar foto</button>
+          <button id="btnFinish" type="button" disabled>Finalizar</button>
+          <button id="btnCancel" type="button">Cancelar</button>
+        </div>
+        <div id="cmCounter">0 / 3</div>
+        <div id="cmPreview" class="cm-preview"></div>
+      </div>
+    </div>
+  `;
 
-document.getElementById("btnCapturar")?.addEventListener("click", async () => {
-  try {
-    const dni = document.getElementById("dni").value.trim();
-    const statusEl = document.getElementById("statusFace");
+  const state = { stream: null, blobs: [], max: 3 };
+  const video = $("#camVideo");
+  const canvas = $("#camCanvas");
 
-    if (dni.length !== 8) {
-      alert("Ingrese un DNI válido de 8 dígitos antes de capturar el rostro.");
+  async function start() {
+    state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+    video.srcObject = state.stream;
+  }
+  function stop() {
+    if (state.stream) state.stream.getTracks().forEach(t => t.stop());
+  }
+  async function snap() {
+    await new Promise(res => {
+      if (video.readyState >= 2) return res();
+      video.onloadedmetadata = () => res();
+    });
+    const w = video.videoWidth || 640, h = video.videoHeight || 480;
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(video, 0, 0, w, h);
+    const blob = await new Promise(res => canvas.toBlob(res, "image/jpeg", 0.92));
+    state.blobs.push(blob);
+    $("#cmCounter").textContent = `${state.blobs.length} / ${state.max}`;
+    const img = document.createElement("img");
+    img.src = URL.createObjectURL(blob);
+    img.width = 80; img.height = 80; img.style.objectFit = "cover"; img.style.borderRadius = "8px";
+    $("#cmPreview").appendChild(img);
+    if (state.blobs.length >= state.max) {
+      $("#btnSnap").disabled = true;
+      $("#btnFinish").disabled = false;
+    }
+  }
+
+  $("#btnSnap").onclick = snap;
+  $("#btnFinish").onclick = () => {
+    window.dispatchEvent(new CustomEvent("camera:done", { detail: { blobs: state.blobs } }));
+    stop(); root.innerHTML = "";
+  };
+  $("#btnCancel").onclick = () => { stop(); root.innerHTML = ""; };
+  root.addEventListener("click", (e) => {
+    if (e.target.classList.contains("cm-backdrop")) { stop(); root.innerHTML = ""; }
+  });
+
+  start().catch(err => {
+    console.error(err);
+    setFaceStatus("No se pudo abrir la cámara.", "err");
+  });
+}
+
+// ---------- Eventos de Registro ----------
+document.addEventListener("DOMContentLoaded", () => {
+  const faceFlag = document.getElementById("faceEnrolled"); // hidden en tu HTML
+
+  $("#btnCapturar").addEventListener("click", async () => {
+    const dni = $("#dni").value.trim();
+    if (!/^\d{8}$/.test(dni)) {
+      setFaceStatus("Primero ingresa un DNI válido (8 dígitos).", "warn");
       return;
     }
+    try { await cfStatus(); } catch { setFaceStatus("CompreFace no responde.", "err"); return; }
+    openCameraModal();
+  });
 
-    // Capturar foto desde webcam
-    const video = document.createElement("video");
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-    video.srcObject = stream;
-    await video.play();
-
-    // Esperar a que tenga dimensiones
-    await new Promise((res) => (video.onloadedmetadata = res));
-
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth || 320;
-    canvas.height = video.videoHeight || 240;
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const base64Image = canvas.toDataURL("image/jpeg").split(",")[1];
-
-    // Detener cámara
-    stream.getTracks().forEach((t) => t.stop());
-    video.remove();
-
-    // Enviar a CompreFace para REGISTRAR rostro en la colección con subject = DNI
-    const resp = await fetch(COMPREFACE_API, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": COMPREFACE_KEY,
-      },
-      body: JSON.stringify({
-        image_base64: base64Image,
-        subject: dni,
-      }),
-    });
-
-    if (!resp.ok) {
-      const txt = await resp.text();
-      throw new Error(`HTTP ${resp.status}: ${txt}`);
+  // Recibe las 3 fotos y las enrola
+  window.addEventListener("camera:done", async (ev) => {
+    const { blobs } = ev.detail || {};
+    const dni = $("#dni").value.trim();
+    if (!blobs?.length) return;
+    setFaceStatus("Enrolando rostro en CompreFace...", "info");
+    try {
+      for (const b of blobs) await cfEnrollFace(b, dni);
+      faceFlag.value = "1";
+      setFaceStatus("✅ Rostro enrolado correctamente", "ok");
+    } catch (e) {
+      console.error(e);
+      setFaceStatus("❌ Error enrolando rostro", "err");
     }
+  });
 
-    const result = await resp.json();
-    // La API devuelve detecciones/almacenamiento de rostros; validamos respuesta básica
-    if (result && result.result) {
-      comprefaceSubject = dni;
-      statusEl.textContent = "✅ Rostro registrado correctamente";
-      statusEl.style.color = "green";
-    } else {
-      throw new Error("Respuesta inesperada de CompreFace");
+  // Guardar agente
+  $("#formRegistro").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const dni = $("#dni").value.trim();
+    const nombre = $("#nombre").value.trim();
+    const empresa_id = $("#empresa").value;
+
+    if (!/^\d{8}$/.test(dni)) return alert("DNI inválido");
+    if (!nombre) return alert("Ingrese el nombre");
+    if (!empresa_id) return alert("Seleccione empresa");
+    if (faceFlag.value !== "1") return alert("Primero registra el rostro (3 fotos).");
+
+    try {
+      const payload = { dni, nombre, empresa_id, compreface_subject: dni };
+      const { error } = await supabase.from("usuarios").upsert(payload, { onConflict: "dni" });
+      if (error) throw error;
+
+      alert("✅ Agente registrado con éxito");
+      e.target.reset();
+      faceFlag.value = "0";
+      setFaceStatus("Pendiente de captura...", "info");
+      window.location.href = "login-agente.html";
+    } catch (err) {
+      console.error(err);
+      alert("❌ Error guardando agente");
     }
-  } catch (err) {
-    console.error("Error CompreFace:", err);
-    const statusEl = document.getElementById("statusFace");
-    statusEl.textContent = "❌ Error al registrar rostro";
-    statusEl.style.color = "red";
-  }
+  });
 });
+// /js/registro.js
 
-// -------- Guardar agente en Supabase --------
-document.getElementById("formRegistro").addEventListener("submit", async (e) => {
-  e.preventDefault();
-
-  const dni = document.getElementById("dni").value.trim();
-  const nombre = document.getElementById("nombre").value.trim();
-  const empresaId = document.getElementById("empresa").value;
-
-  if (dni.length !== 8) {
-    alert("DNI inválido. Debe tener 8 dígitos.");
-    return;
-  }
-  if (!nombre) {
-    alert("Ingrese el nombre completo.");
-    return;
-  }
-  if (!empresaId) {
-    alert("Seleccione una empresa.");
-    return;
-  }
-  if (!comprefaceSubject) {
-    alert("Debes registrar el rostro con CompreFace antes de guardar.");
-    return;
-  }
-
-  try {
-    // Si quieres guardar también el subject de CompreFace:
-    const payload = {
-      dni,
-      nombre,
-      empresa_id: empresaId,
-      // foto_url: null, // Si luego subes una foto a Storage, guarda aquí la URL pública
-      compreface_subject: comprefaceSubject, // <- requiere que agregues la columna en la tabla
-    };
-
-    const { data, error } = await supabase.from("usuarios").insert([payload]).select("id");
-
-    if (error) throw error;
-
-    alert("✅ Agente registrado con éxito");
-    // Limpia el estado local
-    comprefaceSubject = null;
-    document.getElementById("statusFace").textContent = "Pendiente de captura...";
-    document.getElementById("statusFace").style.color = "";
-    e.target.reset();
-
-    // Redirige al login agente (ajusta ruta si es necesario)
-    window.location.href = "login-agente.html";
-  } catch (err) {
-    console.error("Error guardando agente:", err);
-    alert(`❌ Hubo un problema al registrar el agente.\n${err.message || err}`);
-  }
-});
+// ---------- FIN DE ARCHIVO ----------

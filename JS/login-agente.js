@@ -1,222 +1,168 @@
-// login-agente.js
+// /js/login-agente.js
+import { CFG, supabase } from "../config.js";
 
-// Inicializar Supabase
-import { supabase } from "../config.js";
+const $ = (s) => document.querySelector(s);
+function showStatus(text = "", type = "info") {
+  const el = $("#statusMessage") || (() => {
+    const c = document.querySelector(".login-container") || document.body;
+    const d = document.createElement("div");
+    d.id = "statusMessage"; d.setAttribute("aria-live", "polite");
+    d.style.marginTop = "12px"; c.appendChild(d); return d;
+  })();
+  el.textContent = text;
+  el.style.padding = "8px"; el.style.borderRadius = "6px";
+  const styles = {
+    success: ["#155724", "#d4edda"],
+    error: ["#721c24", "#f8d7da"],
+    warn: ["#856404", "#fff3cd"],
+    info: ["#0c5460", "#d1ecf1"],
+  };
+  const [color, bg] = styles[type] || styles.info;
+  el.style.color = color; el.style.background = bg;
+}
+
+// ---------- Helpers CompreFace ----------
+async function cfRecognize(blob) {
+  const fd = new FormData();
+  fd.append("file", blob);
+  fd.append("limit", "1");
+  fd.append("det_prob_threshold", "0.7");
+
+  const r = await fetch(`${CFG.COMPREFACE_URL}/api/v1/recognition/recognize`, {
+    method: "POST",
+    headers: { "x-api-key": CFG.COMPREFACE_API_KEY },
+    body: fd
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    throw new Error(`Recognize error ${r.status}: ${t}`);
+  }
+  return r.json();
+}
+
+function bestSubject(json) {
+  const r = json?.result?.[0]?.subjects?.[0];
+  return r ? { subject: r.subject, similarity: r.similarity } : null;
+}
+
+// ---------- Estado ----------
+let rostroValidado = false;
+let rostroFallido = false;
 
 document.addEventListener("DOMContentLoaded", () => {
-  // Capturar elementos
-  const container = document.querySelector(".login-container");
-  const btnValidar = document.getElementById("btnValidar");
-  const btnIngresar = document.getElementById("btnIngresar");
-  const btnIngresarPin = document.getElementById("btnIngresarPin");
-  const btnVolver = document.getElementById("btnVolver");
-  const dniInput = document.getElementById("dni");
-  const pinContainer = document.getElementById("pin-container");
-  const pinInput = document.getElementById("pin");
+  const btnValidar = $("#btnValidar");
+  const btnIngresar = $("#btnIngresar");
+  const btnIngresarPin = $("#btnIngresarPin");
+  const pinContainer = $("#pin-container");
+  const dniInput = $("#dni");
+  const pinInput = $("#pin");
 
-  // Crear elemento de estado en pantalla si no existe
-  let statusEl = document.getElementById("statusMessage");
-  if (!statusEl && container) {
-    statusEl = document.createElement("div");
-    statusEl.id = "statusMessage";
-    statusEl.setAttribute("aria-live", "polite");
-    statusEl.style.marginTop = "12px";
-    statusEl.style.fontSize = "0.95rem";
-    container.appendChild(statusEl);
-  }
-
-  function showStatus(text = "", type = "info") {
-    if (!statusEl) return;
-    statusEl.textContent = text;
-    // estilos simples por tipo
-    switch (type) {
-      case "success":
-        statusEl.style.color = "#155724";
-        statusEl.style.background = "#d4edda";
-        statusEl.style.padding = "8px";
-        statusEl.style.borderRadius = "6px";
-        break;
-      case "error":
-        statusEl.style.color = "#721c24";
-        statusEl.style.background = "#f8d7da";
-        statusEl.style.padding = "8px";
-        statusEl.style.borderRadius = "6px";
-        break;
-      case "warn":
-        statusEl.style.color = "#856404";
-        statusEl.style.background = "#fff3cd";
-        statusEl.style.padding = "8px";
-        statusEl.style.borderRadius = "6px";
-        break;
-      default:
-        statusEl.style.color = "#0c5460";
-        statusEl.style.background = "#d1ecf1";
-        statusEl.style.padding = "8px";
-        statusEl.style.borderRadius = "6px";
-        break;
-    }
-  }
-
-  // Estado de validación facial
-  let rostroValidado = false;
-  let rostroFallido = false;
-
-  // Inicialización segura
   if (btnIngresar) btnIngresar.disabled = true;
   if (btnIngresarPin) btnIngresarPin.disabled = true;
   if (pinContainer) pinContainer.classList.add("hidden");
-  if (statusEl) showStatus("Ingrese su DNI y valide su rostro.", "info");
+  showStatus("Ingrese su DNI y valide su rostro.", "info");
 
-  // Validación en el input DNI: solo números y máximo 8 dígitos.
-  if (dniInput) {
-    dniInput.addEventListener("input", (e) => {
-      const cleaned = e.target.value.replace(/\D/g, "").slice(0, 8);
-      if (e.target.value !== cleaned) e.target.value = cleaned;
+  dniInput?.addEventListener("input", (e) => {
+    const cleaned = e.target.value.replace(/\D/g, "").slice(0, 8);
+    if (e.target.value !== cleaned) e.target.value = cleaned;
+    rostroValidado = false; rostroFallido = false;
+    if (btnIngresar) btnIngresar.disabled = true;
+    if (btnIngresarPin) btnIngresarPin.disabled = true;
+    if (pinContainer) pinContainer.classList.add("hidden");
+    showStatus(cleaned ? "DNI modificado. Valide el rostro." : "Ingrese su DNI.", cleaned ? "warn" : "info");
+  });
 
-      rostroValidado = false;
-      rostroFallido = false;
+  // ------- Validar rostro con CompreFace -------
+  btnValidar?.addEventListener("click", async () => {
+    const dni = dniInput?.value.trim();
+    if (!/^\d{8}$/.test(dni)) { showStatus("DNI inválido.", "error"); return; }
+
+    // Abrir cámara, tomar 1 foto y reconocer
+    try {
+      showStatus("Abriendo cámara...", "info");
+      const video = document.createElement("video");
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+      video.srcObject = stream; await video.play();
+      await new Promise(res => { if (video.readyState >= 2) res(); else video.onloadedmetadata = res; });
+
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth || 640; canvas.height = video.videoHeight || 480;
+      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(res => canvas.toBlob(res, "image/jpeg", 0.92));
+
+      // Cerrar cámara
+      stream.getTracks().forEach(t => t.stop());
+
+      showStatus("Validando rostro...", "info");
+      const data = await cfRecognize(blob);
+      const best = bestSubject(data);
+
+      if (best && best.subject === dni && best.similarity >= 0.85) {
+        rostroValidado = true; rostroFallido = false;
+        if (btnIngresar) btnIngresar.disabled = false;
+        if (btnIngresarPin) btnIngresarPin.disabled = true;
+        pinContainer?.classList.add("hidden");
+        showStatus(`✅ Rostro válido (${(best.similarity*100).toFixed(1)}%).`, "success");
+      } else {
+        rostroValidado = false; rostroFallido = true;
+        if (btnIngresar) btnIngresar.disabled = true;
+        if (btnIngresarPin) btnIngresarPin.disabled = false;
+        pinContainer?.classList.remove("hidden");
+        pinInput?.focus();
+        showStatus("❌ No se reconoció el DNI ingresado. Use PIN de respaldo.", "error");
+      }
+    } catch (e) {
+      console.error(e);
+      rostroValidado = false; rostroFallido = true;
       if (btnIngresar) btnIngresar.disabled = true;
-      if (btnIngresarPin) btnIngresarPin.disabled = true;
-      if (pinContainer) pinContainer.classList.add("hidden");
-      if (statusEl) {
-        if (cleaned.length === 0) showStatus("Ingrese su DNI.", "info");
-        else showStatus("DNI modificado. Por favor valide el rostro.", "warn");
-      }
-    });
-  }
-
-  // BOTÓN VOLVER
-  if (btnVolver) {
-    btnVolver.addEventListener("click", () => {
-      window.location.href = "login.html";
-    });
-  }
-
-  // VALIDAR ROSTRO (simulación / punto para integrar CompreFace)
-  if (btnValidar) {
-    btnValidar.addEventListener("click", async () => {
-      const dni = dniInput?.value.trim() || "";
-      if (dni.length !== 8) {
-        showStatus("DNI inválido. Debe tener 8 dígitos.", "error");
-        return;
-      }
-
-      try {
-        showStatus("Iniciando validación facial...", "info");
-
-        await new Promise((r) => setTimeout(r, 900));
-        const success = Math.random() > 0.45;
-
-        if (success) {
-          rostroValidado = true;
-          rostroFallido = false;
-          if (btnIngresar) btnIngresar.disabled = false;
-          if (btnIngresarPin) btnIngresarPin.disabled = true;
-          if (pinContainer) pinContainer.classList.add("hidden");
-          showStatus("✅ Rostro validado correctamente. Ya puede ingresar.", "success");
-        } else {
-          rostroValidado = false;
-          rostroFallido = true;
-          if (btnIngresar) btnIngresar.disabled = true;
-          if (btnIngresarPin) btnIngresarPin.disabled = false;
-          if (pinContainer) pinContainer.classList.remove("hidden");
-          if (pinInput) pinInput.focus();
-          showStatus("❌ Falló la validación facial. Use PIN de respaldo.", "error");
-        }
-      } catch (err) {
-        console.error("Error validando rostro:", err);
-        showStatus("❌ Error en validación facial. Intente nuevamente.", "error");
-      }
-    });
-  }
-
-  // INGRESAR TRAS ROSTRO VALIDADO
-if (btnIngresar) {
-  btnIngresar.addEventListener("click", async () => {
-    const dni = (dniInput?.value.trim() || "").padStart(8, "0");
-    if (dni.length !== 8) {
-      showStatus("Ingrese un DNI válido antes de continuar.", "error");
-      return;
+      if (btnIngresarPin) btnIngresarPin.disabled = false;
+      pinContainer?.classList.remove("hidden");
+      showStatus("❌ Error en validación facial. Use PIN o intente nuevamente.", "error");
     }
-    if (!rostroValidado) {
-      showStatus("Debe validar el rostro antes de continuar.", "warn");
-      return;
-    }
+  });
+
+  // ------- Ingresar (rostro OK) -------
+  btnIngresar?.addEventListener("click", async () => {
+    const dni = dniInput?.value.trim();
+    if (!/^\d{8}$/.test(dni)) return showStatus("DNI inválido.", "error");
+    if (!rostroValidado) return showStatus("Valide el rostro primero.", "warn");
 
     try {
-      const { data: usuario, error } = await supabase
-        .from("usuarios")
-        .select("*")
-        .ilike("dni", dni.trim())
-        .maybeSingle();
-
+      const { data: usuario, error } = await supabase.from("usuarios").select("*").eq("dni", dni).maybeSingle();
       if (error) throw error;
-      if (!usuario) {
-        showStatus("❌ DNI no registrado en el sistema.", "error");
-        return;
-      }
+      if (!usuario) return showStatus("❌ DNI no registrado.", "error");
 
       localStorage.setItem("agente", JSON.stringify(usuario));
-
       showStatus("Ingreso correcto. Redirigiendo...", "success");
-      setTimeout(() => {
-        window.location.href = "../html/dashboard-age.html";
-      }, 400);
+      setTimeout(() => (window.location.href = "../html/dashboard-age.html"), 400);
     } catch (e) {
-      console.error("Error consultando usuario:", e);
+      console.error(e);
       showStatus("❌ Error al verificar usuario.", "error");
     }
   });
-}
 
-// INGRESAR CON PIN DE RESPALDO
-if (btnIngresarPin) {
-  btnIngresarPin.addEventListener("click", async () => {
-    const dni = (dniInput?.value.trim() || "").padStart(8, "0");
-    const pin = pinInput?.value.trim() || "";
+  // ------- Ingresar con PIN (fallback) -------
+  btnIngresarPin?.addEventListener("click", async () => {
+    const dni = dniInput?.value.trim();
+    const pin = pinInput?.value.trim();
+    if (!/^\d{8}$/.test(dni)) return showStatus("DNI inválido.", "error");
+    if (!rostroFallido) return showStatus("El PIN solo se usa si falló el rostro.", "warn");
+    if (!/^\d{4}$/.test(pin)) return showStatus("PIN inválido (4 dígitos).", "error");
 
-    if (dni.length !== 8) {
-      showStatus("Ingrese un DNI válido antes de usar PIN.", "error");
-      return;
-    }
-    if (!rostroFallido) {
-      showStatus("El PIN sólo puede usarse si falló la validación facial.", "warn");
-      return;
-    }
-    if (!/^\d{4}$/.test(pin)) {
-      showStatus("PIN inválido. Debe tener 4 dígitos numéricos.", "error");
-      return;
-    }
+    if (pin !== dni.slice(-4)) return showStatus("PIN incorrecto.", "error");
 
-    const pinCorrecto = dni.slice(-4);
-    if (pin === pinCorrecto) {
-      try {
-        const { data: usuario, error } = await supabase
-          .from("usuarios")
-          .select("*")
-          .ilike("dni", dni.trim())
-          .maybeSingle();
+    try {
+      const { data: usuario, error } = await supabase.from("usuarios").select("*").eq("dni", dni).maybeSingle();
+      if (error) throw error;
+      if (!usuario) return showStatus("❌ DNI no registrado.", "error");
 
-        if (error) throw error;
-        if (!usuario) {
-          showStatus("❌ DNI no registrado en el sistema.", "error");
-          return;
-        }
-
-        localStorage.setItem("agente", JSON.stringify(usuario));
-
-        showStatus("Acceso concedido. Redirigiendo...", "success");
-        setTimeout(() => {
-          window.location.href = "../html/dashboard-age.html";
-        }, 400);
-      } catch (e) {
-        console.error("Error consultando usuario:", e);
-        showStatus("❌ Error al verificar usuario.", "error");
-      }
-    } else {
-      showStatus("PIN incorrecto.", "error");
+      localStorage.setItem("agente", JSON.stringify(usuario));
+      showStatus("Acceso concedido. Redirigiendo...", "success");
+      setTimeout(() => (window.location.href = "../html/dashboard-age.html"), 400);
+    } catch (e) {
+      console.error(e);
+      showStatus("❌ Error al verificar usuario.", "error");
     }
   });
-}
-
 });
+// ---------- FIN DE ARCHIVO ----------

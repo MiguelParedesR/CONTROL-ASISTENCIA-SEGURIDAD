@@ -1,5 +1,5 @@
 // dashboard-age.js
-import { supabase } from "../config.js";
+import { CFG, supabase } from "../config.js";
 console.log("✅ Supabase cargado en dashboard-age:", supabase);
 
 // 🎉 Toast Notifications
