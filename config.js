@@ -2,7 +2,7 @@
 
 export const CFG = {
   // CompreFace corriendo en Docker local
-  COMPREFACE_URL: "http://localhost:8000",
+  COMPREFACE_URL: "https://transportation-ontario-namely-hunter.trycloudflare.com", // <- tu URL del túnel
   COMPREFACE_API_KEY: "a516f626-7180-4deb-ae5d-247ed47a352c", // SOLO pruebas locales
 
   // Supabase - AJUSTA con tus datos reales
