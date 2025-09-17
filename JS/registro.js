@@ -1,5 +1,6 @@
 // /js/registro.js
 import { CFG, supabase } from "../config.js";
+import { ensureFaceModels, descriptorFromBlob, avgVectors } from "./face-embed.js";
 
 // ======= Config fotos (ajusta si usas otro bucket) =======
 const BUCKET_FOTOS = "agentes-fotos";
@@ -7,41 +8,7 @@ const BUCKET_FOTOS = "agentes-fotos";
 // ======= Estado local =======
 let lastFaceBlob = null;        // primera foto capturada (para Storage)
 let dniCheckTimer = null;       // debounce del check de DNI
-
-// ---------- Helpers CompreFace ----------
-async function cfPing() {
-  const r = await fetch(`${CFG.COMPREFACE_URL}/api/v1/recognition/subjects`, {
-    headers: { "x-api-key": CFG.COMPREFACE_API_KEY }
-  });
-  if (!r.ok) throw new Error(`Ping error ${r.status}`);
-  return r.json();
-}
-
-async function cfEnrollFace(blob, subject) {
-  // Aseguramos que el archivo tenga nombre y extensión .jpg
-  const file = new File([blob], `face_${Date.now()}.jpg`, { type: "image/jpeg" });
-
-  const fd = new FormData();
-  fd.append("file", file);
-  fd.append("det_prob_threshold", "0.7"); // umbral de detección
-
-  // Enviamos el subject también en la URL (compatibilidad)
-  const url = new URL(`${CFG.COMPREFACE_URL}/api/v1/recognition/faces`);
-  url.searchParams.set("subject", subject);
-
-  const res = await fetch(url.toString(), {
-    method: "POST",
-    headers: { "x-api-key": CFG.COMPREFACE_API_KEY },
-    body: fd
-  });
-
-  const text = await res.text(); // siempre leemos para detalle de error
-  if (!res.ok) {
-    throw new Error(`Enroll error ${res.status}: ${text.slice(0, 500)}`);
-  }
-
-  try { return JSON.parse(text); } catch { return { raw: text }; }
-}
+let faceDescriptor = null;      // descriptor promedio (embeddings) para guardar
 
 // ---------- Helpers Supabase ----------
 async function subirFotoYGetUrl(dni, blob) {
@@ -253,24 +220,39 @@ document.addEventListener("DOMContentLoaded", () => {
       setFaceStatus("Primero ingresa un DNI válido (8 dígitos).", "warn");
       return;
     }
-    try { await cfPing(); } catch { setFaceStatus("CompreFace no responde.", "err"); return; }
-    openCameraModal();
+    try {
+      // Carga de modelos (una vez)
+      await ensureFaceModels();
+      openCameraModal();
+    } catch (e) {
+      console.error(e);
+      setFaceStatus("No se pudieron cargar los modelos de rostro.", "err");
+    }
   });
 
-  // Recibe las 3 fotos y las enrola
+  // Recibe las 3 fotos, calcula embeddings y sube foto
   window.addEventListener("camera:done", async (ev) => {
     const { blobs } = ev.detail || {};
     const dni = $("#dni").value.trim();
     if (!blobs?.length) return;
 
-    setFaceStatus("Enrolando rostro en CompreFace...", "info");
+    setFaceStatus("Procesando rostro...", "info");
     try {
-      for (const b of blobs) await cfEnrollFace(b, dni);
+      // Calcula descriptor para cada foto y promedia
+      const descs = [];
+      for (const b of blobs) {
+        const d = await descriptorFromBlob(b);
+        if (d) descs.push(d);
+      }
+      if (descs.length === 0) throw new Error("No se detectó rostro en las capturas.");
+      faceDescriptor = avgVectors(descs);
+      if (!faceDescriptor) throw new Error("No fue posible calcular el descriptor promedio.");
+
       faceFlag.value = "1";
-      setFaceStatus("✅ Rostro enrolado correctamente", "ok");
+      setFaceStatus("✅ Rostro procesado correctamente", "ok");
     } catch (e) {
       console.error(e);
-      setFaceStatus(`❌ Error enrolando rostro: ${e.message}`, "err");
+      setFaceStatus(`❌ Error procesando rostro: ${e.message}`, "err");
       return;
     }
 
@@ -300,6 +282,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!nombre) return alert("Ingrese el nombre");
     if (!empresa_id) return alert("Seleccione empresa");
     if (faceFlag.value !== "1") return alert("Primero registra el rostro (3 fotos).");
+    if (!faceDescriptor) return alert("No hay descriptor facial calculado. Repite la captura.");
 
     // Si aún no tenemos URL (por cualquier motivo), intento subida aquí como fallback
     let foto_url = $("#fotoUrl").value || null;
@@ -313,9 +296,16 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     try {
-      const payload = { dni, nombre, empresa_id, compreface_subject: dni, foto_url: foto_url || null };
-      const { error } = await supabase.from("usuarios").insert([payload]);
+      const payload = {
+        dni,
+        nombre,
+        empresa_id,
+        compreface_subject: dni,      // puedes eliminarlo cuando retires por completo CompreFace
+        foto_url: foto_url || null,
+        face_descriptor: faceDescriptor, // <--- Embedding
+      };
 
+      const { error } = await supabase.from("usuarios").insert([payload]);
       if (error) {
         if (error.code === "23505") {
           const existente = await buscarUsuarioPorDni(dni);
@@ -329,7 +319,8 @@ document.addEventListener("DOMContentLoaded", () => {
       // Limpieza
       e.target.reset();
       lastFaceBlob = null;
-      faceFlag.value = "0";
+      faceDescriptor = null;
+      $("#faceEnrolled").value = "0";
       $("#fotoUrl").value = "";
       setFaceStatus("Pendiente de captura...", "info");
       window.location.href = "login-agente.html";

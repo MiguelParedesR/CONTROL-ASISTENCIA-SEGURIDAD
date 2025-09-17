@@ -1,5 +1,6 @@
 // /js/login-agente.js
 import { CFG, supabase } from "../config.js";
+import { ensureFaceModels, descriptorFromBlob, euclidean, DEFAULTS } from "./face-embed.js";
 
 const $ = (s) => document.querySelector(s);
 function showStatus(text = "", type = "info") {
@@ -41,32 +42,6 @@ async function playBeep(freq = 880, dur = 0.15, vol = 0.2) {
   } catch (_) {}
 }
 
-// ---------- Helpers CompreFace ----------
-async function cfRecognize(blob) {
-  // Enviar como archivo con nombre .jpg
-  const file = new File([blob], `probe_${Date.now()}.jpg`, { type: "image/jpeg" });
-
-  const fd = new FormData();
-  fd.append("file", file);
-  fd.append("limit", "1");
-  fd.append("det_prob_threshold", "0.7");
-
-  const r = await fetch(`${CFG.COMPREFACE_URL}/api/v1/recognition/recognize`, {
-    method: "POST",
-    headers: { "x-api-key": CFG.COMPREFACE_API_KEY },
-    body: fd
-  });
-
-  const text = await r.text();
-  if (!r.ok) throw new Error(`Recognize error ${r.status}: ${text.slice(0, 500)}`);
-  try { return JSON.parse(text); } catch { return { raw: text }; }
-}
-
-function bestSubject(json) {
-  const r = json?.result?.[0]?.subjects?.[0];
-  return r ? { subject: r.subject, similarity: r.similarity } : null;
-}
-
 // ---------- Modal de cámara (1 foto) con autocaptura ----------
 function openCameraModalLogin() {
   // Crea contenedor si no existe
@@ -78,25 +53,19 @@ function openCameraModalLogin() {
   document.body.style.overflow = "hidden";
 
   root.innerHTML = `
-    <div class="cam-backdrop">
-      <div class="cam-dialog" role="dialog" aria-modal="true">
+    <div class="cam-backdrop" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);z-index:9999;">
+      <div class="cam-dialog" role="dialog" aria-modal="true" style="position:relative;background:#fff;width:360px;max-width:92vw;border-radius:14px;padding:12px;display:grid;gap:.5rem;text-align:center;">
         <h3 style="margin:6px 0 2px">Validación facial</h3>
-        <p class="cam-hint">Coloca tu rostro centrado dentro del círculo</p>
-
-        <div class="cam-video-wrap">
-          <div class="face-guide"></div>
-          <div id="countdownBubble">3</div>
-          <video id="camVideoLogin" autoplay playsinline></video>
-        </div>
-
+        <p class="cam-hint" style="margin:0 8px 6px;color:#333;font-size:.95rem">Coloca tu rostro centrado dentro del círculo</p>
+        <div class="face-guide" style="position:absolute;left:50%;top:120px;transform:translateX(-50%);width:220px;height:220px;border:2px dashed rgba(255,255,255,0.95);border-radius:999px;pointer-events:none;box-shadow:0 0 0 0 rgba(46,204,113,0);"></div>
+        <div id="countdownBubble" style="position:absolute;left:50%;top:120px;transform:translate(-50%,-60%);font-size:2.2rem;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);display:none;">3</div>
+        <video id="camVideoLogin" autoplay playsinline style="width:100%;border-radius:10px;background:#000"></video>
         <canvas id="camCanvasLogin" style="display:none;"></canvas>
-
-        <div class="cam-actions">
+        <div class="cam-actions" style="display:flex;gap:.5rem;justify-content:center;">
           <button id="btnShotLogin" type="button">Tomar foto</button>
           <button id="btnCancelLogin" type="button">Cancelar</button>
         </div>
-
-        <small id="autoHint">Se autocapturará cuando el rostro esté centrado</small>
+        <small id="autoHint" style="color:#666;margin-top:-4px;">Se autocapturará cuando el rostro esté centrado</small>
       </div>
     </div>
   `;
@@ -161,8 +130,6 @@ function openCameraModalLogin() {
       try {
         const faces = await state.detector.detect(video);
         const face = faces?.[0];
-
-        // rects para calcular centro relativo
         const vrect = video.getBoundingClientRect();
         const grect = faceGuide.getBoundingClientRect();
 
@@ -240,6 +207,16 @@ function openCameraModalLogin() {
 let rostroValidado = false;
 let rostroFallido = false;
 
+async function fetchUsuario(dni) {
+  const { data, error } = await supabase
+    .from("usuarios")
+    .select("id, dni, nombre, face_descriptor")
+    .eq("dni", dni)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   const btnValidar = $("#btnValidar");
   const btnIngresar = $("#btnIngresar");
@@ -267,12 +244,15 @@ document.addEventListener("DOMContentLoaded", () => {
     showStatus(cleaned ? "DNI modificado. Valide el rostro." : "Ingrese su DNI.", cleaned ? "warn" : "info");
   });
 
-  // ------- Validar rostro con CompreFace (modal + autocaptura) -------
+  // ------- Validar rostro con embeddings (sin CompreFace) -------
   btnValidar?.addEventListener("click", async () => {
     const dni = dniInput?.value.trim();
     if (!/^\d{8}$/.test(dni)) { showStatus("DNI inválido.", "error"); return; }
 
     try {
+      showStatus("Cargando modelos...", "info");
+      await ensureFaceModels();
+
       showStatus("Abriendo cámara...", "info");
       openCameraModalLogin();
 
@@ -291,27 +271,53 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (!blob) throw new Error("No se obtuvo la foto");
 
-      showStatus("Validando rostro...", "info");
-      const data = await cfRecognize(blob);
-      const best = bestSubject(data);
+      showStatus("Procesando rostro...", "info");
+      const descLogin = await descriptorFromBlob(blob);
+      if (!descLogin) {
+        rostroValidado = false; rostroFallido = true;
+        if (btnIngresar) btnIngresar.disabled = true;
+        if (btnIngresarPin) btnIngresarPin.disabled = false;
+        pinContainer?.classList.remove("hidden");
+        showStatus("❌ No se detectó rostro. Intenta de nuevo con buena luz y rostro centrado.", "error");
+        return;
+      }
 
-      if (best && best.subject === dni && best.similarity >= 0.85) {
+      // Traer descriptor del usuario
+      const usuario = await fetchUsuario(dni);
+      if (!usuario) {
+        rostroValidado = false; rostroFallido = true;
+        if (btnIngresar) btnIngresar.disabled = true;
+        if (btnIngresarPin) btnIngresarPin.disabled = false;
+        pinContainer?.classList.remove("hidden");
+        showStatus("❌ DNI no registrado.", "error");
+        return;
+      }
+      if (!usuario.face_descriptor) {
+        rostroValidado = false; rostroFallido = true;
+        if (btnIngresar) btnIngresar.disabled = true;
+        if (btnIngresarPin) btnIngresarPin.disabled = false;
+        pinContainer?.classList.remove("hidden");
+        showStatus("❌ Usuario sin vector facial. Use PIN o vuelva a registrar rostro.", "error");
+        return;
+      }
+
+      const dist = euclidean(descLogin, usuario.face_descriptor);
+      const TH = DEFAULTS.threshold; // ~0.55 por defecto
+      if (dist < TH) {
         rostroValidado = true; rostroFallido = false;
         if (btnIngresar) btnIngresar.disabled = false;
         if (btnIngresarPin) btnIngresarPin.disabled = true;
         pinContainer?.classList.add("hidden");
-        showStatus(`✅ Rostro válido (${(best.similarity*100).toFixed(1)}%).`, "success");
+        // Mostrar “similaridad” aproximada (100% = dist 0, 0% ~ dist 1)
+        const score = Math.max(0, 1 - dist); // heurístico solo informativo
+        showStatus(`✅ Rostro válido (confianza ${(score*100).toFixed(1)}%).`, "success");
       } else {
         rostroValidado = false; rostroFallido = true;
         if (btnIngresar) btnIngresar.disabled = true;
         if (btnIngresarPin) btnIngresarPin.disabled = false;
         pinContainer?.classList.remove("hidden");
         pinInput?.focus();
-        if (best) {
-          showStatus(`❌ No coincide con el DNI. Detectado: ${best.subject} (${(best.similarity*100).toFixed(1)}%). Usa PIN o intenta nuevamente.`, "error");
-        } else {
-          showStatus("❌ No se detectó rostro. Intenta de nuevo con buena luz y rostro centrado.", "error");
-        }
+        showStatus("❌ No coincide con el DNI. Use PIN o intente nuevamente.", "error");
       }
     } catch (e) {
       console.error(e);
@@ -330,7 +336,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!rostroValidado) return showStatus("Valide el rostro primero.", "warn");
 
     try {
-      const { data: usuario, error } = await supabase.from("usuarios").select("*").eq("dni", dni).maybeSingle();
+      const { data: usuario, error } = await supabase
+        .from("usuarios")
+        .select("*")
+        .eq("dni", dni)
+        .maybeSingle();
       if (error) throw error;
       if (!usuario) return showStatus("❌ DNI no registrado.", "error");
 
@@ -354,7 +364,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (pin !== dni.slice(-4)) return showStatus("PIN incorrecto.", "error");
 
     try {
-      const { data: usuario, error } = await supabase.from("usuarios").select("*").eq("dni", dni).maybeSingle();
+      const { data: usuario, error } = await supabase
+        .from("usuarios")
+        .select("*")
+        .eq("dni", dni)
+        .maybeSingle();
       if (error) throw error;
       if (!usuario) return showStatus("❌ DNI no registrado.", "error");
 
@@ -368,4 +382,3 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 // ---------- FIN DE ARCHIVO ----------
-  
