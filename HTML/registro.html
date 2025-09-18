@@ -7,9 +7,12 @@
   <link rel="stylesheet" href="../css/registro.css" />
   <meta name="theme-color" content="#2c77f4" />
 
-  <!-- Optimiza el acceso a los CDNs -->
+  <!-- Optimiza el acceso a CDNs -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+
+  <!-- Human (UMD) desde CDN: expone Human / human en window -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/human@3.7.3/dist/human.js"></script>
 </head>
 <body>
   <div class="registro-container" role="main" aria-labelledby="titulo-registro">
@@ -58,17 +61,15 @@
   <div id="camera-modal-root" aria-hidden="true"></div>
   <div id="alert-modal-root" aria-hidden="true"></div>
 
-  <!-- Librerías para embeddings: Human (sin npm) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/human/dist/human.js"></script>
-
   <!-- Fingerprint primero -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
   <!-- Guard (nivel /HTML) -->
   <script type="module" src="../js/guards/device-guard.js"></script>
-  <!-- JS Registro -->
+
+  <!-- Tu JS (usa Human vía face-embed.js) -->
   <script type="module" src="../js/registro.js"></script>
 
   <noscript>Para registrar el rostro, habilita JavaScript en tu navegador.</noscript>
 </body>
 </html>
+<!-- registro.html -->

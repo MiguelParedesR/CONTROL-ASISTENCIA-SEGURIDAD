@@ -9,15 +9,15 @@ const FACEAPI_WEIGHTS =
     : 'https://unpkg.com/face-api.js@0.22.2/weights';
 
 export const DEFAULTS = {
-  threshold: 0.55, // umbral para match (ajusta con tus pruebas)
-  tiny: { inputSize: 256, scoreThreshold: 0.6 }, // usado sólo si se cae a face-api
+  threshold: 0.55,
+  tiny: { inputSize: 256, scoreThreshold: 0.6 },
 };
 
-let LIB = null;          // 'human' | 'faceapi'
-let HUMAN = null;        // instancia de Human
+let LIB = null;   // 'human' | 'faceapi'
+let HUMAN = null; // instancia Human
 let _modelsLoaded = null;
 
-// Utilidad: crear <img> desde Blob
+// Utils
 function imgFromBlob(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
@@ -27,7 +27,6 @@ function imgFromBlob(blob) {
     img.src = url;
   });
 }
-// Canvas desde <img>
 function canvasFromImage(img) {
   const c = document.createElement('canvas');
   c.width = img.naturalWidth || img.width || 0;
@@ -36,48 +35,48 @@ function canvasFromImage(img) {
   return c;
 }
 
-// --- Resolución robusta de Human desde CDN (diferentes builds) ---
-function resolveHumanConstructorOrInstance() {
-  // 1) ¿Ya hay instancia global lista? (algunas builds exponen window.human como instancia)
-  if (typeof window !== 'undefined' && window.human && typeof window.human.load === 'function') {
+// --- Resolver Human en TODAS las variantes que exponen los CDNs ---
+function resolveHumanExport() {
+  // Instancia global ya creada
+  if (typeof window !== 'undefined' && window.human && typeof window.human.detect === 'function') {
     return { instance: window.human, ctor: null };
   }
-  // 2) ¿Clase expuesta como global Human?
+  // Clase como global 'Human'
   if (typeof window !== 'undefined' && typeof window.Human === 'function') {
     return { instance: null, ctor: window.Human };
   }
-  // 3) ¿Clase expuesta como human.Human?
+  // Clase como 'human.Human'
   if (typeof window !== 'undefined' && window.human && typeof window.human.Human === 'function') {
     return { instance: null, ctor: window.human.Human };
+  }
+  // Algunos bundles exportan constructor como 'human' función
+  if (typeof window !== 'undefined' && typeof window.human === 'function') {
+    return { instance: null, ctor: window.human };
+  }
+  // Algunos como 'human.default'
+  if (typeof window !== 'undefined' && window.human && typeof window.human.default === 'function') {
+    return { instance: null, ctor: window.human.default };
   }
   return { instance: null, ctor: null };
 }
 
 async function loadHumanOnce() {
-  const { instance, ctor } = resolveHumanConstructorOrInstance();
+  const { instance, ctor } = resolveHumanExport();
   if (!instance && !ctor) {
     throw new Error('Human no está disponible en la página (ni Human ni human.Human ni instancia global human).');
   }
-
   if (!HUMAN) {
-    if (instance) {
-      // Ya existe instancia global lista para usar
-      HUMAN = instance;
-    } else {
-      // Creamos nueva instancia
-      HUMAN = new ctor({
-        modelBasePath: HUMAN_MODELS,
-        cacheModels: true,
-        // backend: 'webgl', // Human auto-selecciona; si tienes problemas, descomenta y ajusta
-        warmup: 'face',
-        face: {
-          detector: { maxDetected: 1 },
-          // El embedding (descriptor) se carga con los modelos por defecto
-        },
-      });
-    }
+    HUMAN = instance || new ctor({
+      modelBasePath: HUMAN_MODELS,
+      cacheModels: true,
+      warmup: 'face',
+      face: { detector: { maxDetected: 1 } },
+    });
   }
-  await HUMAN.load(); // idempotente, solo carga si falta algo
+  // Algunas builds crean HUMAN listo; 'load' existe e idempotente.
+  if (typeof HUMAN.load === 'function') {
+    await HUMAN.load();
+  }
   LIB = 'human';
 }
 
@@ -94,28 +93,26 @@ async function loadFaceApiOnce() {
   LIB = 'faceapi';
 }
 
-/** Carga modelos una sola vez (usa Human si está, si no, cae a face-api). */
+/** Carga modelos una sola vez: intenta Human y si falla, cae a face-api si está presente. */
 export async function ensureFaceModels() {
   if (_modelsLoaded) return _modelsLoaded;
   _modelsLoaded = (async () => {
-    // Preferimos Human si el script CDN está cargado
-    const humanAvailable =
-      (typeof window !== 'undefined' && (window.Human || (window.human && (window.human.Human || window.human.load))));
-    if (humanAvailable) {
+    try {
       await loadHumanOnce();
       return true;
+    } catch (e) {
+      // Fallback a face-api.js solo si está cargado en la página
+      if (typeof window !== 'undefined' && typeof window.faceapi !== 'undefined') {
+        await loadFaceApiOnce();
+        return true;
+      }
+      throw e;
     }
-    // Fallback a face-api.js si está presente
-    if (typeof window !== 'undefined' && typeof window.faceapi !== 'undefined') {
-      await loadFaceApiOnce();
-      return true;
-    }
-    throw new Error('No hay librería de rostro disponible (ni Human ni face-api). Carga Human en el HTML.');
   })();
   return _modelsLoaded;
 }
 
-/** Devuelve embedding desde un Blob (Array<number>) o null si no detecta rostro. */
+/** Embedding desde Blob (Array<number>) o null si no detecta rostro. */
 export async function descriptorFromBlob(blob) {
   await ensureFaceModels();
   const img = await imgFromBlob(blob);
@@ -137,7 +134,6 @@ export async function descriptorFromBlob(blob) {
   return det?.descriptor ? Array.from(det.descriptor) : null;
 }
 
-/** Promedia vectores */
 export function avgVectors(vectors) {
   if (!vectors?.length) return null;
   const len = vectors[0].length;
@@ -150,7 +146,6 @@ export function avgVectors(vectors) {
   return out;
 }
 
-/** Distancia euclídea */
 export function euclidean(a, b) {
   if (!a || !b || a.length !== b.length) return Infinity;
   let s = 0;
