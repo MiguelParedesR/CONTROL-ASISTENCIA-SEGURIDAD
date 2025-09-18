@@ -2,29 +2,32 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
   pull_request:
-    branches: [ main ]
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout code
         uses: actions/checkout@v2
 
-      - name: Mostrar archivos y estructura
+      - name: Mostrar estructura del proyecto
         run: |
-          echo "Estructura actual del repo:"
-          ls -R
+          pwd
+          ls -l
+          ls -l npm
 
-      - name: Instalar dependencias (npm)
+      - name: Instalar dependencias
         run: |
           cd npm
           npm install
 
-      - name: Ejecutar pruebas (npm)
+      - name: Ejecutar pruebas
         run: |
           cd npm
           npm test
