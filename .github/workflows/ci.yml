@@ -1,8 +1,12 @@
-name: Node.js CI
+name: CI
 
 on:
   push:
-    branches: [master]  # Usa 'main' si tu rama principal se llama así
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
 
 jobs:
   build:
@@ -11,16 +15,18 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v2
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v2
-        with:
-          node-version: '16'
+      
+      - name: Verify npm/package.json exists
+        run: |
+          if [ ! -f npm/package.json ]; then
+            echo "npm/package.json does not exist!"
+            exit 1
+          fi
 
       - name: Install dependencies
         run: npm install
-        working-directory: ./npm  # Apunta a la carpeta donde está package.json
+        working-directory: npm
 
-      - name: Build project
-        run: npm run build
-        working-directory: ./npm  # Apunta a la misma carpeta si tienes scripts de build
+      - name: Run tests
+        run: npm test
+        working-directory: npm
