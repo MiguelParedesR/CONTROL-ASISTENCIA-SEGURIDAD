@@ -1,7 +1,7 @@
 // /js/face-embed.js
 // Soporta Human (preferido) y fallback a face-api.js, ambos vía CDN sin npm.
 
-// Config por defecto
+// Rutas por defecto de modelos
 const HUMAN_MODELS = 'https://cdn.jsdelivr.net/npm/@vladmandic/human/models';
 const FACEAPI_WEIGHTS =
   (typeof window !== 'undefined' && window.FACEAPI_MODELS_URL)
@@ -36,26 +36,48 @@ function canvasFromImage(img) {
   return c;
 }
 
+// --- Resolución robusta de Human desde CDN (diferentes builds) ---
+function resolveHumanConstructorOrInstance() {
+  // 1) ¿Ya hay instancia global lista? (algunas builds exponen window.human como instancia)
+  if (typeof window !== 'undefined' && window.human && typeof window.human.load === 'function') {
+    return { instance: window.human, ctor: null };
+  }
+  // 2) ¿Clase expuesta como global Human?
+  if (typeof window !== 'undefined' && typeof window.Human === 'function') {
+    return { instance: null, ctor: window.Human };
+  }
+  // 3) ¿Clase expuesta como human.Human?
+  if (typeof window !== 'undefined' && window.human && typeof window.human.Human === 'function') {
+    return { instance: null, ctor: window.human.Human };
+  }
+  return { instance: null, ctor: null };
+}
+
 async function loadHumanOnce() {
-  // window.Human lo expone el script CDN: https://cdn.jsdelivr.net/npm/@vladmandic/human/dist/human.js
-  if (typeof window === 'undefined' || typeof window.Human === 'undefined') {
-    throw new Error('Human no está disponible en la página.');
+  const { instance, ctor } = resolveHumanConstructorOrInstance();
+  if (!instance && !ctor) {
+    throw new Error('Human no está disponible en la página (ni Human ni human.Human ni instancia global human).');
   }
+
   if (!HUMAN) {
-    HUMAN = new window.Human({
-      // modelos desde CDN público
-      modelBasePath: HUMAN_MODELS,
-      cacheModels: true,
-      backend: 'webgl',
-      warmup: 'face',
-      face: {
-        detector: { maxDetected: 1 },
-        // El embedding (descriptor) depende de que Human cargue el modelo de "face recognition" internamente
-        // Con config por defecto + modelBasePath es suficiente.
-      },
-    });
+    if (instance) {
+      // Ya existe instancia global lista para usar
+      HUMAN = instance;
+    } else {
+      // Creamos nueva instancia
+      HUMAN = new ctor({
+        modelBasePath: HUMAN_MODELS,
+        cacheModels: true,
+        // backend: 'webgl', // Human auto-selecciona; si tienes problemas, descomenta y ajusta
+        warmup: 'face',
+        face: {
+          detector: { maxDetected: 1 },
+          // El embedding (descriptor) se carga con los modelos por defecto
+        },
+      });
+    }
   }
-  await HUMAN.load();
+  await HUMAN.load(); // idempotente, solo carga si falta algo
   LIB = 'human';
 }
 
@@ -76,17 +98,18 @@ async function loadFaceApiOnce() {
 export async function ensureFaceModels() {
   if (_modelsLoaded) return _modelsLoaded;
   _modelsLoaded = (async () => {
-    if (typeof window !== 'undefined' && typeof window.Human !== 'undefined') {
-      // Preferimos Human
+    // Preferimos Human si el script CDN está cargado
+    const humanAvailable =
+      (typeof window !== 'undefined' && (window.Human || (window.human && (window.human.Human || window.human.load))));
+    if (humanAvailable) {
       await loadHumanOnce();
       return true;
     }
+    // Fallback a face-api.js si está presente
     if (typeof window !== 'undefined' && typeof window.faceapi !== 'undefined') {
-      // Fallback a face-api.js
       await loadFaceApiOnce();
       return true;
     }
-    // Ninguna librería cargada en la página
     throw new Error('No hay librería de rostro disponible (ni Human ni face-api). Carga Human en el HTML.');
   })();
   return _modelsLoaded;
@@ -99,9 +122,9 @@ export async function descriptorFromBlob(blob) {
   const canvas = canvasFromImage(img);
 
   if (LIB === 'human') {
-    const result = await HUMAN.detect(canvas);      // detecta caras
+    const result = await HUMAN.detect(canvas);
     const f = result?.face?.[0];
-    const emb = f?.embedding || f?.descriptor || null; // distintas versiones
+    const emb = f?.embedding || f?.descriptor || null;
     return emb ? Array.from(emb) : null;
   }
 
