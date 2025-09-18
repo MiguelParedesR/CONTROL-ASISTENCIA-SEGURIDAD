@@ -7,12 +7,30 @@
   <link rel="stylesheet" href="../css/registro.css" />
   <meta name="theme-color" content="#2c77f4" />
 
-  <!-- Optimiza el acceso a CDNs -->
+  <!-- Optimiza acceso a CDNs -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 
-  <!-- Human (UMD) desde CDN: expone Human / human en window -->
-  <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/human@3.7.3/dist/human.js"></script>
+  <!-- ⚠️ Cargamos SOLO TFJS 4 + Human (NO face-api) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/human@3.5.3/dist/human.js"></script>
+
+  <!-- Config mínima para Human: dónde bajar modelos, y activar embeddings de rostro -->
+  <script>
+    window.HUMAN_CONFIG = {
+      modelBasePath: 'https://cdn.jsdelivr.net/npm/@vladmandic/human@3.5.3/models',
+      backend: 'webgl',
+      debug: false,
+      face: {
+        detector: { enabled: true, minConfidence: 0.6 },
+        mesh: { enabled: false },
+        attention: { enabled: false },
+        iris: { enabled: false },
+        description: { enabled: true } // <- embeddings (lo que usamos)
+      },
+      filter: { enabled: true }
+    };
+  </script>
 </head>
 <body>
   <div class="registro-container" role="main" aria-labelledby="titulo-registro">
@@ -65,7 +83,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
   <!-- Guard (nivel /HTML) -->
   <script type="module" src="../js/guards/device-guard.js"></script>
-
   <!-- Tu JS (usa Human vía face-embed.js) -->
   <script type="module" src="../js/registro.js"></script>
 
