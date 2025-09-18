@@ -6,6 +6,10 @@
   <title>Registro de Agente</title>
   <link rel="stylesheet" href="../css/registro.css" />
   <meta name="theme-color" content="#2c77f4" />
+
+  <!-- Optimiza el primer acceso a los modelos en CDN -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 </head>
 <body>
   <div class="registro-container" role="main" aria-labelledby="titulo-registro">
@@ -50,16 +54,15 @@
     </form>
   </div>
 
-  <!-- Contenedor del modal de cámara (lo usa openCameraModal en registro.js) -->
+  <!-- Modales -->
   <div id="camera-modal-root" aria-hidden="true"></div>
-  <!-- Contenedor del modal de alerta (DNI ya registrado) -->
   <div id="alert-modal-root" aria-hidden="true"></div>
 
-  <!-- ⚠️ Librerías para embeddings (imprescindible antes de tus módulos) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
-  <!-- (opcional) Forzar la URL de modelos (por ahora usamos CDN por defecto) -->
+  <!-- ⚠️ Librerías para embeddings (usar TFJS 3.x con face-api 0.22.2) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js" defer></script>
   <script>
+    // Ruta base donde face-api buscará los archivos *-weights_manifest.json y *.bin
     window.FACEAPI_MODELS_URL = "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights";
   </script>
 
@@ -73,4 +76,3 @@
   <noscript>Para registrar el rostro, habilita JavaScript en tu navegador.</noscript>
 </body>
 </html>
-<!-- registro.html -->

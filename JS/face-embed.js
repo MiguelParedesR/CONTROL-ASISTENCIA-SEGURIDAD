@@ -1,16 +1,17 @@
-// /js/face-embed.js
 // Utilidades para embeddings faciales en el navegador con face-api.js
 // Requiere que el HTML cargue antes:
-//   <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4"></script>
-//   <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+//   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js" defer></script>
+//   <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js" defer></script>
 
-const DEFAULT_MODELS_URL =
-  typeof window !== "undefined" && window.FACEAPI_MODELS_URL
-    ? window.FACEAPI_MODELS_URL
-    : "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights";
+const RAW_MODELS_URL =
+  (typeof window !== "undefined" && window.FACEAPI_MODELS_URL) ||
+  "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights";
+
+// Asegura barra final para evitar concatenaciones erróneas
+const MODELS_URL = RAW_MODELS_URL.replace(/\/+$/, "") + "/";
 
 export const DEFAULTS = {
-  modelsUrl: DEFAULT_MODELS_URL,
+  modelsUrl: MODELS_URL,
   // Opciones razonables para móvil (velocidad/calidad)
   tiny: { inputSize: 256, scoreThreshold: 0.6 },
   // Umbral típico de match con face-api.js (ajusta en tus pruebas)
@@ -19,26 +20,34 @@ export const DEFAULTS = {
 
 let _modelsLoadedPromise = null;
 
-/** Verifica que faceapi esté disponible (cargado por <script ... face-api.min.js>) */
-function assertFaceApiAvailable() {
-  if (typeof faceapi === "undefined") {
-    throw new Error(
-      "face-api.js no está disponible. Asegúrate de cargar los <script> de tfjs y face-api antes de tus módulos."
-    );
+// Espera a que la global faceapi exista (por si hay carrera de carga con <script defer>)
+async function waitForFaceApi(maxMs = 4000) {
+  const start = Date.now();
+  while (typeof faceapi === "undefined") {
+    if (Date.now() - start > maxMs) {
+      throw new Error(
+        "face-api.js no está disponible. Verifica que TFJS 3.x y face-api 0.22.2 se cargan antes de tus módulos."
+      );
+    }
+    await new Promise((r) => setTimeout(r, 50));
   }
 }
 
 /** Carga modelos una sola vez (idempotente). */
 export function ensureFaceModels(modelsUrl = DEFAULTS.modelsUrl) {
-  assertFaceApiAvailable();
   if (_modelsLoadedPromise) return _modelsLoadedPromise;
 
+  // Normaliza URL (con barra final)
+  const base = modelsUrl.replace(/\/+$/, "") + "/";
+
   _modelsLoadedPromise = (async () => {
+    await waitForFaceApi();
+
     // Los 3 modelos básicos: detector, landmarks y reconocimiento
     await Promise.all([
-      faceapi.nets.tinyFaceDetector.loadFromUri(modelsUrl),
-      faceapi.nets.faceLandmark68Net.loadFromUri(modelsUrl),
-      faceapi.nets.faceRecognitionNet.loadFromUri(modelsUrl),
+      faceapi.nets.tinyFaceDetector.loadFromUri(base),
+      faceapi.nets.faceLandmark68Net.loadFromUri(base),
+      faceapi.nets.faceRecognitionNet.loadFromUri(base),
     ]);
     return true;
   })();
@@ -55,7 +64,7 @@ async function imgFromBlob(blob) {
       URL.revokeObjectURL(url);
       resolve(img);
     };
-    img.onerror = (e) => {
+    img.onerror = () => {
       URL.revokeObjectURL(url);
       reject(new Error("No se pudo cargar la imagen desde Blob."));
     };
@@ -78,10 +87,8 @@ function canvasFromImage(img) {
  * Devuelve: Array<number> de longitud ~128, o null si no detecta rostro.
  */
 export async function descriptorFromBlob(blob, tinyOpts = DEFAULTS.tiny) {
-  assertFaceApiAvailable();
   await ensureFaceModels();
 
-  // Imagen -> Canvas -> Detección
   const img = await imgFromBlob(blob);
   if (!img.width || !img.height) return null;
   const canvas = canvasFromImage(img);
@@ -118,7 +125,7 @@ export function euclidean(a, b) {
   return Math.sqrt(s);
 }
 
-/** (Opcional) Similitud coseno. No se usa por defecto pero puede ayudarte a depurar. */
+/** (Opcional) Similitud coseno. */
 export function cosineSimilarity(a, b) {
   if (!a || !b || a.length !== b.length) return -1;
   let dot = 0,
@@ -133,3 +140,4 @@ export function cosineSimilarity(a, b) {
 }
 
 // ---------- FIN DE ARCHIVO ----------
+// JS/face-embed.js
