@@ -1,9 +1,0 @@
-{
-  "name": "npm-dependencies",
-  "version": "1.0.0",
-  "description": "Dependencias npm para el proyecto",
-  "type": "module",
-  "dependencies": {
-    "face-api.js": "^0.22.2"
-  }
-}
