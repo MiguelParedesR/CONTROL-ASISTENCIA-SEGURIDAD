@@ -19,6 +19,8 @@ jobs:
 
       - name: Install dependencies
         run: npm install
-        
+        working-directory: ./npm  # Apunta a la carpeta donde está package.json
+
       - name: Build project
         run: npm run build
+        working-directory: ./npm  # Apunta a la misma carpeta si tienes scripts de build
