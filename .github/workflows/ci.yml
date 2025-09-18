@@ -1,8 +1,12 @@
-name: Node.js CI
+name: CI
 
 on:
   push:
-    branches: [master]  # Usa 'main' si tu rama principal se llama así
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
 
 jobs:
   build:
@@ -12,13 +16,16 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v2
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v2
-        with:
-          node-version: '16'
+      - name: Mostrar estructura del proyecto
+        run: |
+          pwd
+          ls -l
+          ls -l CONTROL-ASISTENCIA-SEGURIDAD
 
-      - name: Install dependencies
+      - name: Instalar dependencias
         run: npm install
-        
-      - name: Build project
-        run: npm run build
+        working-directory: CONTROL-ASISTENCIA-SEGURIDAD
+
+      - name: Ejecutar pruebas
+        run: npm test
+        working-directory: CONTROL-ASISTENCIA-SEGURIDAD
