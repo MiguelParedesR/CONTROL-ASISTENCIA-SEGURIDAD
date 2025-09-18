@@ -2,31 +2,29 @@ name: CI
 
 on:
   push:
-    branches:
-      - main
+    branches: [ main ]
   pull_request:
-    branches:
-      - main
+    branches: [ main ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v2
 
-      - name: Verificar npm/package.json existe
+      - name: Mostrar archivos y estructura
         run: |
-          if [ ! -f npm/package.json ]; then
-            echo "npm/package.json no existe!"
-            exit 1
-          fi
+          echo "Estructura actual del repo:"
+          ls -R
 
-      - name: Instalar dependencias
-        run: npm install
-        working-directory: npm
+      - name: Instalar dependencias (npm)
+        run: |
+          cd npm
+          npm install
 
-      - name: Ejecutar pruebas
-        run: npm test
-        working-directory: npm
+      - name: Ejecutar pruebas (npm)
+        run: |
+          cd npm
+          npm test
