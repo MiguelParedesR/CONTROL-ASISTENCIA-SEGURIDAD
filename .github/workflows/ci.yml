@@ -15,18 +15,21 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v2
-      
-      - name: Verify npm/package.json exists
+
+      # Verifica que el package.json esté en la carpeta npm
+      - name: Verificar npm/package.json existe
         run: |
           if [ ! -f npm/package.json ]; then
-            echo "npm/package.json does not exist!"
+            echo "npm/package.json no existe!"
             exit 1
           fi
 
-      - name: Install dependencies
+      # Instala dependencias usando el directorio correcto
+      - name: Instalar dependencias
         run: npm install
         working-directory: npm
 
-      - name: Run tests
+      # Ejecuta los tests (si tienes)
+      - name: Ejecutar tests
         run: npm test
         working-directory: npm
