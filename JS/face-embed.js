@@ -1,122 +1,85 @@
-// Utilidades para embeddings faciales en el navegador con face-api.js
-// Requiere que el HTML cargue antes:
-//   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js" defer></script>
-//   <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js" defer></script>
-
-const PRIMARY_URL =
-  (typeof window !== "undefined" && window.FACEAPI_MODELS_URL) ||
-  "https://unpkg.com/face-api.js@0.22.2/weights";
-
-// Fallbacks conocidos que sí tienen los weights
-const FALLBACK_URLS = [
-  PRIMARY_URL,
-  "https://unpkg.com/face-api.js@0.22.2/weights",
-  "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights",
-  "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/weights"
-];
+// /js/face-embed.js
+// Embeddings faciales en el navegador usando Human (sin npm).
+// Requiere en el HTML (antes de los módulos):
+//   <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4"></script>
+//   <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/human/dist/human.js"></script>
 
 export const DEFAULTS = {
-  modelsUrl: PRIMARY_URL,
-  tiny: { inputSize: 256, scoreThreshold: 0.6 },
+  // Umbral heurístico de match con embeddings de Human (ajusta tras probar):
   threshold: 0.55,
 };
 
-let _modelsLoadedPromise = null;
+// Instancia única de Human
+let _human = null;
+let _loaded = false;
 
-// Espera a que la global faceapi exista (por si hay carrera de carga con <script defer>)
-async function waitForFaceApi(maxMs = 5000) {
+/** Espera a que la lib 'Human' esté disponible (por si los <script defer> aún cargan). */
+async function waitForHuman(maxMs = 7000) {
   const start = Date.now();
-  while (typeof faceapi === "undefined") {
-    if (Date.now() - start > maxMs) {
-      throw new Error(
-        "face-api.js no está disponible. Verifica que TFJS 3.x y face-api 0.22.2 se cargan antes de tus módulos."
-      );
-    }
+  // @ts-ignore
+  while (typeof window !== "undefined" && typeof window.Human === "undefined") {
+    if (Date.now() - start > maxMs) throw new Error("Human no está disponible en la página.");
     await new Promise((r) => setTimeout(r, 50));
   }
 }
 
-// Intenta cargar usando una URL base; si falla, lanza error para probar siguiente
-async function tryLoadFrom(baseUrlRaw) {
-  const base = (baseUrlRaw || "").replace(/\/+$/, "") + "/";
-  await Promise.all([
-    faceapi.nets.tinyFaceDetector.loadFromUri(base),
-    faceapi.nets.faceLandmark68Net.loadFromUri(base),
-    faceapi.nets.faceRecognitionNet.loadFromUri(base),
-  ]);
-  return base;
+/** Carga modelos de Human una sola vez. */
+export async function ensureFaceModels() {
+  if (_loaded) return true;
+  await waitForHuman();
+
+  // @ts-ignore
+  const { Human } = window;
+  // Config optimizada para móvil (embedding = 'description' en Human)
+  _human = new Human({
+    backend: "webgl",            // suele ser el más rápido en móviles modernos
+    modelBasePath: "https://cdn.jsdelivr.net/npm/@vladmandic/human/models",
+    cacheModels: true,
+    warmup: "face",
+    face: {
+      enabled: true,
+      detector: { maxDetected: 1, rotation: true }, // detectar solo 1 cara
+      mesh: { enabled: false },                      // landmarks densos no son necesarios
+      attention: { enabled: false },
+      iris: { enabled: false },
+      description: { enabled: true },               // <- embedding
+      emotion: { enabled: false },
+      age: { enabled: false },
+      gender: { enabled: false },
+    },
+    // filtros de post-proceso
+    filter: { enabled: true, equalization: true, flip: false },
+  });
+
+  await _human.load();   // descarga modelos desde jsDelivr (CORS OK)
+  await _human.warmup(); // compila grafos (primera inferencia más rápida)
+  _loaded = true;
+  return true;
 }
 
-/** Carga modelos una sola vez con fallback entre CDNs. */
-export function ensureFaceModels() {
-  if (_modelsLoadedPromise) return _modelsLoadedPromise;
-
-  _modelsLoadedPromise = (async () => {
-    await waitForFaceApi();
-
-    let lastErr = null;
-    for (const url of FALLBACK_URLS) {
-      try {
-        const okBase = await tryLoadFrom(url);
-        // Ajusta defaults al que funcionó
-        DEFAULTS.modelsUrl = okBase;
-        return true;
-      } catch (e) {
-        lastErr = e;
-        // sigue con el siguiente CDN
-      }
-    }
-    // Si ninguno funcionó, propaga el último error
-    throw lastErr || new Error("No se pudieron cargar los modelos de face-api.js desde los CDNs.");
-  })();
-
-  return _modelsLoadedPromise;
-}
-
-/** Crea un <img> desde un Blob (compat wide, sin OffscreenCanvas requerido). */
+/** Crea un <img> desde un Blob. */
 async function imgFromBlob(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
     const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(img);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("No se pudo cargar la imagen desde Blob."));
-    };
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("No se pudo cargar la imagen desde Blob.")); };
     img.src = url;
   });
 }
 
-/** Dibuja la imagen en un canvas y devuelve el canvas. */
-function canvasFromImage(img) {
-  const c = document.createElement("canvas");
-  c.width = img.naturalWidth || img.width || 0;
-  c.height = img.naturalHeight || img.height || 0;
-  const ctx = c.getContext("2d");
-  ctx.drawImage(img, 0, 0, c.width, c.height);
-  return c;
-}
-
 /**
- * Obtiene el descriptor (embedding) desde un Blob.
- * Devuelve: Array<number> de longitud ~128, o null si no detecta rostro.
+ * Devuelve el embedding (Array<number>) del primer rostro hallado o null si no hay rostro.
+ * Usa Human.detect() con description.enabled=true.
  */
-export async function descriptorFromBlob(blob, tinyOpts = DEFAULTS.tiny) {
+export async function descriptorFromBlob(blob) {
   await ensureFaceModels();
-
   const img = await imgFromBlob(blob);
-  if (!img.width || !img.height) return null;
-  const canvas = canvasFromImage(img);
-
-  const det = await faceapi
-    .detectSingleFace(canvas, new faceapi.TinyFaceDetectorOptions(tinyOpts))
-    .withFaceLandmarks()
-    .withFaceDescriptor();
-
-  return det?.descriptor ? Array.from(det.descriptor) : null;
+  // Human acepta directamente elementos HTML (img, canvas, video)
+  const result = await _human.detect(img);
+  const f = result?.face?.[0];
+  // 'embedding' es un Float32Array; lo devolvemos como Array<number>
+  return f?.embedding ? Array.from(f.embedding) : null;
 }
 
 /** Promedia varios vectores (misma longitud). */
@@ -143,12 +106,10 @@ export function euclidean(a, b) {
   return Math.sqrt(s);
 }
 
-/** (Opcional) Similitud coseno. */
+/** (opcional) Similitud coseno. */
 export function cosineSimilarity(a, b) {
   if (!a || !b || a.length !== b.length) return -1;
-  let dot = 0,
-    na = 0,
-    nb = 0;
+  let dot = 0, na = 0, nb = 0;
   for (let i = 0; i < a.length; i++) {
     dot += a[i] * b[i];
     na += a[i] * a[i];
@@ -156,5 +117,4 @@ export function cosineSimilarity(a, b) {
   }
   return dot / (Math.sqrt(na) * Math.sqrt(nb) || 1);
 }
-
-// ---------- FIN DE ARCHIVO ----------
+// ---------- FIN ----------
