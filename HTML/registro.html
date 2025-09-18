@@ -38,7 +38,7 @@
           <p id="statusFace">Pendiente de captura...</p>
         </div>
 
-        <!-- Flags/hidden -->
+        <!-- Flags internos -->
         <input type="hidden" id="faceEnrolled" name="faceEnrolled" value="0" />
         <input type="hidden" id="fotoUrl" name="fotoUrl" value="" />
 
@@ -50,11 +50,18 @@
     </form>
   </div>
 
-  <!-- Contenedores de modales -->
+  <!-- Contenedor del modal de cámara (lo usa openCameraModal en registro.js) -->
   <div id="camera-modal-root" aria-hidden="true"></div>
+  <!-- Contenedor del modal de alerta (DNI ya registrado) -->
   <div id="alert-modal-root" aria-hidden="true"></div>
-<script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+
+  <!-- ⚠️ Librerías para embeddings (imprescindible antes de tus módulos) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <!-- (opcional) Forzar la URL de modelos (por ahora usamos CDN por defecto) -->
+  <script>
+    window.FACEAPI_MODELS_URL = "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights";
+  </script>
 
   <!-- Fingerprint primero -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
