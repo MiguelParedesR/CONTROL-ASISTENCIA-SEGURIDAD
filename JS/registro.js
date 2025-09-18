@@ -10,6 +10,27 @@ let lastFaceBlob = null;        // primera foto capturada (para Storage)
 let dniCheckTimer = null;       // debounce del check de DNI
 let faceDescriptor = null;      // descriptor promedio (embeddings) para guardar
 
+// ---------- Helpers: espera a que Human esté listo ----------
+async function waitForHumanReady(timeoutMs = 8000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const H =
+      (typeof window !== "undefined" && window.Human && typeof window.Human === "function") ? window.Human :
+      (typeof window !== "undefined" && window.human && typeof window.human.Human === "function") ? window.human.Human :
+      (typeof window !== "undefined" && typeof window.human === "function") ? window.human :
+      (typeof window !== "undefined" && window.human && typeof window.human.default === "function") ? window.human.default :
+      null;
+
+    const inst =
+      (typeof window !== "undefined" && window.human && typeof window.human.detect === "function") ? window.human :
+      null;
+
+    if (H || inst) return true;
+    await new Promise(r => setTimeout(r, 60));
+  }
+  throw new Error("Human no cargó a tiempo");
+}
+
 // ---------- Helpers Supabase ----------
 async function subirFotoYGetUrl(dni, blob) {
   const path = `${dni}/face_${Date.now()}.jpg`;
@@ -221,12 +242,14 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     try {
+      // Espera explícita a que el script de Human haya inicializado globales
+      await waitForHumanReady(10000);
       // Carga de modelos (una vez)
       await ensureFaceModels();
       openCameraModal();
     } catch (e) {
       console.error(e);
-      setFaceStatus("No se pudieron cargar los modelos de rostro.", "err");
+      setFaceStatus(`No se pudieron cargar los modelos de rostro. ${e.message || e}`, "err");
     }
   });
 
