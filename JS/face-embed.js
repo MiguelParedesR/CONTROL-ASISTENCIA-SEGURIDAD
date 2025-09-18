@@ -3,25 +3,28 @@
 //   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js" defer></script>
 //   <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js" defer></script>
 
-const RAW_MODELS_URL =
+const PRIMARY_URL =
   (typeof window !== "undefined" && window.FACEAPI_MODELS_URL) ||
-  "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights";
+  "https://unpkg.com/face-api.js@0.22.2/weights";
 
-// Asegura barra final para evitar concatenaciones erróneas
-const MODELS_URL = RAW_MODELS_URL.replace(/\/+$/, "") + "/";
+// Fallbacks conocidos que sí tienen los weights
+const FALLBACK_URLS = [
+  PRIMARY_URL,
+  "https://unpkg.com/face-api.js@0.22.2/weights",
+  "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights",
+  "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/weights"
+];
 
 export const DEFAULTS = {
-  modelsUrl: MODELS_URL,
-  // Opciones razonables para móvil (velocidad/calidad)
+  modelsUrl: PRIMARY_URL,
   tiny: { inputSize: 256, scoreThreshold: 0.6 },
-  // Umbral típico de match con face-api.js (ajusta en tus pruebas)
   threshold: 0.55,
 };
 
 let _modelsLoadedPromise = null;
 
 // Espera a que la global faceapi exista (por si hay carrera de carga con <script defer>)
-async function waitForFaceApi(maxMs = 4000) {
+async function waitForFaceApi(maxMs = 5000) {
   const start = Date.now();
   while (typeof faceapi === "undefined") {
     if (Date.now() - start > maxMs) {
@@ -33,23 +36,38 @@ async function waitForFaceApi(maxMs = 4000) {
   }
 }
 
-/** Carga modelos una sola vez (idempotente). */
-export function ensureFaceModels(modelsUrl = DEFAULTS.modelsUrl) {
-  if (_modelsLoadedPromise) return _modelsLoadedPromise;
+// Intenta cargar usando una URL base; si falla, lanza error para probar siguiente
+async function tryLoadFrom(baseUrlRaw) {
+  const base = (baseUrlRaw || "").replace(/\/+$/, "") + "/";
+  await Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri(base),
+    faceapi.nets.faceLandmark68Net.loadFromUri(base),
+    faceapi.nets.faceRecognitionNet.loadFromUri(base),
+  ]);
+  return base;
+}
 
-  // Normaliza URL (con barra final)
-  const base = modelsUrl.replace(/\/+$/, "") + "/";
+/** Carga modelos una sola vez con fallback entre CDNs. */
+export function ensureFaceModels() {
+  if (_modelsLoadedPromise) return _modelsLoadedPromise;
 
   _modelsLoadedPromise = (async () => {
     await waitForFaceApi();
 
-    // Los 3 modelos básicos: detector, landmarks y reconocimiento
-    await Promise.all([
-      faceapi.nets.tinyFaceDetector.loadFromUri(base),
-      faceapi.nets.faceLandmark68Net.loadFromUri(base),
-      faceapi.nets.faceRecognitionNet.loadFromUri(base),
-    ]);
-    return true;
+    let lastErr = null;
+    for (const url of FALLBACK_URLS) {
+      try {
+        const okBase = await tryLoadFrom(url);
+        // Ajusta defaults al que funcionó
+        DEFAULTS.modelsUrl = okBase;
+        return true;
+      } catch (e) {
+        lastErr = e;
+        // sigue con el siguiente CDN
+      }
+    }
+    // Si ninguno funcionó, propaga el último error
+    throw lastErr || new Error("No se pudieron cargar los modelos de face-api.js desde los CDNs.");
   })();
 
   return _modelsLoadedPromise;
@@ -140,4 +158,3 @@ export function cosineSimilarity(a, b) {
 }
 
 // ---------- FIN DE ARCHIVO ----------
-// JS/face-embed.js

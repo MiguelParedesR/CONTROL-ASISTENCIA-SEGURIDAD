@@ -7,7 +7,9 @@
   <link rel="stylesheet" href="../css/registro.css" />
   <meta name="theme-color" content="#2c77f4" />
 
-  <!-- Optimiza el primer acceso a los modelos en CDN -->
+  <!-- Optimiza el acceso a los CDNs -->
+  <link rel="preconnect" href="https://unpkg.com" crossorigin>
+  <link rel="dns-prefetch" href="https://unpkg.com">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 </head>
@@ -61,9 +63,11 @@
   <!-- ⚠️ Librerías para embeddings (usar TFJS 3.x con face-api 0.22.2) -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js" defer></script>
+
   <script>
-    // Ruta base donde face-api buscará los archivos *-weights_manifest.json y *.bin
-    window.FACEAPI_MODELS_URL = "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights";
+    // Modelo principal en UNPKG (funciona)
+    window.FACEAPI_MODELS_URL = "https://unpkg.com/face-api.js@0.22.2/weights";
+    // (face-embed.js traerá fallback automáticamente si hiciera falta)
   </script>
 
   <!-- Fingerprint primero -->
