@@ -20,14 +20,9 @@ jobs:
         run: |
           pwd
           ls -l
-          ls -l npm
 
       - name: Instalar dependencias
-        run: |
-          cd npm
-          npm install
+        run: npm install
 
       - name: Ejecutar pruebas
-        run: |
-          cd npm
-          npm test
+        run: npm test
