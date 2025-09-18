@@ -20,9 +20,12 @@ jobs:
         run: |
           pwd
           ls -l
+          ls -l CONTROL-ASISTENCIA-SEGURIDAD
 
       - name: Instalar dependencias
         run: npm install
+        working-directory: CONTROL-ASISTENCIA-SEGURIDAD
 
       - name: Ejecutar pruebas
         run: npm test
+        working-directory: CONTROL-ASISTENCIA-SEGURIDAD
