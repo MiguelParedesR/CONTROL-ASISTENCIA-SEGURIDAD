@@ -1,5 +1,7 @@
+// /js/login-agente.js
 import { CFG, supabase } from "../config.js";
 import { ensureFaceModels, descriptorFromBlob, euclidean, DEFAULTS } from "./face-embed.js";
+
 // Precarga en background (evita “Cargando modelos...” al pulsar)
 const MODELS_READY = ensureFaceModels().catch(e => console.error('Precarga modelos falló:', e));
 
@@ -108,7 +110,13 @@ function openCameraModalLogin() {
 
   async function start() {
     try {
-      state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+      state.stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: "user",
+          width: { ideal: 640 },
+          height: { ideal: 640 }
+        }
+      });
       video.srcObject = state.stream;
       await video.play();
     } catch (err) {
@@ -123,7 +131,6 @@ function openCameraModalLogin() {
     state.detector = new FaceDetector({ fastMode: true });
     const poll = async () => {
       if (!state.stream) return;
-
       try {
         const faces = await state.detector.detect(video);
         const face = faces?.[0];
@@ -134,11 +141,9 @@ function openCameraModalLogin() {
           const bb = face.boundingBox;
           const cx = bb.x + bb.width / 2;
           const cy = bb.y + bb.height / 2;
-
           const gx = (grect.left - vrect.left) + grect.width / 2;
           const gy = (grect.top - vrect.top) + grect.height / 2;
           const radius = grect.width / 2;
-
           const dx = cx - gx, dy = cy - gy;
           const dist = Math.sqrt(dx*dx + dy*dy);
           const faceFits = bb.width > radius * 0.8 && bb.width < radius * 1.4;
@@ -147,20 +152,18 @@ function openCameraModalLogin() {
           if (centered && faceFits) {
             setGuideActive(true);
             if (!state.counting) {
-              state.counting = true;
-              state.count = 3;
+              state.counting = true; state.count = 3;
               countdownBubble.style.display = "block";
               countdownBubble.textContent = String(state.count);
-              playBeep(); // 3
+              playBeep();
               const tick = () => {
                 if (!state.counting) return;
                 state.count -= 1;
                 if (state.count > 0) {
                   countdownBubble.textContent = String(state.count);
-                  playBeep(); // 2, luego 1
-                  setTimeout(tick, 1000);
+                  playBeep();
+                  setTimeout(tick, 700);
                 } else {
-                  // Capturar (beep final)
                   playBeep(1200, 0.2, 0.25);
                   const w = video.videoWidth || 640, h = video.videoHeight || 480;
                   canvas.width = w; canvas.height = h;
@@ -171,29 +174,19 @@ function openCameraModalLogin() {
                   }, "image/jpeg", 0.92);
                 }
               };
-              setTimeout(tick, 1000);
+              setTimeout(tick, 700);
             }
           } else {
             setGuideActive(false);
-            if (state.counting) {
-              state.counting = false;
-              countdownBubble.style.display = "none";
-            }
+            if (state.counting) { state.counting = false; countdownBubble.style.display = "none"; }
           }
         } else {
           setGuideActive(false);
-          if (state.counting) {
-            state.counting = false;
-            countdownBubble.style.display = "none";
-          }
+          if (state.counting) { state.counting = false; countdownBubble.style.display = "none"; }
         }
-      } catch (e) {
-        // ignora errores del FaceDetector; queda el botón manual
-      }
-
-      state.pollTimer = setTimeout(() => { state.rafId = requestAnimationFrame(poll); }, 250);
+      } catch (_) {}
+      state.pollTimer = setTimeout(() => { state.rafId = requestAnimationFrame(poll); }, 220);
     };
-
     state.rafId = requestAnimationFrame(poll);
   }
 
@@ -252,7 +245,6 @@ document.addEventListener("DOMContentLoaded", () => {
       showStatus("Abriendo cámara...", "info");
       openCameraModalLogin();
 
-      // Espera a que el modal dispare un frame (auto o manual)
       const blob = await new Promise((resolve, reject) => {
         const onShot = (ev) => {
           window.removeEventListener("camera:shot:login", onShot);
@@ -262,7 +254,7 @@ document.addEventListener("DOMContentLoaded", () => {
         setTimeout(() => {
           window.removeEventListener("camera:shot:login", onShot);
           reject(new Error("Captura cancelada o expirada"));
-        }, 70000);
+        }, 45000);
       });
 
       if (!blob) throw new Error("No se obtuvo la foto");
@@ -278,7 +270,6 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      // Traer descriptor del usuario
       const usuario = await fetchUsuario(dni);
       if (!usuario) {
         rostroValidado = false; rostroFallido = true;
@@ -355,7 +346,6 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!/^\d{8}$/.test(dni)) return showStatus("DNI inválido.", "error");
     if (!rostroFallido) return showStatus("El PIN solo se usa si falló el rostro.", "warn");
     if (!/^\d{4}$/.test(pin)) return showStatus("PIN inválido (4 dígitos).", "error");
-
     if (pin !== dni.slice(-4)) return showStatus("PIN incorrecto.", "error");
 
     try {
