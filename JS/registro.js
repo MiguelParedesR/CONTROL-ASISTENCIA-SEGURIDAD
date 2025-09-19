@@ -221,13 +221,13 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     try {
-      // Carga de modelos (una sola vez; maneja Human/face-api y descarga de modelos)
-      setFaceStatus("Cargando modelos de rostro (puede tardar unos segundos en móvil)...", "info");
+      // Carga de modelos face-api (desde /models/faceapi)
+      setFaceStatus("Cargando modelos de rostro...", "info");
       await ensureFaceModels();
       openCameraModal();
     } catch (e) {
       console.error(e);
-      setFaceStatus(`No se pudieron cargar los modelos de rostro. ${e.message || e}`, "err");
+      setFaceStatus("No se pudieron cargar los modelos de rostro. Verifica /models/faceapi.", "err");
     }
   });
 
@@ -301,7 +301,7 @@ document.addEventListener("DOMContentLoaded", () => {
         dni,
         nombre,
         empresa_id,
-        compreface_subject: dni,      // puedes eliminarlo cuando retires por completo CompreFace
+        compreface_subject: dni,      // si ya no usas CompreFace, puedes remover esta columna
         foto_url: foto_url || null,
         face_descriptor: faceDescriptor, // <--- Embedding
       };
@@ -333,4 +333,6 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 // /js/registro.js
 
+// ---------- FIN DE ARCHIVO ----------
+// Los cambios relevantes empiezan en la línea 221
 // ---------- FIN DE ARCHIVO ----------

@@ -6,6 +6,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="stylesheet" href="../css/login-agente.css">
   <meta name="theme-color" content="#2c77f4" />
+
+  <!-- face-api stack -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <script>
+    window.FACEAPI_MODELS_URL = "../models/faceapi";
+  </script>
 </head>
 <body>
   <div class="login-container">
@@ -37,10 +44,6 @@
 
   <!-- Contenedor del modal de cámara -->
   <div id="camera-modal-root" aria-hidden="true"></div>
-
-  <!-- Librerías necesarias (orden importante) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/human/dist/human.js"></script>
 
   <!-- Fingerprint primero -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
