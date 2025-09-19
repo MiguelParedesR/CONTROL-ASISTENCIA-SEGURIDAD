@@ -1,6 +1,6 @@
 // /js/registro.js
 import { CFG, supabase } from "../config.js";
-import { ensureFaceModels, descriptorFromBlob, avgVectors } from "./face-embed.js";
+import { ensureFaceModels, descriptorFromBlob, avgVectors } from "./face-embed.js?v=5";
 
 // Precarga en background para evitar “Cargando modelos…”
 const MODELS_READY = ensureFaceModels().catch(e => console.error('Precarga modelos falló:', e));

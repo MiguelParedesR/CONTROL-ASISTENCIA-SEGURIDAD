@@ -1,10 +1,10 @@
 // /js/face-embed.js
-// face-api.js local + TFJS con robustez en móviles:
+// face-api.js local + TFJS robusto en móviles:
 // - Backend: webgl -> wasm -> cpu (iOS prioriza wasm)
-// - Pre-crop con FaceDetector nativo (si existe) para acelerar
-// - Reintentos con inputSize {112,128,160,192} y timeouts cortos
-// - Reducción de imagen (máx 512 px) para ganar velocidad
-// Requiere en HTML (en ese orden):
+// - Pre-crop con FaceDetector nativo o tiny-rápido
+// - Cascada con inputSizes MÚLTIPLOS DE 32
+// - Timeouts cortos por intento
+// Requiere en HTML (orden):
 //   1) tf.min.js 3.21.0
 //   2) tf-backend-wasm.min.js 3.21.0
 //   3) face-api.min.js 0.22.2
@@ -14,12 +14,12 @@ export const DEFAULTS = {
   modelsUrl: (typeof window !== 'undefined' && window.FACEAPI_MODELS_URL)
     ? window.FACEAPI_MODELS_URL
     : './models/faceapi',
-  // cascada de intentos (rápido -> más exhaustivo)
-  inputSizes: [112, 128, 160, 192],
-  scoreThresholds: [0.25, 0.35, 0.45, 0.5],
-  detectTimeoutMs: 10000,   // 10s por intento (rápido)
-  threshold: 0.55,          // umbral de match
-  maxSide: 512,             // reescalar imagen antes de detectar
+  // TODAS múltiplos de 32
+  inputSizes: [96, 128, 160, 192],
+  scoreThresholds: [0.25, 0.35, 0.45, 0.50],
+  detectTimeoutMs: 3500,  // 3.5s por intento
+  threshold: 0.55,
+  maxSide: 512,
 };
 
 let _modelsLoaded = null;
@@ -42,7 +42,6 @@ async function ensureTfBackend() {
     } catch (_) { return false; }
   }
 
-  // iOS: a menudo WASM es más estable/rápido que WebGL
   if (isIOS) {
     if (await tryBackend('wasm')) return 'wasm';
     if (await tryBackend('webgl')) return 'webgl';
@@ -50,7 +49,6 @@ async function ensureTfBackend() {
     if (await tryBackend('webgl')) return 'webgl';
     if (await tryBackend('wasm')) return 'wasm';
   }
-
   await tf.setBackend('cpu'); await tf.ready();
   return 'cpu';
 }
@@ -60,7 +58,6 @@ export async function ensureFaceModels() {
   _modelsLoaded = (async () => {
     if (typeof faceapi === 'undefined') throw new Error('face-api.js no está disponible');
     await ensureTfBackend();
-
     const url = DEFAULTS.modelsUrl;
     const loads = [];
     if (!faceapi.nets.tinyFaceDetector.params) loads.push(faceapi.nets.tinyFaceDetector.loadFromUri(url));
@@ -80,7 +77,6 @@ function canvasFromImage(img) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return c;
 }
-
 function imgFromBlob(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
@@ -90,15 +86,12 @@ function imgFromBlob(blob) {
     img.src = url;
   });
 }
-
 function withTimeout(promise, ms, label='operación') {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(`Tiempo excedido en ${label}.`)), ms);
     promise.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
   });
 }
-
-// Reescalar a lado máx: acelera en móvil
 function downscaleCanvas(canvas, maxSide = DEFAULTS.maxSide) {
   const { width, height } = canvas;
   const side = Math.max(width, height);
@@ -112,7 +105,7 @@ function downscaleCanvas(canvas, maxSide = DEFAULTS.maxSide) {
   return c2;
 }
 
-// Pre-crop con FaceDetector nativo (si existe) para acelerar face-api
+// Pre-crop con FaceDetector nativo (si está)
 async function cropWithFaceDetectorOrNull(canvas) {
   if (!('FaceDetector' in window)) return null;
   try {
@@ -120,28 +113,24 @@ async function cropWithFaceDetectorOrNull(canvas) {
     const faces = await det.detect(canvas);
     const f = faces && faces[0];
     if (!f || !f.boundingBox) return null;
-
     const bb = f.boundingBox;
     const pad = Math.max(bb.width, bb.height) * 0.35;
     const x = Math.max(0, Math.floor(bb.x - pad));
     const y = Math.max(0, Math.floor(bb.y - pad));
     const w = Math.min(canvas.width - x, Math.floor(bb.width + pad * 2));
     const h = Math.min(canvas.height - y, Math.floor(bb.height + pad * 2));
-
     const out = document.createElement('canvas');
     out.width = w; out.height = h;
     out.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
     return out;
-  } catch (_) {
-    return null;
-  }
+  } catch (_) { return null; }
 }
 
-// Detect rápido con tinyFaceDetector para recortar (si FaceDetector no está)
+// Detect rápido tiny para recortar si no hay FaceDetector
 async function quickTinyDetectCropOrNull(canvas) {
   try {
-    const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 112, scoreThreshold: 0.2 });
-    const det = await withTimeout(faceapi.detectSingleFace(canvas, opts), 4000, 'detección rápida');
+    const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 128, scoreThreshold: 0.2 }); // 128 es /32
+    const det = await withTimeout(faceapi.detectSingleFace(canvas, opts), 2500, 'detección rápida');
     if (!det || !det.box) return null;
     const bb = det.box;
     const pad = Math.max(bb.width, bb.height) * 0.35;
@@ -153,21 +142,18 @@ async function quickTinyDetectCropOrNull(canvas) {
     out.width = w; out.height = h;
     out.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
     return out;
-  } catch (_) {
-    return null;
-  }
+  } catch (_) { return null; }
 }
 
-// ---------- Descriptor robusto (impacturbo) ----------
+// ---------- Descriptor robusto ----------
 export async function descriptorFromBlob(blob) {
   await ensureFaceModels();
-
   const img = await imgFromBlob(blob);
   if (!img.width || !img.height) return null;
 
   const base = downscaleCanvas(canvasFromImage(img), DEFAULTS.maxSide);
 
-  // Genera candidatos: 1) FaceDetector nativo, 2) tiny rápido, 3) imagen completa
+  // candidatos: recortado por nativo, recortado rápido, o imagen completa
   const viaNative = await cropWithFaceDetectorOrNull(base);
   const viaTiny   = viaNative ? null : await quickTinyDetectCropOrNull(base);
   const candidates = [];
@@ -176,11 +162,9 @@ export async function descriptorFromBlob(blob) {
   candidates.push(base);
 
   for (const canvas of candidates) {
-    // cascada de intentos rápidos
     for (let i = 0; i < DEFAULTS.inputSizes.length; i++) {
       const inputSize = DEFAULTS.inputSizes[i];
-      const scoreTh = DEFAULTS.scoreThresholds[i];
-
+      const scoreTh = DEFAULTS.scoreThresholds[i] ?? DEFAULTS.scoreThresholds[DEFAULTS.scoreThresholds.length - 1];
       const opts = new faceapi.TinyFaceDetectorOptions({ inputSize, scoreThreshold: scoreTh });
       const task = faceapi
         .detectSingleFace(canvas, opts)
@@ -191,9 +175,8 @@ export async function descriptorFromBlob(blob) {
         const det = await withTimeout(task, DEFAULTS.detectTimeoutMs, 'detección facial');
         if (det && det.descriptor) return Array.from(det.descriptor);
       } catch (_) {
-        // probar siguiente inputSize o siguiente candidate
+        // probar siguiente inputSize o siguiente canvas
       }
-      // liberar el hilo de UI en móviles
       if (typeof tf !== 'undefined' && tf.nextFrame) { try { await tf.nextFrame(); } catch(_){} }
     }
   }
@@ -212,11 +195,10 @@ export function avgVectors(vectors) {
   for (let i = 0; i < len; i++) out[i] /= vectors.length;
   return out;
 }
-
 export function euclidean(a, b) {
   if (!a || !b || a.length !== b.length) return Infinity;
   let s = 0;
   for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; }
   return Math.sqrt(s);
 }
-// ---------- FIN DE ARCHIVO ----------
+// ---------- FIN ----------
