@@ -1,6 +1,6 @@
 // /js/login-agente.js
 import { CFG, supabase } from "../config.js";
-import { ensureFaceModels, descriptorFromBlob, euclidean, DEFAULTS } from "./face-embed.js?v=5";
+import { ensureFaceModels, descriptorFromBlob, euclidean, DEFAULTS } from "./face-embed.js?v=6";
 
 // Precarga en background (evita “Cargando modelos...” al pulsar)
 const MODELS_READY = ensureFaceModels().catch(e => console.error('Precarga modelos falló:', e));
@@ -114,7 +114,7 @@ function openCameraModalLogin() {
         video: {
           facingMode: "user",
           width: { ideal: 640 },
-          height: { ideal: 640 }
+          height: { ideal: 480 }
         }
       });
       video.srcObject = state.stream;

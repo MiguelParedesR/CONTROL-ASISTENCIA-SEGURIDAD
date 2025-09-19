@@ -1,6 +1,6 @@
 // /js/registro.js
 import { CFG, supabase } from "../config.js";
-import { ensureFaceModels, descriptorFromBlob, avgVectors } from "./face-embed.js?v=5";
+import { ensureFaceModels, descriptorFromBlob, avgVectors } from "./face-embed.js?v=6";
 
 // Precarga en background para evitar “Cargando modelos…”
 const MODELS_READY = ensureFaceModels().catch(e => console.error('Precarga modelos falló:', e));
@@ -134,7 +134,7 @@ function openCameraModal() {
       video: {
         facingMode: "user",
         width: { ideal: 640 },
-        height: { ideal: 640 }
+        height: { ideal: 480 }
       }
     });
     video.srcObject = state.stream;

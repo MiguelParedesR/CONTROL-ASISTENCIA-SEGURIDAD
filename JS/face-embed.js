@@ -1,9 +1,8 @@
 // /js/face-embed.js
 // face-api.js local + TFJS robusto en móviles:
-// - Backend: webgl -> wasm -> cpu (iOS prioriza wasm)
-// - Pre-crop con FaceDetector nativo o tiny-rápido
-// - Cascada con inputSizes MÚLTIPLOS DE 32
-// - Timeouts cortos por intento
+// - Backends: webgl -> wasm -> cpu
+// - Pre-crop (FaceDetector nativo o tiny rápido) + center-crop
+// - Cascada tiny (inputSizes múltiplos de 32) + fallback SSD Mobilenet v1
 // Requiere en HTML (orden):
 //   1) tf.min.js 3.21.0
 //   2) tf-backend-wasm.min.js 3.21.0
@@ -14,12 +13,11 @@ export const DEFAULTS = {
   modelsUrl: (typeof window !== 'undefined' && window.FACEAPI_MODELS_URL)
     ? window.FACEAPI_MODELS_URL
     : './models/faceapi',
-  // TODAS múltiplos de 32
-  inputSizes: [96, 128, 160, 192],
-  scoreThresholds: [0.25, 0.35, 0.45, 0.50],
-  detectTimeoutMs: 3500,  // 3.5s por intento
+  inputSizes: [96, 128, 160, 192, 224],   // TODOS múltiplos de 32
+  scoreThresholds: [0.2, 0.25, 0.35, 0.45, 0.5],
+  detectTimeoutMs: 2800,                  // ~2.8s por intento
   threshold: 0.55,
-  maxSide: 512,
+  maxSide: 512,                           // bajar a 448 si quieres aún más velocidad
 };
 
 let _modelsLoaded = null;
@@ -63,6 +61,7 @@ export async function ensureFaceModels() {
     if (!faceapi.nets.tinyFaceDetector.params) loads.push(faceapi.nets.tinyFaceDetector.loadFromUri(url));
     if (!faceapi.nets.faceLandmark68Net.params) loads.push(faceapi.nets.faceLandmark68Net.loadFromUri(url));
     if (!faceapi.nets.faceRecognitionNet.params) loads.push(faceapi.nets.faceRecognitionNet.loadFromUri(url));
+    // OJO: ssdMobilenetv1 SOLO lo cargamos si hace falta (fallback), allí lo pedimos.
     if (loads.length) await Promise.all(loads);
     return true;
   })();
@@ -104,6 +103,18 @@ function downscaleCanvas(canvas, maxSide = DEFAULTS.maxSide) {
   c2.getContext('2d').drawImage(canvas, 0, 0, w, h);
   return c2;
 }
+function centerSquareCrop(canvas, factor = 0.78) {
+  // recorta un cuadrado central ~78% del lado menor
+  const side = Math.min(canvas.width, canvas.height);
+  const w = Math.floor(side * factor);
+  const h = w;
+  const x = Math.floor((canvas.width - w) / 2);
+  const y = Math.floor((canvas.height - h) / 2);
+  const out = document.createElement('canvas');
+  out.width = w; out.height = h;
+  out.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
+  return out;
+}
 
 // Pre-crop con FaceDetector nativo (si está)
 async function cropWithFaceDetectorOrNull(canvas) {
@@ -114,7 +125,7 @@ async function cropWithFaceDetectorOrNull(canvas) {
     const f = faces && faces[0];
     if (!f || !f.boundingBox) return null;
     const bb = f.boundingBox;
-    const pad = Math.max(bb.width, bb.height) * 0.35;
+    const pad = Math.max(bb.width, bb.height) * 0.50; // más área
     const x = Math.max(0, Math.floor(bb.x - pad));
     const y = Math.max(0, Math.floor(bb.y - pad));
     const w = Math.min(canvas.width - x, Math.floor(bb.width + pad * 2));
@@ -129,11 +140,11 @@ async function cropWithFaceDetectorOrNull(canvas) {
 // Detect rápido tiny para recortar si no hay FaceDetector
 async function quickTinyDetectCropOrNull(canvas) {
   try {
-    const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 128, scoreThreshold: 0.2 }); // 128 es /32
-    const det = await withTimeout(faceapi.detectSingleFace(canvas, opts), 2500, 'detección rápida');
+    const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 128, scoreThreshold: 0.15 });
+    const det = await withTimeout(faceapi.detectSingleFace(canvas, opts), 2000, 'detección rápida');
     if (!det || !det.box) return null;
     const bb = det.box;
-    const pad = Math.max(bb.width, bb.height) * 0.35;
+    const pad = Math.max(bb.width, bb.height) * 0.50;
     const x = Math.max(0, Math.floor(bb.x - pad));
     const y = Math.max(0, Math.floor(bb.y - pad));
     const w = Math.min(canvas.width - x, Math.floor(bb.width + pad * 2));
@@ -145,6 +156,36 @@ async function quickTinyDetectCropOrNull(canvas) {
   } catch (_) { return null; }
 }
 
+// Intento con tiny (varios inputSizes/thresholds)
+async function tryTiny(canvas) {
+  for (let i = 0; i < DEFAULTS.inputSizes.length; i++) {
+    const inputSize = DEFAULTS.inputSizes[i];
+    const scoreTh = DEFAULTS.scoreThresholds[i] ?? DEFAULTS.scoreThresholds[DEFAULTS.scoreThresholds.length - 1];
+    const opts = new faceapi.TinyFaceDetectorOptions({ inputSize, scoreThreshold: scoreTh });
+    const task = faceapi.detectSingleFace(canvas, opts).withFaceLandmarks().withFaceDescriptor();
+    try {
+      const det = await withTimeout(task, DEFAULTS.detectTimeoutMs, 'detección facial');
+      if (det && det.descriptor) return Array.from(det.descriptor);
+    } catch (_) {/* siguiente intento */}
+    if (typeof tf !== 'undefined' && tf.nextFrame) { try { await tf.nextFrame(); } catch(_){} }
+  }
+  return null;
+}
+
+// Intento con SSD Mobilenet v1 (fallback robusto)
+async function trySSD(canvas) {
+  if (!faceapi.nets.ssdMobilenetv1.params) {
+    await faceapi.nets.ssdMobilenetv1.loadFromUri(DEFAULTS.modelsUrl);
+  }
+  const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.2 });
+  const task = faceapi.detectSingleFace(canvas, opts).withFaceLandmarks().withFaceDescriptor();
+  try {
+    const det = await withTimeout(task, DEFAULTS.detectTimeoutMs + 1200, 'detección SSD');
+    if (det && det.descriptor) return Array.from(det.descriptor);
+  } catch (_) {}
+  return null;
+}
+
 // ---------- Descriptor robusto ----------
 export async function descriptorFromBlob(blob) {
   await ensureFaceModels();
@@ -153,32 +194,25 @@ export async function descriptorFromBlob(blob) {
 
   const base = downscaleCanvas(canvasFromImage(img), DEFAULTS.maxSide);
 
-  // candidatos: recortado por nativo, recortado rápido, o imagen completa
+  // candidatos: recortado por nativo, recortado rápido, recorte central, y base
   const viaNative = await cropWithFaceDetectorOrNull(base);
   const viaTiny   = viaNative ? null : await quickTinyDetectCropOrNull(base);
+  const viaCenter = centerSquareCrop(base, 0.78);
   const candidates = [];
   if (viaNative) candidates.push(viaNative);
   if (viaTiny)   candidates.push(viaTiny);
+  if (viaCenter) candidates.push(viaCenter);
   candidates.push(base);
 
-  for (const canvas of candidates) {
-    for (let i = 0; i < DEFAULTS.inputSizes.length; i++) {
-      const inputSize = DEFAULTS.inputSizes[i];
-      const scoreTh = DEFAULTS.scoreThresholds[i] ?? DEFAULTS.scoreThresholds[DEFAULTS.scoreThresholds.length - 1];
-      const opts = new faceapi.TinyFaceDetectorOptions({ inputSize, scoreThreshold: scoreTh });
-      const task = faceapi
-        .detectSingleFace(canvas, opts)
-        .withFaceLandmarks()
-        .withFaceDescriptor();
-
-      try {
-        const det = await withTimeout(task, DEFAULTS.detectTimeoutMs, 'detección facial');
-        if (det && det.descriptor) return Array.from(det.descriptor);
-      } catch (_) {
-        // probar siguiente inputSize o siguiente canvas
-      }
-      if (typeof tf !== 'undefined' && tf.nextFrame) { try { await tf.nextFrame(); } catch(_){} }
-    }
+  // 1) tiny en todos los candidatos
+  for (const c of candidates) {
+    const desc = await tryTiny(c);
+    if (desc) return desc;
+  }
+  // 2) fallback SSD en todos los candidatos
+  for (const c of candidates) {
+    const desc = await trySSD(c);
+    if (desc) return desc;
   }
   return null;
 }
