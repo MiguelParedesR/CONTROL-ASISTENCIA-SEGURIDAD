@@ -249,7 +249,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     try {
       showStatus("Cargando modelos...", "info");
-      await (MODELS_READY || ensureFaceModels());
+await waitForMediaPipeReady(10000);  // ⬅️ NUEVO
+await ensureFaceModels();            // ⬅️ LUEGO el modelo
 
       showStatus("Abriendo cámara...", "info");
       openCameraModalLogin();

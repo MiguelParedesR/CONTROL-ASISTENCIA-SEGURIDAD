@@ -10,12 +10,13 @@
   <!-- Optimiza acceso a CDN -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+
   <!-- Preload del modelo -->
   <link rel="preload"
         href="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm/face_landmarker.task"
         as="fetch" crossorigin>
 
-  <!-- ✅ MediaPipe Tasks bundle -->
+  <!-- MediaPipe Tasks bundle (debe ir antes de tus módulos) -->
   <script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js"
           onload="window.__mp_ready = true"></script>
   <script>window.__mp_ready = false;</script>
@@ -45,13 +46,11 @@
           </select>
         </div>
 
-        <!-- Sección de rostro -->
         <div class="form-span-2 face-section" aria-live="polite">
           <button type="button" id="btnCapturar">Registrar Rostro</button>
           <p id="statusFace">Pendiente de captura...</p>
         </div>
 
-        <!-- Flags internos -->
         <input type="hidden" id="faceEnrolled" name="faceEnrolled" value="0" />
         <input type="hidden" id="fotoUrl" name="fotoUrl" value="" />
 
@@ -63,13 +62,12 @@
     </form>
   </div>
 
-  <!-- Modales -->
   <div id="camera-modal-root" aria-hidden="true"></div>
   <div id="alert-modal-root" aria-hidden="true"></div>
 
-  <!-- Fingerprint primero -->
+  <!-- Fingerprint -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
-  <!-- Guard (nivel /HTML) -->
+  <!-- Guard -->
   <script type="module" src="../js/guards/device-guard.js"></script>
   <!-- Tu JS -->
   <script type="module" src="../js/registro.js"></script>
@@ -77,5 +75,3 @@
   <noscript>Para registrar el rostro, habilita JavaScript en tu navegador.</noscript>
 </body>
 </html>
-
-

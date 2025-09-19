@@ -223,15 +223,16 @@ document.addEventListener("DOMContentLoaded", () => {
       setFaceStatus("Primero ingresa un DNI válido (8 dígitos).", "warn");
       return;
     }
-    try {
-      setFaceStatus("Cargando modelos de rostro...", "info");
-      await (MODELS_READY || ensureFaceModels());
-      openCameraModal();
-    } catch (e) {
-      console.error(e);
-      setFaceStatus("No se pudieron cargar los modelos de rostro.", "err");
-    }
-  });
+  try {
+    setFaceStatus("Cargando modelos de rostro...", "info");
+    await waitForMediaPipeReady(10000);  // ⬅️ NUEVO
+    await ensureFaceModels();            // ⬅️ LUEGO el modelo
+    openCameraModal();
+  } catch (e) {
+    console.error(e);
+    setFaceStatus(`No se pudieron cargar los modelos de rostro. ${e.message || e}`, "err");
+  }
+});
 
   // Recibe las 3 fotos, calcula embeddings en paralelo y sube foto
   window.addEventListener("camera:done", async (ev) => {
