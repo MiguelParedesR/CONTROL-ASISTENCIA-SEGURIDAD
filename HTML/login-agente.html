@@ -7,20 +7,12 @@
   <link rel="stylesheet" href="../css/login-agente.css">
   <meta name="theme-color" content="#2c77f4" />
 
-  <!-- Optimiza acceso a CDNs -->
+  <!-- Optimiza acceso a CDN -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 
-  <!-- face-api stack -->
-  <!-- TFJS core -->
-  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
-  <!-- Fallback de backend: WASM (plan B si WebGL no está disponible) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@3.21.0/dist/tf-backend-wasm.min.js"></script>
-  <!-- face-api.js -->
-  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
-  <script>
-    window.FACEAPI_MODELS_URL = "../models/faceapi";
-  </script>
+  <!-- ✅ MediaPipe Tasks (detección + landmarks) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js"></script>
 </head>
 <body>
   <div class="login-container">
@@ -58,9 +50,8 @@
   <!-- Guard (nivel /HTML) -->
   <script type="module" src="../js/guards/device-guard.js"></script>
   <!-- Tu JS -->
-  <script type="module" src="../js/login-agente.js" defer></script>
+  <script type="module" src="../js/login-agente.js?v=7"></script>
 
   <noscript>Para validar el rostro, habilita JavaScript en tu navegador.</noscript>
 </body>
 </html>
-<!-- login-agente.html -->
