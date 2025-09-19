@@ -7,37 +7,25 @@
   <link rel="stylesheet" href="../css/login-agente.css">
   <meta name="theme-color" content="#2c77f4" />
 
-  <!-- Optimiza acceso a CDN -->
+  <!-- Optimiza acceso a CDN (opcionales) -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 
-  <!-- Preload del modelo -->
-  <link rel="preload"
-        href="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm/face_landmarker.task"
-        as="fetch" crossorigin>
-
-  <!-- Marca inicial: no listo -->
-<script defer
-  src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js"
-  onload="window.__mp_ready = true"></script>
-<script>window.__mp_ready = false;</script>
-
+  <!-- (Opcional) Preload del modelo local si lo vas a hospedar tú -->
+  <link rel="preload" href="/libs/mediapipe/face_landmarker.task" as="fetch" crossorigin>
 </head>
 <body>
   <div class="login-container">
     <h2>Acceso Agente</h2>
 
-    <!-- DNI -->
     <label for="dni">DNI</label>
     <input type="text" id="dni" maxlength="8" placeholder="Ingrese su DNI">
 
-    <!-- Botones -->
     <div class="buttons">
       <button type="button" id="btnValidar">Validar Rostro</button>
       <button type="button" id="btnIngresar" disabled>Ingresar</button>
     </div>
 
-    <!-- PIN de respaldo -->
     <div id="pin-container" class="hidden">
       <label for="pin">PIN de respaldo</label>
       <input type="password" id="pin" maxlength="4" placeholder="Ingrese su PIN">
@@ -51,7 +39,6 @@
     <button type="button" id="btnVolver" class="btn-volver">Volver</button>
   </div>
 
-  <!-- Contenedor del modal de cámara -->
   <div id="camera-modal-root" aria-hidden="true"></div>
 
   <!-- Fingerprint -->

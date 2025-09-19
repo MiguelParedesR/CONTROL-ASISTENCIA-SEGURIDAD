@@ -1,15 +1,38 @@
 // /js/face-embed.js
-// Embeddings faciales con MediaPipe Tasks, autoload del bundle (+ fallback de CDN).
-// Ya no necesitas incluir vision_bundle.js en el HTML: esto lo carga si hace falta.
+// Embeddings faciales con MediaPipe Tasks.
+// Autocarga el bundle (primero local; luego varios CDNs/versions) y el modelo .task
+// (primero local; luego bucket oficial de Google). Sin TFJS ni face-api.
 
 export const DEFAULTS = {
-  threshold: 0.28,         // puedes subir a 0.30 si quieres ser menos estricto
-  timeoutMs: 8000,         // tope por imagen
+  threshold: 0.28,
+  timeoutMs: 8000,
 };
 
 let _ready = null;
 let _landmarker = null;
 let _bundleLoaded = null;
+
+const LOCAL_BUNDLE = "/libs/mediapipe/vision_bundle.js";
+const LOCAL_TASK   = "/libs/mediapipe/face_landmarker.task";
+
+// Buckets oficiales de modelos (muy estables)
+const GOOGLE_TASK_URLS = [
+  // Float16
+  "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+  "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
+  // Int8 (alternativa, por si float16 falla en HW viejo)
+  "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/int8/latest/face_landmarker.task",
+];
+
+// CDN candidates para el bundle UMD (intentamos varias versiones/hosts)
+const BUNDLE_SOURCES = [
+  LOCAL_BUNDLE,
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.js",
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.7/vision_bundle.js",
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js",
+  "https://unpkg.com/@mediapipe/tasks-vision@0.10.7/vision_bundle.js",
+  "https://unpkg.com/@mediapipe/tasks-vision@0.10.3/vision_bundle.js",
+];
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
@@ -19,45 +42,38 @@ function loadScriptOnce(src, timeoutMs = 8000) {
     s.src = src;
     s.defer = true;
     s.crossOrigin = 'anonymous';
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error('Fallo al cargar: ' + src));
+    let done = false;
+    const cleanup = () => { if (t) clearTimeout(t); };
+    s.onload = () => { done = true; cleanup(); resolve(); };
+    s.onerror = () => { cleanup(); reject(new Error('Fallo al cargar: ' + src)); };
+    const t = setTimeout(() => {
+      if (!done) { reject(new Error('Timeout cargando: ' + src)); }
+    }, timeoutMs);
     document.head.appendChild(s);
-    const t = setTimeout(() => reject(new Error('Timeout cargando: ' + src)), timeoutMs);
-    // limpiar el timeout cuando cargue o falle
-    s.addEventListener('load', () => clearTimeout(t));
-    s.addEventListener('error', () => clearTimeout(t));
   });
 }
 
 async function ensureMediaPipeBundle() {
-  // ¿ya lo inyectó el HTML u otra parte?
-  if (window.FilesetResolver && window.FaceLandmarker) return;
-
+  if (window.FilesetResolver && window.FaceLandmarker) return; // ya está
   if (!_bundleLoaded) {
     _bundleLoaded = (async () => {
-      // ✅ Rutas correctas (con "tasks-vision")
-      const SOURCES = [
-        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js',
-        'https://unpkg.com/@mediapipe/tasks-vision@0.10.3/vision_bundle.js',
-      ];
       let lastErr = null;
-      for (const src of SOURCES) {
+      for (const src of BUNDLE_SOURCES) {
         try {
-          await loadScriptOnce(src, 8000);
+          await loadScriptOnce(src, 9000);
+          // Verificar globals
           if (window.FilesetResolver && window.FaceLandmarker) {
-            window.__mp_ready = true;
             return;
           }
         } catch (e) {
           lastErr = e;
         }
       }
-      throw lastErr || new Error('No se pudo cargar MediaPipe Tasks');
+      throw lastErr || new Error("No se pudo cargar MediaPipe Tasks");
     })();
   }
   return _bundleLoaded;
 }
-
 
 async function waitForGlobals(maxMs = 10000) {
   const start = performance.now();
@@ -65,11 +81,28 @@ async function waitForGlobals(maxMs = 10000) {
     if (window.FilesetResolver && window.FaceLandmarker) return;
     await sleep(40);
   }
-  throw new Error('MediaPipe Tasks no está disponible en la página');
+  throw new Error("MediaPipe Tasks no está disponible en la página");
+}
+
+async function pickModelUrl() {
+  // 1) Intenta local
+  try {
+    // HEAD/GET para ver si existe localmente
+    const res = await fetch(LOCAL_TASK, { method: "HEAD" });
+    if (res.ok) return LOCAL_TASK;
+  } catch (_) {}
+  // 2) Buckets oficiales de Google (muy estables)
+  for (const url of GOOGLE_TASK_URLS) {
+    try {
+      const res = await fetch(url, { method: "HEAD" });
+      if (res.ok) return url;
+    } catch (_) {}
+  }
+  // 3) Si nada funcionó, último recurso: dejar que createFromOptions falle con local
+  return LOCAL_TASK;
 }
 
 async function warmupLandmarker() {
-  // warmup para evitar la “primera detección” lenta en móviles
   const c = document.createElement('canvas');
   c.width = 320; c.height = 240;
   const ctx = c.getContext('2d');
@@ -84,16 +117,20 @@ export async function ensureFaceModels() {
     await ensureMediaPipeBundle();
     await waitForGlobals(10000);
 
-    const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3';
+    const modelAssetPath = await pickModelUrl();
+    // fileset: aunque el bundle trae WASM embebido, esta llamada prepara workers y fetch
+    const base = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision"; // solo para resolver rutas WASM si hace falta
     const fileset = await window.FilesetResolver.forVisionTasks(`${base}/wasm`);
+
     _landmarker = await window.FaceLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: `${base}/wasm/face_landmarker.task` },
+      baseOptions: { modelAssetPath },
       runningMode: 'IMAGE',
       numFaces: 1,
       minFaceDetectionConfidence: 0.12,
       minFacePresenceConfidence: 0.12,
       minTrackingConfidence: 0.12,
     });
+
     await warmupLandmarker();
     return true;
   })();
@@ -112,9 +149,8 @@ function imgFromBlob(blob) {
 }
 
 function canvasFromImage(img) {
-  // redimensiona a estable y rápido
   const targetW = 640, targetH = 480;
-  const ratio = img.width / img.height;
+  const ratio = (img.width || img.naturalWidth) / (img.height || img.naturalHeight);
   let w = targetW, h = Math.round(targetW / ratio);
   if (h > targetH) { h = targetH; w = Math.round(targetH * ratio); }
   const c = document.createElement('canvas');

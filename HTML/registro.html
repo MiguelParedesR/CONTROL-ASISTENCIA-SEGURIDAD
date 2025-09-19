@@ -7,20 +7,12 @@
   <link rel="stylesheet" href="../css/registro.css" />
   <meta name="theme-color" content="#2c77f4" />
 
-  <!-- Optimiza acceso a CDN -->
+  <!-- Optimiza acceso a CDN (opcionales) -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 
-  <!-- Preload del modelo -->
-  <link rel="preload"
-        href="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm/face_landmarker.task"
-        as="fetch" crossorigin>
-
-<script defer
-  src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js"
-  onload="window.__mp_ready = true"></script>
-<script>window.__mp_ready = false;</script>
-
+  <!-- (Opcional) Preload del modelo local si lo vas a hospedar tú -->
+  <link rel="preload" href="/libs/mediapipe/face_landmarker.task" as="fetch" crossorigin>
 </head>
 <body>
   <div class="registro-container" role="main" aria-labelledby="titulo-registro">
@@ -76,3 +68,4 @@
   <noscript>Para registrar el rostro, habilita JavaScript en tu navegador.</noscript>
 </body>
 </html>
+<!-- registro.html -->
