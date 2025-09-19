@@ -1,5 +1,7 @@
 import { CFG, supabase } from "../config.js";
 import { ensureFaceModels, descriptorFromBlob, avgVectors } from "./face-embed.js";
+// Precarga en background (evita “Cargando modelos...” al pulsar)
+const MODELS_READY = ensureFaceModels().catch(e => console.error('Precarga modelos falló:', e));
 
 // ======= Config fotos (ajusta si usas otro bucket) =======
 const BUCKET_FOTOS = "agentes-fotos";
@@ -221,7 +223,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     try {
       setFaceStatus("Cargando modelos de rostro...", "info");
-      await ensureFaceModels();
+      await (MODELS_READY || ensureFaceModels());
       openCameraModal();
     } catch (e) {
       console.error(e);

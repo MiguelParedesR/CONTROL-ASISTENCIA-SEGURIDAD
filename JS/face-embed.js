@@ -1,21 +1,88 @@
-// Embeddings con face-api.js vía CDN (sin Human, sin npm)
-// Incluye: warmup, mayor timeout, downscale y fallback a WASM si WebGL no está.
-
-const FACEAPI_WEIGHTS =
-  (typeof window !== 'undefined' && window.FACEAPI_MODELS_URL)
-    ? window.FACEAPI_MODELS_URL
-    : '/models/faceapi';
+// /js/face-embed.js
+// face-api.js local + TFJS (WebGL -> fallback WASM)
+// Requiere que el HTML cargue (en ese orden):
+//  1) tf.min.js 3.21.0
+//  2) tf-backend-wasm.min.js 3.21.0
+//  3) face-api.min.js 0.22.2
+// y window.FACEAPI_MODELS_URL apunte a /models/faceapi
 
 export const DEFAULTS = {
-  threshold: 0.55,
-  tiny: { inputSize: 224, scoreThreshold: 0.6 }, // más ligero que 256
-  timeoutMs: 20000,            // más tiempo para móviles y 1ª corrida
-  maxSide: 360                 // bajamos resolución aún más
+  modelsUrl: (typeof window !== 'undefined' && window.FACEAPI_MODELS_URL) ? window.FACEAPI_MODELS_URL : './models/faceapi',
+  detect: { inputSize: 192, scoreThreshold: 0.5 }, // más rápido en móvil
+  detectTimeoutMs: 8000, // 8s timeout de detección
+  threshold: 0.55,       // umbral de match
 };
 
 let _modelsLoaded = null;
 
-// ---------- Utils ----------
+// -------- TFJS backend: WebGL -> WASM --------
+async function ensureTfBackend() {
+  if (typeof tf === 'undefined') throw new Error('TensorFlow.js no está disponible');
+  await tf.ready();
+
+  const backends = tf.getBackend();
+  if (backends === 'webgl' || backends === 'wasm') return backends;
+
+  // Intentar WebGL primero
+  try {
+    await tf.setBackend('webgl');
+    await tf.ready();
+    if (tf.getBackend() === 'webgl') return 'webgl';
+  } catch (_) {}
+
+  // Fallback a WASM
+  try {
+    if (tf.wasm && typeof tf.wasm.setWasmPaths === 'function') {
+      tf.wasm.setWasmPaths('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@3.21.0/dist/');
+    }
+    await tf.setBackend('wasm');
+    await tf.ready();
+    return tf.getBackend();
+  } catch (e) {
+    throw new Error('No se pudo inicializar ni WebGL ni WASM para TFJS');
+  }
+}
+
+// -------- Carga de modelos face-api (una vez) --------
+export async function ensureFaceModels() {
+  if (_modelsLoaded) return _modelsLoaded;
+
+  _modelsLoaded = (async () => {
+    if (typeof faceapi === 'undefined') throw new Error('face-api.js no está disponible');
+    await ensureTfBackend();
+
+    const url = DEFAULTS.modelsUrl;
+    // Cargar si no están en cache
+    const loaders = [];
+
+    if (!faceapi.nets.tinyFaceDetector.params) {
+      loaders.push(faceapi.nets.tinyFaceDetector.loadFromUri(url));
+    }
+    if (!faceapi.nets.faceLandmark68Net.params) {
+      loaders.push(faceapi.nets.faceLandmark68Net.loadFromUri(url));
+    }
+    if (!faceapi.nets.faceRecognitionNet.params) {
+      loaders.push(faceapi.nets.faceRecognitionNet.loadFromUri(url));
+    }
+
+    if (loaders.length) {
+      await Promise.all(loaders);
+    }
+    return true;
+  })();
+
+  return _modelsLoaded;
+}
+
+// -------- Utilidades de imagen --------
+function canvasFromImage(img) {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth || img.width || 0;
+  c.height = img.naturalHeight || img.height || 0;
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+
 function imgFromBlob(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
@@ -26,117 +93,53 @@ function imgFromBlob(blob) {
   });
 }
 
-function canvasFromImage(img) {
-  const c = document.createElement('canvas');
-  c.width = img.naturalWidth || img.width || 0;
-  c.height = img.naturalHeight || img.height || 0;
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return c;
+function withTimeout(promise, ms, label='operación') {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`Tiempo excedido en ${label}.`)), ms);
+    promise.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
+  });
 }
 
-function downscaleCanvas(src, maxSide = DEFAULTS.maxSide) {
-  const { width, height } = src;
-  const max = Math.max(width, height);
-  if (max <= maxSide) return src;
-  const scale = maxSide / max;
+// Reducción para acelerar en móvil (sin perder mucha precisión)
+function downscaleCanvas(canvas, maxSide = 720) {
+  const { width, height } = canvas;
+  const side = Math.max(width, height);
+  if (side <= maxSide) return canvas;
+  const scale = maxSide / side;
   const w = Math.round(width * scale);
   const h = Math.round(height * scale);
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  c.getContext('2d').drawImage(src, 0, 0, w, h);
-  return c;
+  const c2 = document.createElement('canvas');
+  c2.width = w;
+  c2.height = h;
+  c2.getContext('2d').drawImage(canvas, 0, 0, w, h);
+  return c2;
 }
 
-function withTimeout(promise, ms = DEFAULTS.timeoutMs, label = 'detección') {
-  let t;
-  return Promise.race([
-    promise,
-    new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`Tiempo excedido en ${label}`)), ms); })
-  ]).finally(() => clearTimeout(t));
-}
-
-// ---------- Backend TFJS (WebGL ► WASM) ----------
-async function initTfBackend() {
-  if (typeof tf === 'undefined') throw new Error('TensorFlow.js no está disponible');
-
-  // Intenta WebGL
-  try {
-    if (tf.findBackendFactory && tf.findBackendFactory('webgl')) {
-      await tf.setBackend('webgl');
-      await tf.ready();
-    }
-  } catch (_) {}
-
-  // Si no quedó en webgl, intenta WASM (requiere <script tfjs-backend-wasm> en el HTML)
-  if (tf.getBackend() !== 'webgl' && tf.findBackendFactory && tf.findBackendFactory('wasm')) {
-    try {
-      await tf.setBackend('wasm');
-      await tf.ready();
-    } catch (_) {}
-  }
-
-  // warmup ligero del backend
-  tf.tidy(() => tf.zeros([1, 16]).add(tf.scalar(1)));
-}
-
-// Warm-up de los grafos de face-api (compila kernels en la 1ª pasada)
-async function warmupFaceApi() {
-  const blank = document.createElement('canvas');
-  blank.width = 160; blank.height = 160;
-  try {
-    await faceapi
-      .detectAllFaces(blank, new faceapi.TinyFaceDetectorOptions(DEFAULTS.tiny))
-      .withFaceLandmarks()
-      .withFaceDescriptors();
-  } catch (_) {
-    // Si falla por no detectar nada, no pasa nada: ya activó compilación
-  }
-}
-
-// ---------- Carga de modelos ----------
-export async function ensureFaceModels() {
-  if (_modelsLoaded) return _modelsLoaded;
-  _modelsLoaded = (async () => {
-    if (typeof faceapi === 'undefined') throw new Error('face-api.js no está disponible');
-
-    await initTfBackend();
-
-    const url = FACEAPI_WEIGHTS;
-    await faceapi.nets.tinyFaceDetector.loadFromUri(url);
-    await faceapi.nets.faceLandmark68Net.loadFromUri(url);
-    await faceapi.nets.faceRecognitionNet.loadFromUri(url);
-
-    if (!faceapi.nets.tinyFaceDetector.isLoaded) throw new Error('tinyFaceDetector no cargó');
-    if (!faceapi.nets.faceLandmark68Net.isLoaded) throw new Error('faceLandmark68 no cargó');
-    if (!faceapi.nets.faceRecognitionNet.isLoaded) throw new Error('faceRecognition no cargó');
-
-    // Primer “touch” a los modelos para compilar kernels antes de tu 1ª foto real
-    await warmupFaceApi();
-
-    return true;
-  })();
-  return _modelsLoaded;
-}
-
-// ---------- API ----------
+// -------- Embedding desde Blob --------
 export async function descriptorFromBlob(blob) {
   await ensureFaceModels();
 
   const img = await imgFromBlob(blob);
-  const canvas = downscaleCanvas(canvasFromImage(img), DEFAULTS.maxSide);
+  if (!img.width || !img.height) return null;
+  let canvas = canvasFromImage(img);
+  canvas = downscaleCanvas(canvas, 720);
 
-  const det = await withTimeout(
-    faceapi
-      .detectSingleFace(canvas, new faceapi.TinyFaceDetectorOptions(DEFAULTS.tiny))
-      .withFaceLandmarks()
-      .withFaceDescriptor(),
-    DEFAULTS.timeoutMs,
-    'detección facial'
-  );
+  const opts = new faceapi.TinyFaceDetectorOptions({
+    inputSize: DEFAULTS.detect.inputSize,
+    scoreThreshold: DEFAULTS.detect.scoreThreshold,
+  });
+
+  const task = faceapi
+    .detectSingleFace(canvas, opts)
+    .withFaceLandmarks()
+    .withFaceDescriptor();
+
+  const det = await withTimeout(task, DEFAULTS.detectTimeoutMs, 'detección facial');
 
   return det?.descriptor ? Array.from(det.descriptor) : null;
 }
 
+// -------- Utilidades de vectores --------
 export function avgVectors(vectors) {
   if (!vectors?.length) return null;
   const len = vectors[0].length;
@@ -155,4 +158,3 @@ export function euclidean(a, b) {
   for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; }
   return Math.sqrt(s);
 }
-

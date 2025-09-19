@@ -1,5 +1,7 @@
 import { CFG, supabase } from "../config.js";
 import { ensureFaceModels, descriptorFromBlob, euclidean, DEFAULTS } from "./face-embed.js";
+// Precarga en background (evita “Cargando modelos...” al pulsar)
+const MODELS_READY = ensureFaceModels().catch(e => console.error('Precarga modelos falló:', e));
 
 const $ = (s) => document.querySelector(s);
 function showStatus(text = "", type = "info") {
@@ -245,7 +247,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     try {
       showStatus("Cargando modelos...", "info");
-      await ensureFaceModels();
+      await (MODELS_READY || ensureFaceModels());
 
       showStatus("Abriendo cámara...", "info");
       openCameraModalLogin();
