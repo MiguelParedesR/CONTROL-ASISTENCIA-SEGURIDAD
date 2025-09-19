@@ -1,10 +1,10 @@
 // Embeddings faciales con MediaPipe Tasks (ES Modules).
 // Carga el paquete ESM desde CDN (sin vision_bundle.js) y usa un modelo local same-origin.
-// Mantiene API: DEFAULTS, ensureFaceModels(), descriptorFromBlob(), avgVectors(), euclidean().
+// API exportada: DEFAULTS, ensureFaceModels(), descriptorFromBlob(), avgVectors(), euclidean().
 
 export const DEFAULTS = {
   threshold: 0.28,
-  timeoutMs: 8000,
+  timeoutMs: 8000, // (ya no se usa con detect() síncrono, lo dejamos por compatibilidad)
 };
 
 let _ready = null;
@@ -56,7 +56,10 @@ async function warmupLandmarker() {
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#000';
   ctx.fillRect(0,0,320,240);
-  try { await _landmarker.detect(c); } catch (_) {}
+  try {
+    // detect() es síncrono en IMAGE mode; esto inicializa el runtime
+    _landmarker.detect(c);
+  } catch (_) {}
 }
 
 async function importTasksVisionESM() {
@@ -89,11 +92,12 @@ export async function ensureFaceModels() {
 
     _landmarker = await FaceLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath },
-      runningMode: 'IMAGE',
+      runningMode: 'IMAGE',     // Modo imagen: detect() síncrono
       numFaces: 1,
-      minFaceDetectionConfidence: 0.12,
-      minFacePresenceConfidence: 0.12,
-      minTrackingConfidence: 0.12,
+      // Umbrales un poco más permisivos
+      minFaceDetectionConfidence: 0.08,
+      minFacePresenceConfidence: 0.08,
+      minTrackingConfidence: 0.08,
     });
 
     await warmupLandmarker();
@@ -113,8 +117,7 @@ function imgFromBlob(blob) {
   });
 }
 
-function canvasFromImage(img) {
-  const targetW = 640, targetH = 480;
+function canvasFromImageSized(img, targetW, targetH) {
   const w0 = img.width || img.naturalWidth;
   const h0 = img.height || img.naturalHeight;
   const ratio = (w0 || 1) / (h0 || 1);
@@ -124,13 +127,6 @@ function canvasFromImage(img) {
   c.width = w; c.height = h;
   c.getContext('2d').drawImage(img, 0, 0, w, h);
   return c;
-}
-
-function withTimeout(promise, ms, label='operación') {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`Tiempo excedido en ${label}.`)), ms);
-    promise.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
-  });
 }
 
 // ---------- Landmarks → Descriptor ----------
@@ -157,16 +153,27 @@ function landmarksToDescriptor(landmarks) {
 export async function descriptorFromBlob(blob) {
   await ensureFaceModels();
   const img = await imgFromBlob(blob);
-  const canvas = canvasFromImage(img);
 
-  const task = _landmarker.detect(canvas);
-  const result = await withTimeout(task, DEFAULTS.timeoutMs, 'detección facial');
+  // Intento 1: un poco más grande (ayuda en rostros pequeños/lejanos)
+  const canvases = [
+    canvasFromImageSized(img, 960, 720),
+    canvasFromImageSized(img, 640, 480),
+  ];
 
-  const faces = result?.faceLandmarks;
-  const f = faces && faces[0];
-  if (!f || !f.length) return null;
+  for (const canvas of canvases) {
+    try {
+      // detect() ES SINCRONO en IMAGE mode
+      const result = _landmarker.detect(canvas);
+      const faces = result?.faceLandmarks;
+      const f = faces && faces[0];
+      if (f && f.length) return landmarksToDescriptor(f);
+    } catch (_) {
+      // si algo falla en este tamaño, probamos el siguiente
+    }
+  }
 
-  return landmarksToDescriptor(f);
+  // Si no logramos detectar en ninguno de los tamaños:
+  return null;
 }
 
 export function avgVectors(vectors) {

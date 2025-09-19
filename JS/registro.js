@@ -231,7 +231,7 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const results = await Promise.allSettled(blobs.map(b => descriptorFromBlob(b)));
       const descs = results
-        .filter(r => r.status === 'fulfilled' && Array.isArray(r.value))
+        .filter(r => r.status === 'fulfilled' && Array.isArray(r.value) && r.value.length)
         .map(r => r.value);
 
       if (descs.length === 0) throw new Error("No se detectó rostro en las capturas.");
