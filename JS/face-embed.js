@@ -30,31 +30,34 @@ function loadScriptOnce(src, timeoutMs = 8000) {
 }
 
 async function ensureMediaPipeBundle() {
-  // ¿ya está inyectado por HTML u otra parte?
+  // ¿ya lo inyectó el HTML u otra parte?
   if (window.FilesetResolver && window.FaceLandmarker) return;
 
   if (!_bundleLoaded) {
     _bundleLoaded = (async () => {
-      // CDN principal (jsDelivr) + fallback (unpkg)
-      const SRC1 = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js';
-      const SRC2 = 'https://unpkg.com/@mediapipe/tasks-vision@0.10.3/vision_bundle.js';
-
-      try {
-        await loadScriptOnce(SRC1, 6000);
-      } catch (_) {
-        await loadScriptOnce(SRC2, 8000);
+      // ✅ Rutas correctas (con "tasks-vision")
+      const SOURCES = [
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js',
+        'https://unpkg.com/@mediapipe/tasks-vision@0.10.3/vision_bundle.js',
+      ];
+      let lastErr = null;
+      for (const src of SOURCES) {
+        try {
+          await loadScriptOnce(src, 8000);
+          if (window.FilesetResolver && window.FaceLandmarker) {
+            window.__mp_ready = true;
+            return;
+          }
+        } catch (e) {
+          lastErr = e;
+        }
       }
-
-      // comprobar que expuso los globales
-      if (!(window.FilesetResolver && window.FaceLandmarker)) {
-        throw new Error('MediaPipe bundle cargó pero no expuso APIs');
-      }
-      // opcional: marcar listo
-      window.__mp_ready = true;
+      throw lastErr || new Error('No se pudo cargar MediaPipe Tasks');
     })();
   }
   return _bundleLoaded;
 }
+
 
 async function waitForGlobals(maxMs = 10000) {
   const start = performance.now();
