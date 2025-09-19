@@ -1,16 +1,24 @@
 // /js/face-embed.js
-// face-api.js local + TFJS (orden de backends: webgl -> wasm -> cpu)
+// face-api.js local + TFJS con robustez en móviles:
+// - Backend: webgl -> wasm -> cpu (iOS prioriza wasm)
+// - Pre-crop con FaceDetector nativo (si existe) para acelerar
+// - Reintentos con inputSize {128,160,224} y timeouts holgados
 // Requiere en HTML (en ese orden):
 //   1) tf.min.js 3.21.0
 //   2) tf-backend-wasm.min.js 3.21.0
 //   3) face-api.min.js 0.22.2
-// y window.FACEAPI_MODELS_URL -> /models/faceapi
+// y window.FACEAPI_MODELS_URL -> "../models/faceapi"
 
 export const DEFAULTS = {
-  modelsUrl: (typeof window !== 'undefined' && window.FACEAPI_MODELS_URL) ? window.FACEAPI_MODELS_URL : './models/faceapi',
-  detect: { inputSize: 160, scoreThreshold: 0.4 }, // más liviano y permisivo para móvil
-  detectTimeoutMs: 15000, // 15s para dispositivos lentos
-  threshold: 0.55,
+  modelsUrl: (typeof window !== 'undefined' && window.FACEAPI_MODELS_URL)
+    ? window.FACEAPI_MODELS_URL
+    : './models/faceapi',
+  // cascada de intentos (rápido -> más exhaustivo)
+  inputSizes: [128, 160, 224],
+  scoreThresholds: [0.35, 0.45, 0.5],
+  detectTimeoutMs: 25000,     // 25s para móviles lentos
+  threshold: 0.55,            // umbral de match
+  maxSide: 640,               // reescalar imagen antes de detectar
 };
 
 let _modelsLoaded = null;
@@ -19,29 +27,32 @@ async function ensureTfBackend() {
   if (typeof tf === 'undefined') throw new Error('TensorFlow.js no está disponible');
   await tf.ready();
 
-  const current = tf.getBackend();
-  if (current === 'webgl' || current === 'wasm' || current === 'cpu') return current;
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(ua);
 
-  // 1) Probar WebGL
-  try {
-    await tf.setBackend('webgl');
-    await tf.ready();
-    if (tf.getBackend() === 'webgl') return 'webgl';
-  } catch (_) {}
+  async function tryBackend(name) {
+    try {
+      if (name === 'wasm' && tf.wasm && typeof tf.wasm.setWasmPaths === 'function') {
+        // apunta a los .wasm del backend
+        tf.wasm.setWasmPaths('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@3.21.0/dist/');
+      }
+      await tf.setBackend(name);
+      await tf.ready();
+      return tf.getBackend() === name;
+    } catch (_) { return false; }
+  }
 
-  // 2) Fallback a WASM (si está disponible)
-  try {
-    if (tf.wasm && typeof tf.wasm.setWasmPaths === 'function') {
-      tf.wasm.setWasmPaths('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@3.21.0/dist/');
-    }
-    await tf.setBackend('wasm');
-    await tf.ready();
-    if (tf.getBackend() === 'wasm') return 'wasm';
-  } catch (_) {}
+  // iOS a veces tiene WebGL "presente pero lento"; priorizamos WASM
+  if (isIOS) {
+    if (await tryBackend('wasm')) return 'wasm';
+    if (await tryBackend('webgl')) return 'webgl';
+  } else {
+    if (await tryBackend('webgl')) return 'webgl';
+    if (await tryBackend('wasm')) return 'wasm';
+  }
 
-  // 3) Último recurso: CPU (siempre existe)
-  await tf.setBackend('cpu');
-  await tf.ready();
+  await tf.setBackend('cpu'); await tf.ready();
   return 'cpu';
 }
 
@@ -49,8 +60,7 @@ export async function ensureFaceModels() {
   if (_modelsLoaded) return _modelsLoaded;
   _modelsLoaded = (async () => {
     if (typeof faceapi === 'undefined') throw new Error('face-api.js no está disponible');
-    const backend = await ensureTfBackend();
-    // console.log('[face-embed] TFJS backend:', backend);
+    await ensureTfBackend();
 
     const url = DEFAULTS.modelsUrl;
     const loads = [];
@@ -58,7 +68,6 @@ export async function ensureFaceModels() {
     if (!faceapi.nets.faceLandmark68Net.params) loads.push(faceapi.nets.faceLandmark68Net.loadFromUri(url));
     if (!faceapi.nets.faceRecognitionNet.params) loads.push(faceapi.nets.faceRecognitionNet.loadFromUri(url));
     if (loads.length) await Promise.all(loads);
-
     return true;
   })();
   return _modelsLoaded;
@@ -90,8 +99,8 @@ function withTimeout(promise, ms, label='operación') {
   });
 }
 
-// Escala máx a 640 px de lado mayor: acelera en móvil
-function downscaleCanvas(canvas, maxSide = 640) {
+// Reescalar a lado máx: acelera en móvil
+function downscaleCanvas(canvas, maxSide = DEFAULTS.maxSide) {
   const { width, height } = canvas;
   const side = Math.max(width, height);
   if (side <= maxSide) return canvas;
@@ -99,34 +108,76 @@ function downscaleCanvas(canvas, maxSide = 640) {
   const w = Math.round(width * scale);
   const h = Math.round(height * scale);
   const c2 = document.createElement('canvas');
-  c2.width = w;
-  c2.height = h;
+  c2.width = w; c2.height = h;
   c2.getContext('2d').drawImage(canvas, 0, 0, w, h);
   return c2;
 }
 
-// ---------- Descriptor ----------
+// Pre-crop con FaceDetector nativo (si existe) para acelerar face-api
+async function cropWithFaceDetectorOrNull(canvas) {
+  if (!('FaceDetector' in window)) return null;
+  try {
+    const det = new FaceDetector({ fastMode: true });
+    const faces = await det.detect(canvas);
+    const f = faces && faces[0];
+    if (!f || !f.boundingBox) return null;
+
+    const bb = f.boundingBox;
+    // padding alrededor del rostro
+    const pad = Math.max(bb.width, bb.height) * 0.35;
+    const x = Math.max(0, Math.floor(bb.x - pad));
+    const y = Math.max(0, Math.floor(bb.y - pad));
+    const w = Math.min(canvas.width - x, Math.floor(bb.width + pad * 2));
+    const h = Math.min(canvas.height - y, Math.floor(bb.height + pad * 2));
+
+    const out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    out.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
+    return out;
+  } catch (_) {
+    return null;
+  }
+}
+
+// ---------- Descriptor robusto ----------
 export async function descriptorFromBlob(blob) {
   await ensureFaceModels();
 
   const img = await imgFromBlob(blob);
   if (!img.width || !img.height) return null;
 
-  let canvas = canvasFromImage(img);
-  canvas = downscaleCanvas(canvas, 640);
+  const base = downscaleCanvas(canvasFromImage(img), DEFAULTS.maxSide);
+  const cropped = await cropWithFaceDetectorOrNull(base);
+  const candidates = [cropped || base];        // primero el recorte (si existe)
+  if (cropped) candidates.push(base);          // luego la imagen completa (por si el recorte falla)
 
-  const opts = new faceapi.TinyFaceDetectorOptions({
-    inputSize: DEFAULTS.detect.inputSize,
-    scoreThreshold: DEFAULTS.detect.scoreThreshold,
-  });
+  for (const canvas of candidates) {
+    // cascade: rápido -> más exhaustivo
+    for (let i = 0; i < DEFAULTS.inputSizes.length; i++) {
+      const inputSize = DEFAULTS.inputSizes[i];
+      const scoreTh = DEFAULTS.scoreThresholds[i];
 
-  const task = faceapi
-    .detectSingleFace(canvas, opts)
-    .withFaceLandmarks()
-    .withFaceDescriptor();
+      const opts = new faceapi.TinyFaceDetectorOptions({
+        inputSize,
+        scoreThreshold: scoreTh,
+      });
 
-  const det = await withTimeout(task, DEFAULTS.detectTimeoutMs, 'detección facial');
-  return det?.descriptor ? Array.from(det.descriptor) : null;
+      const task = faceapi
+        .detectSingleFace(canvas, opts)
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+
+      try {
+        const det = await withTimeout(task, DEFAULTS.detectTimeoutMs, 'detección facial');
+        if (det && det.descriptor) return Array.from(det.descriptor);
+      } catch (e) {
+        // si es timeout, probamos el siguiente intento/candidato
+      }
+    }
+  }
+
+  // no se pudo
+  return null;
 }
 
 // ---------- Vectores ----------
@@ -141,6 +192,7 @@ export function avgVectors(vectors) {
   for (let i = 0; i < len; i++) out[i] /= vectors.length;
   return out;
 }
+
 export function euclidean(a, b) {
   if (!a || !b || a.length !== b.length) return Infinity;
   let s = 0;
