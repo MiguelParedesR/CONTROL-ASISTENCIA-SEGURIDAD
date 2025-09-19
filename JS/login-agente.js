@@ -206,6 +206,28 @@ async function fetchUsuario(dni) {
   return data;
 }
 
+// Normaliza el descriptor que viene de BD (puede venir como string JSON o como array)
+function normalizeDescriptor(d) {
+  try {
+    let arr = d;
+    if (typeof d === "string") arr = JSON.parse(d);
+    if (!Array.isArray(arr)) return null;
+    const nums = arr.map((x) => Number(x)).filter((n) => Number.isFinite(n));
+    return nums.length ? nums : null;
+  } catch (_e) {
+    return null;
+  }
+}
+
+// Distancia mínima considerando espejo horizontal en X (por si cambia el flujo)
+function minDistWithMirror(a, b) {
+  const d1 = euclidean(a, b);
+  const mirrored = a.slice();
+  for (let i = 0; i < mirrored.length; i += 2) mirrored[i] = -mirrored[i]; // invierte X
+  const d2 = euclidean(mirrored, b);
+  return Math.min(d1, d2);
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   const btnValidar = $("#btnValidar");
   const btnIngresar = $("#btnIngresar");
@@ -278,7 +300,9 @@ document.addEventListener("DOMContentLoaded", () => {
         showStatus("❌ DNI no registrado.", "error");
         return;
       }
-      if (!usuario.face_descriptor) {
+
+      const stored = normalizeDescriptor(usuario.face_descriptor);
+      if (!stored || !stored.length) {
         rostroValidado = false; rostroFallido = true;
         if (btnIngresar) btnIngresar.disabled = true;
         if (btnIngresarPin) btnIngresarPin.disabled = false;
@@ -286,10 +310,22 @@ document.addEventListener("DOMContentLoaded", () => {
         showStatus("❌ Usuario sin vector facial. Use PIN o vuelva a registrar rostro.", "error");
         return;
       }
+      if (stored.length !== descLogin.length) {
+        console.warn("Longitudes distintas. login:", descLogin.length, "db:", stored.length);
+        rostroValidado = false; rostroFallido = true;
+        if (btnIngresar) btnIngresar.disabled = true;
+        if (btnIngresarPin) btnIngresarPin.disabled = false;
+        pinContainer?.classList.remove("hidden");
+        showStatus("❌ Vector facial incompatible con el formato actual. Vuelva a registrar el rostro.", "error");
+        return;
+      }
 
-      const dist = euclidean(descLogin, usuario.face_descriptor);
-      const TH = DEFAULTS.threshold; // ~0.28 por defecto
-      if (dist < TH) {
+      const dist = minDistWithMirror(descLogin, stored);
+      const HARD_TH = DEFAULTS.threshold || 0.28;
+      const SOFT_TH = Math.max(HARD_TH, 0.34); // un poquito más permisivo
+      console.log("[LoginFace] dist=", dist.toFixed(4), "TH(hard)=", HARD_TH, "TH(soft)=", SOFT_TH);
+
+      if (dist < SOFT_TH) {
         rostroValidado = true; rostroFallido = false;
         if (btnIngresar) btnIngresar.disabled = false;
         if (btnIngresarPin) btnIngresarPin.disabled = true;
