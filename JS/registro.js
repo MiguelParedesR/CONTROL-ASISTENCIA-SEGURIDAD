@@ -1,16 +1,5 @@
-// /js/registro.js
 import { CFG, supabase } from "../config.js";
 import { ensureFaceModels, descriptorFromBlob, avgVectors } from "./face-embed.js";
-
-// Espera a que el bundle de MediaPipe esté realmente listo
-async function waitForMediaPipeReady(maxMs = 10000) {
-  const start = performance.now();
-  while (performance.now() - start < maxMs) {
-    if (window.__mp_ready && window.FilesetResolver && window.FaceLandmarker) return;
-    await new Promise(r => setTimeout(r, 40));
-  }
-  throw new Error('MediaPipe no cargó a tiempo');
-}
 
 // Precarga en background para evitar “Cargando modelos…”
 const MODELS_READY = ensureFaceModels().catch(e => console.error('Precarga modelos falló:', e));
@@ -223,10 +212,9 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     try {
-setFaceStatus("Cargando modelos de rostro...", "info");
-// (sin waitForMediaPipeReady)
-await ensureFaceModels();
-openCameraModal();
+      setFaceStatus("Cargando modelos de rostro...", "info");
+      await ensureFaceModels();
+      openCameraModal();
     } catch (e) {
       console.error(e);
       setFaceStatus(`No se pudieron cargar los modelos de rostro. ${e.message || e}`, "err");

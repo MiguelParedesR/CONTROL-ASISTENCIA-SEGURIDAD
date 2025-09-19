@@ -1,16 +1,5 @@
-// /js/login-agente.js
 import { CFG, supabase } from "../config.js";
 import { ensureFaceModels, descriptorFromBlob, euclidean, DEFAULTS } from "./face-embed.js";
-
-// Espera a que el bundle de MediaPipe esté realmente listo
-async function waitForMediaPipeReady(maxMs = 10000) {
-  const start = performance.now();
-  while (performance.now() - start < maxMs) {
-    if (window.__mp_ready && window.FilesetResolver && window.FaceLandmarker) return;
-    await new Promise(r => setTimeout(r, 40));
-  }
-  throw new Error('MediaPipe no cargó a tiempo');
-}
 
 // Precarga en background (evita “Cargando modelos...” al pulsar)
 const MODELS_READY = ensureFaceModels().catch(e => console.error('Precarga modelos falló:', e));
@@ -249,12 +238,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!/^\d{8}$/.test(dni)) { showStatus("DNI inválido.", "error"); return; }
 
     try {
-showStatus("Cargando modelos...", "info");
-// (sin waitForMediaPipeReady)
-await ensureFaceModels();
+      showStatus("Cargando modelos...", "info");
+      await ensureFaceModels();
 
-showStatus("Abriendo cámara...", "info");
-openCameraModalLogin();
+      showStatus("Abriendo cámara...", "info");
+      openCameraModalLogin();
 
       const blob = await new Promise((resolve, reject) => {
         const onShot = (ev) => {
@@ -300,7 +288,7 @@ openCameraModalLogin();
       }
 
       const dist = euclidean(descLogin, usuario.face_descriptor);
-      const TH = DEFAULTS.threshold; // ~0.28 por defecto en MediaPipe-landmarks
+      const TH = DEFAULTS.threshold; // ~0.28 por defecto
       if (dist < TH) {
         rostroValidado = true; rostroFallido = false;
         if (btnIngresar) btnIngresar.disabled = false;

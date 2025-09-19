@@ -1,7 +1,6 @@
-// /js/face-embed.js
-// Embeddings faciales con MediaPipe Tasks.
-// Autocarga el bundle (primero local; luego varios CDNs/versions) y el modelo .task
-// (primero local; luego bucket oficial de Google). Sin TFJS ni face-api.
+// Embeddings faciales con MediaPipe Tasks (ES Modules).
+// Carga el paquete ESM desde CDN (sin vision_bundle.js) y usa un modelo local same-origin.
+// Mantiene API: DEFAULTS, ensureFaceModels(), descriptorFromBlob(), avgVectors(), euclidean().
 
 export const DEFAULTS = {
   threshold: 0.28,
@@ -10,95 +9,44 @@ export const DEFAULTS = {
 
 let _ready = null;
 let _landmarker = null;
-let _bundleLoaded = null;
+let _esmModule = null;
+let _wasmDir = null;
 
-const LOCAL_BUNDLE = "/libs/mediapipe/vision_bundle.js";
-const LOCAL_TASK   = "/libs/mediapipe/face_landmarker.task";
+// Modelo local (same-origin => sin CORS)
+const LOCAL_TASK = "/assets/models/face_landmarker.task";
 
-// Buckets oficiales de modelos (muy estables)
+// Buckets oficiales de modelos (fallback si el local no está)
 const GOOGLE_TASK_URLS = [
   // Float16
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
-  // Int8 (alternativa, por si float16 falla en HW viejo)
+  // Int8 (alternativa)
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/int8/latest/face_landmarker.task",
 ];
 
-// CDN candidates para el bundle UMD (intentamos varias versiones/hosts)
-const BUNDLE_SOURCES = [
-  LOCAL_BUNDLE,
-  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.js",
-  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.7/vision_bundle.js",
-  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js",
-  "https://unpkg.com/@mediapipe/tasks-vision@0.10.7/vision_bundle.js",
-  "https://unpkg.com/@mediapipe/tasks-vision@0.10.3/vision_bundle.js",
+// Candidatos ESM (robusto a caídas puntuales de CDN/versiones)
+const TASKS_VISION_ESM_CANDIDATES = [
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.7/+esm",
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.6/+esm",
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/+esm",
 ];
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-function loadScriptOnce(src, timeoutMs = 8000) {
-  return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = src;
-    s.defer = true;
-    s.crossOrigin = 'anonymous';
-    let done = false;
-    const cleanup = () => { if (t) clearTimeout(t); };
-    s.onload = () => { done = true; cleanup(); resolve(); };
-    s.onerror = () => { cleanup(); reject(new Error('Fallo al cargar: ' + src)); };
-    const t = setTimeout(() => {
-      if (!done) { reject(new Error('Timeout cargando: ' + src)); }
-    }, timeoutMs);
-    document.head.appendChild(s);
-  });
-}
-
-async function ensureMediaPipeBundle() {
-  if (window.FilesetResolver && window.FaceLandmarker) return; // ya está
-  if (!_bundleLoaded) {
-    _bundleLoaded = (async () => {
-      let lastErr = null;
-      for (const src of BUNDLE_SOURCES) {
-        try {
-          await loadScriptOnce(src, 9000);
-          // Verificar globals
-          if (window.FilesetResolver && window.FaceLandmarker) {
-            return;
-          }
-        } catch (e) {
-          lastErr = e;
-        }
-      }
-      throw lastErr || new Error("No se pudo cargar MediaPipe Tasks");
-    })();
-  }
-  return _bundleLoaded;
-}
-
-async function waitForGlobals(maxMs = 10000) {
-  const start = performance.now();
-  while (performance.now() - start < maxMs) {
-    if (window.FilesetResolver && window.FaceLandmarker) return;
-    await sleep(40);
-  }
-  throw new Error("MediaPipe Tasks no está disponible en la página");
-}
-
 async function pickModelUrl() {
-  // 1) Intenta local
+  // 1) Intentar local
   try {
-    // HEAD/GET para ver si existe localmente
     const res = await fetch(LOCAL_TASK, { method: "HEAD" });
     if (res.ok) return LOCAL_TASK;
   } catch (_) {}
-  // 2) Buckets oficiales de Google (muy estables)
+  // 2) Buckets oficiales de Google
   for (const url of GOOGLE_TASK_URLS) {
     try {
-      const res = await fetch(url, { method: "HEAD" });
+      const res = await fetch(url, { method: "HEAD", mode: "cors" });
       if (res.ok) return url;
     } catch (_) {}
   }
-  // 3) Si nada funcionó, último recurso: dejar que createFromOptions falle con local
+  // 3) Último recurso: local aunque falle (deja error claro en createFromOptions)
   return LOCAL_TASK;
 }
 
@@ -111,18 +59,35 @@ async function warmupLandmarker() {
   try { await _landmarker.detect(c); } catch (_) {}
 }
 
+async function importTasksVisionESM() {
+  if (_esmModule && _wasmDir) return { mod: _esmModule, wasmDir: _wasmDir };
+  let lastErr = null;
+  for (const url of TASKS_VISION_ESM_CANDIDATES) {
+    try {
+      const mod = await import(/* @vite-ignore */ url);
+      // Derivar el directorio WASM coherente con la versión importada
+      // Ej: ".../@mediapipe/tasks-vision@0.10.7/+esm" -> ".../@mediapipe/tasks-vision@0.10.7/wasm"
+      const wasmDir = url.replace("/+esm", "/wasm").replace("+esm", "wasm");
+      _esmModule = mod;
+      _wasmDir = wasmDir;
+      return { mod, wasmDir };
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error("No se pudo importar @mediapipe/tasks-vision como ESM.");
+}
+
 export async function ensureFaceModels() {
   if (_ready) return _ready;
   _ready = (async () => {
-    await ensureMediaPipeBundle();
-    await waitForGlobals(10000);
+    const { mod, wasmDir } = await importTasksVisionESM();
+    const { FilesetResolver, FaceLandmarker } = mod;
 
     const modelAssetPath = await pickModelUrl();
-    // fileset: aunque el bundle trae WASM embebido, esta llamada prepara workers y fetch
-    const base = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision"; // solo para resolver rutas WASM si hace falta
-    const fileset = await window.FilesetResolver.forVisionTasks(`${base}/wasm`);
+    const fileset = await FilesetResolver.forVisionTasks(wasmDir);
 
-    _landmarker = await window.FaceLandmarker.createFromOptions(fileset, {
+    _landmarker = await FaceLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath },
       runningMode: 'IMAGE',
       numFaces: 1,
@@ -150,7 +115,9 @@ function imgFromBlob(blob) {
 
 function canvasFromImage(img) {
   const targetW = 640, targetH = 480;
-  const ratio = (img.width || img.naturalWidth) / (img.height || img.naturalHeight);
+  const w0 = img.width || img.naturalWidth;
+  const h0 = img.height || img.naturalHeight;
+  const ratio = (w0 || 1) / (h0 || 1);
   let w = targetW, h = Math.round(targetW / ratio);
   if (h > targetH) { h = targetH; w = Math.round(targetH * ratio); }
   const c = document.createElement('canvas');
