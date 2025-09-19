@@ -12,7 +12,11 @@
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 
   <!-- ⚠️ face-api stack (compatibles entre sí) -->
+  <!-- TFJS core -->
   <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
+  <!-- Fallback de backend: WASM (plan B si WebGL no está disponible) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@3.21.0/dist/tf-backend-wasm.min.js"></script>
+  <!-- face-api.js -->
   <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
 
   <!-- Apunta a TUS pesos locales -->

@@ -1,21 +1,21 @@
 // Embeddings con face-api.js vía CDN (sin Human, sin npm)
+// Incluye: warmup, mayor timeout, downscale y fallback a WASM si WebGL no está.
 
-// Usa tus pesos locales si el HTML define window.FACEAPI_MODELS_URL, si no: /models/faceapi
 const FACEAPI_WEIGHTS =
   (typeof window !== 'undefined' && window.FACEAPI_MODELS_URL)
     ? window.FACEAPI_MODELS_URL
     : '/models/faceapi';
 
 export const DEFAULTS = {
-  threshold: 0.55,                 // umbral de match
-  tiny: { inputSize: 256, scoreThreshold: 0.6 }, // detector
-  timeoutMs: 8000,                 // timeout de detección
-  maxSide: 480                     // redimensionado previo
+  threshold: 0.55,
+  tiny: { inputSize: 224, scoreThreshold: 0.6 }, // más ligero que 256
+  timeoutMs: 20000,            // más tiempo para móviles y 1ª corrida
+  maxSide: 360                 // bajamos resolución aún más
 };
 
 let _modelsLoaded = null;
 
-// -------- Utils básicos --------
+// ---------- Utils ----------
 function imgFromBlob(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
@@ -55,40 +55,73 @@ function withTimeout(promise, ms = DEFAULTS.timeoutMs, label = 'detección') {
   ]).finally(() => clearTimeout(t));
 }
 
-// -------- Inicialización TFJS + modelos --------
+// ---------- Backend TFJS (WebGL ► WASM) ----------
 async function initTfBackend() {
   if (typeof tf === 'undefined') throw new Error('TensorFlow.js no está disponible');
-  try { await tf.setBackend('webgl'); } catch { /* fallback */ }
-  await tf.ready();
-  // warmup ligero
+
+  // Intenta WebGL
+  try {
+    if (tf.findBackendFactory && tf.findBackendFactory('webgl')) {
+      await tf.setBackend('webgl');
+      await tf.ready();
+    }
+  } catch (_) {}
+
+  // Si no quedó en webgl, intenta WASM (requiere <script tfjs-backend-wasm> en el HTML)
+  if (tf.getBackend() !== 'webgl' && tf.findBackendFactory && tf.findBackendFactory('wasm')) {
+    try {
+      await tf.setBackend('wasm');
+      await tf.ready();
+    } catch (_) {}
+  }
+
+  // warmup ligero del backend
   tf.tidy(() => tf.zeros([1, 16]).add(tf.scalar(1)));
 }
 
+// Warm-up de los grafos de face-api (compila kernels en la 1ª pasada)
+async function warmupFaceApi() {
+  const blank = document.createElement('canvas');
+  blank.width = 160; blank.height = 160;
+  try {
+    await faceapi
+      .detectAllFaces(blank, new faceapi.TinyFaceDetectorOptions(DEFAULTS.tiny))
+      .withFaceLandmarks()
+      .withFaceDescriptors();
+  } catch (_) {
+    // Si falla por no detectar nada, no pasa nada: ya activó compilación
+  }
+}
+
+// ---------- Carga de modelos ----------
 export async function ensureFaceModels() {
   if (_modelsLoaded) return _modelsLoaded;
   _modelsLoaded = (async () => {
     if (typeof faceapi === 'undefined') throw new Error('face-api.js no está disponible');
+
     await initTfBackend();
 
     const url = FACEAPI_WEIGHTS;
-    // Carga explícita de los 3 modelos
     await faceapi.nets.tinyFaceDetector.loadFromUri(url);
     await faceapi.nets.faceLandmark68Net.loadFromUri(url);
     await faceapi.nets.faceRecognitionNet.loadFromUri(url);
 
-    // Comprobación mínima
     if (!faceapi.nets.tinyFaceDetector.isLoaded) throw new Error('tinyFaceDetector no cargó');
     if (!faceapi.nets.faceLandmark68Net.isLoaded) throw new Error('faceLandmark68 no cargó');
     if (!faceapi.nets.faceRecognitionNet.isLoaded) throw new Error('faceRecognition no cargó');
+
+    // Primer “touch” a los modelos para compilar kernels antes de tu 1ª foto real
+    await warmupFaceApi();
 
     return true;
   })();
   return _modelsLoaded;
 }
 
-// -------- API pública --------
+// ---------- API ----------
 export async function descriptorFromBlob(blob) {
   await ensureFaceModels();
+
   const img = await imgFromBlob(blob);
   const canvas = downscaleCanvas(canvasFromImage(img), DEFAULTS.maxSide);
 
@@ -122,3 +155,4 @@ export function euclidean(a, b) {
   for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; }
   return Math.sqrt(s);
 }
+
