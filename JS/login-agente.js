@@ -1,6 +1,7 @@
 // /js/login-agente.js
 import { CFG, supabase } from "../config.js";
-import { ensureFaceModels, descriptorFromBlob, euclidean, DEFAULTS } from "./face-embed.js?v=6";
+import { ensureFaceModels, descriptorFromBlob, euclidean, DEFAULTS } from "./face-embed.js";
+
 // Espera a que el bundle de MediaPipe esté realmente listo
 async function waitForMediaPipeReady(maxMs = 10000) {
   const start = performance.now();
@@ -249,8 +250,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     try {
       showStatus("Cargando modelos...", "info");
-await waitForMediaPipeReady(10000);  // ⬅️ NUEVO
-await ensureFaceModels();            // ⬅️ LUEGO el modelo
+      await waitForMediaPipeReady(10000);  // espera bundle
+      await ensureFaceModels();            // carga modelo
 
       showStatus("Abriendo cámara...", "info");
       openCameraModalLogin();
@@ -299,7 +300,7 @@ await ensureFaceModels();            // ⬅️ LUEGO el modelo
       }
 
       const dist = euclidean(descLogin, usuario.face_descriptor);
-      const TH = DEFAULTS.threshold; // ~0.55 por defecto
+      const TH = DEFAULTS.threshold; // ~0.28 por defecto en MediaPipe-landmarks
       if (dist < TH) {
         rostroValidado = true; rostroFallido = false;
         if (btnIngresar) btnIngresar.disabled = false;

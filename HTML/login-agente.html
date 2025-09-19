@@ -10,15 +10,17 @@
   <!-- Optimiza acceso a CDN -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+
   <!-- Preload del modelo -->
   <link rel="preload"
         href="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm/face_landmarker.task"
         as="fetch" crossorigin>
 
-  <!-- ✅ MediaPipe Tasks bundle -->
+  <!-- Marca inicial: no listo -->
+  <script>window.__mp_ready = false;</script>
+  <!-- MediaPipe Tasks bundle: al cargar, marca listo -->
   <script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js"
           onload="window.__mp_ready = true"></script>
-  <script>window.__mp_ready = false;</script>
 </head>
 <body>
   <div class="login-container">
@@ -51,9 +53,9 @@
   <!-- Contenedor del modal de cámara -->
   <div id="camera-modal-root" aria-hidden="true"></div>
 
-  <!-- Fingerprint primero -->
+  <!-- Fingerprint -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
-  <!-- Guard (nivel /HTML) -->
+  <!-- Guard -->
   <script type="module" src="../js/guards/device-guard.js"></script>
   <!-- Tu JS -->
   <script type="module" src="../js/login-agente.js"></script>

@@ -1,6 +1,6 @@
 // /js/registro.js
 import { CFG, supabase } from "../config.js";
-import { ensureFaceModels, descriptorFromBlob, avgVectors } from "./face-embed.js?v=6";
+import { ensureFaceModels, descriptorFromBlob, avgVectors } from "./face-embed.js";
 
 // Espera a que el bundle de MediaPipe esté realmente listo
 async function waitForMediaPipeReady(maxMs = 10000) {
@@ -11,7 +11,6 @@ async function waitForMediaPipeReady(maxMs = 10000) {
   }
   throw new Error('MediaPipe no cargó a tiempo');
 }
-
 
 // Precarga en background para evitar “Cargando modelos…”
 const MODELS_READY = ensureFaceModels().catch(e => console.error('Precarga modelos falló:', e));
@@ -140,7 +139,7 @@ function openCameraModal() {
   const canvas = $("#camCanvas");
 
   async function start() {
-    // **IMPORTANTE**: limita resolución para acelerar todo
+    // **Importante**: limita resolución para acelerar todo
     state.stream = await navigator.mediaDevices.getUserMedia({
       video: {
         facingMode: "user",
@@ -223,16 +222,16 @@ document.addEventListener("DOMContentLoaded", () => {
       setFaceStatus("Primero ingresa un DNI válido (8 dígitos).", "warn");
       return;
     }
-  try {
-    setFaceStatus("Cargando modelos de rostro...", "info");
-    await waitForMediaPipeReady(10000);  // ⬅️ NUEVO
-    await ensureFaceModels();            // ⬅️ LUEGO el modelo
-    openCameraModal();
-  } catch (e) {
-    console.error(e);
-    setFaceStatus(`No se pudieron cargar los modelos de rostro. ${e.message || e}`, "err");
-  }
-});
+    try {
+      setFaceStatus("Cargando modelos de rostro...", "info");
+      await waitForMediaPipeReady(10000);  // espera bundle
+      await ensureFaceModels();            // carga modelo
+      openCameraModal();
+    } catch (e) {
+      console.error(e);
+      setFaceStatus(`No se pudieron cargar los modelos de rostro. ${e.message || e}`, "err");
+    }
+  });
 
   // Recibe las 3 fotos, calcula embeddings en paralelo y sube foto
   window.addEventListener("camera:done", async (ev) => {
@@ -242,7 +241,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     setFaceStatus("Procesando rostro...", "info");
     try {
-      // **IMPACTURBO**: procesa las 3 fotos EN PARALELO
       const results = await Promise.allSettled(blobs.map(b => descriptorFromBlob(b)));
       const descs = results
         .filter(r => r.status === 'fulfilled' && Array.isArray(r.value))
