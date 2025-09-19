@@ -249,12 +249,12 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!/^\d{8}$/.test(dni)) { showStatus("DNI inválido.", "error"); return; }
 
     try {
-      showStatus("Cargando modelos...", "info");
-      await waitForMediaPipeReady(10000);  // espera bundle
-      await ensureFaceModels();            // carga modelo
+showStatus("Cargando modelos...", "info");
+// (sin waitForMediaPipeReady)
+await ensureFaceModels();
 
-      showStatus("Abriendo cámara...", "info");
-      openCameraModalLogin();
+showStatus("Abriendo cámara...", "info");
+openCameraModalLogin();
 
       const blob = await new Promise((resolve, reject) => {
         const onShot = (ev) => {

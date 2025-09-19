@@ -1,19 +1,62 @@
 // /js/face-embed.js
-// Embeddings faciales con MediaPipe Tasks (sin TFJS / face-api).
-// Requiere en HTML, antes de tus módulos:
-//   <script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js"></script>
+// Embeddings faciales con MediaPipe Tasks, autoload del bundle (+ fallback de CDN).
+// Ya no necesitas incluir vision_bundle.js en el HTML: esto lo carga si hace falta.
 
 export const DEFAULTS = {
-  threshold: 0.28,   // subir a 0.30 si quieres ser menos estricto
-  timeoutMs: 8000,   // tope por imagen (ms)
+  threshold: 0.28,         // puedes subir a 0.30 si quieres ser menos estricto
+  timeoutMs: 8000,         // tope por imagen
 };
 
 let _ready = null;
 let _landmarker = null;
+let _bundleLoaded = null;
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-async function waitForMediaPipe(maxMs = 10000) {
+function loadScriptOnce(src, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.defer = true;
+    s.crossOrigin = 'anonymous';
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('Fallo al cargar: ' + src));
+    document.head.appendChild(s);
+    const t = setTimeout(() => reject(new Error('Timeout cargando: ' + src)), timeoutMs);
+    // limpiar el timeout cuando cargue o falle
+    s.addEventListener('load', () => clearTimeout(t));
+    s.addEventListener('error', () => clearTimeout(t));
+  });
+}
+
+async function ensureMediaPipeBundle() {
+  // ¿ya está inyectado por HTML u otra parte?
+  if (window.FilesetResolver && window.FaceLandmarker) return;
+
+  if (!_bundleLoaded) {
+    _bundleLoaded = (async () => {
+      // CDN principal (jsDelivr) + fallback (unpkg)
+      const SRC1 = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js';
+      const SRC2 = 'https://unpkg.com/@mediapipe/tasks-vision@0.10.3/vision_bundle.js';
+
+      try {
+        await loadScriptOnce(SRC1, 6000);
+      } catch (_) {
+        await loadScriptOnce(SRC2, 8000);
+      }
+
+      // comprobar que expuso los globales
+      if (!(window.FilesetResolver && window.FaceLandmarker)) {
+        throw new Error('MediaPipe bundle cargó pero no expuso APIs');
+      }
+      // opcional: marcar listo
+      window.__mp_ready = true;
+    })();
+  }
+  return _bundleLoaded;
+}
+
+async function waitForGlobals(maxMs = 10000) {
   const start = performance.now();
   while (performance.now() - start < maxMs) {
     if (window.FilesetResolver && window.FaceLandmarker) return;
@@ -23,18 +66,20 @@ async function waitForMediaPipe(maxMs = 10000) {
 }
 
 async function warmupLandmarker() {
-  // Pequeño “warmup” para que no falle la primera detección en móviles lentos
+  // warmup para evitar la “primera detección” lenta en móviles
   const c = document.createElement('canvas');
   c.width = 320; c.height = 240;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#000'; ctx.fillRect(0,0,320,240);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0,0,320,240);
   try { await _landmarker.detect(c); } catch (_) {}
 }
 
 export async function ensureFaceModels() {
   if (_ready) return _ready;
   _ready = (async () => {
-    await waitForMediaPipe(10000);
+    await ensureMediaPipeBundle();
+    await waitForGlobals(10000);
 
     const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3';
     const fileset = await window.FilesetResolver.forVisionTasks(`${base}/wasm`);
@@ -42,11 +87,10 @@ export async function ensureFaceModels() {
       baseOptions: { modelAssetPath: `${base}/wasm/face_landmarker.task` },
       runningMode: 'IMAGE',
       numFaces: 1,
-      minFaceDetectionConfidence: 0.15,   // relajado para móvil
-      minFacePresenceConfidence: 0.15,
-      minTrackingConfidence: 0.15,
+      minFaceDetectionConfidence: 0.12,
+      minFacePresenceConfidence: 0.12,
+      minTrackingConfidence: 0.12,
     });
-
     await warmupLandmarker();
     return true;
   })();
@@ -63,8 +107,9 @@ function imgFromBlob(blob) {
     img.src = url;
   });
 }
+
 function canvasFromImage(img) {
-  // Redimensiona a algo estable y rápido
+  // redimensiona a estable y rápido
   const targetW = 640, targetH = 480;
   const ratio = img.width / img.height;
   let w = targetW, h = Math.round(targetW / ratio);
@@ -74,6 +119,7 @@ function canvasFromImage(img) {
   c.getContext('2d').drawImage(img, 0, 0, w, h);
   return c;
 }
+
 function withTimeout(promise, ms, label='operación') {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(`Tiempo excedido en ${label}.`)), ms);
@@ -83,7 +129,7 @@ function withTimeout(promise, ms, label='operación') {
 
 // ---------- Landmarks → Descriptor ----------
 function landmarksToDescriptor(landmarks) {
-  // landmarks: array de {x,y,z} normalizados [0..1] por tamaño imagen
+  // landmarks: array de {x,y,z} normalizados [0..1]
   const xs = []; const ys = [];
   for (const p of landmarks) { xs.push(p.x); ys.push(p.y); }
   const meanX = xs.reduce((a,b)=>a+b,0)/xs.length;
@@ -128,6 +174,7 @@ export function avgVectors(vectors) {
   for (let i=0;i<len;i++) out[i] /= vectors.length;
   return out;
 }
+
 export function euclidean(a, b) {
   if (!a || !b || a.length !== b.length) return Infinity;
   let s = 0;

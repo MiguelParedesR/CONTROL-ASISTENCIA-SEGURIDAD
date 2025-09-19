@@ -223,10 +223,10 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     try {
-      setFaceStatus("Cargando modelos de rostro...", "info");
-      await waitForMediaPipeReady(10000);  // espera bundle
-      await ensureFaceModels();            // carga modelo
-      openCameraModal();
+setFaceStatus("Cargando modelos de rostro...", "info");
+// (sin waitForMediaPipeReady)
+await ensureFaceModels();
+openCameraModal();
     } catch (e) {
       console.error(e);
       setFaceStatus(`No se pudieron cargar los modelos de rostro. ${e.message || e}`, "err");
