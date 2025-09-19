@@ -1,4 +1,3 @@
-// /js/login-agente.js
 import { CFG, supabase } from "../config.js";
 import { ensureFaceModels, descriptorFromBlob, euclidean, DEFAULTS } from "./face-embed.js";
 
@@ -22,7 +21,7 @@ function showStatus(text = "", type = "info") {
   el.style.color = color; el.style.background = bg;
 }
 
-// ---------- Beep helper (Web Audio) ----------
+// ---------- Beep helper ----------
 let __audioCtx = null;
 async function playBeep(freq = 880, dur = 0.15, vol = 0.2) {
   try {
@@ -44,11 +43,9 @@ async function playBeep(freq = 880, dur = 0.15, vol = 0.2) {
 
 // ---------- Modal de cámara (1 foto) con autocaptura ----------
 function openCameraModalLogin() {
-  // Crea contenedor si no existe
   let root = document.getElementById("camera-modal-root");
   if (!root) { root = document.createElement("div"); root.id = "camera-modal-root"; document.body.appendChild(root); }
 
-  // Bloquear scroll del fondo (UX móvil)
   const prevOverflow = document.body.style.overflow;
   document.body.style.overflow = "hidden";
 
@@ -119,10 +116,8 @@ function openCameraModalLogin() {
       return;
     }
 
-    // Si FaceDetector no está disponible, dejamos solo captura manual
     if (!("FaceDetector" in window)) return;
 
-    // Iniciar detección periódica y countdown condicionado
     state.detector = new FaceDetector({ fastMode: true });
     const poll = async () => {
       if (!state.stream) return;
@@ -191,7 +186,7 @@ function openCameraModalLogin() {
           }
         }
       } catch (e) {
-        // Si la detección falla, no interrumpe el flujo; queda el botón manual
+        // ignora errores del FaceDetector; queda el botón manual
       }
 
       state.pollTimer = setTimeout(() => { state.rafId = requestAnimationFrame(poll); }, 250);
@@ -231,7 +226,6 @@ document.addEventListener("DOMContentLoaded", () => {
   if (pinContainer) pinContainer.classList.add("hidden");
   showStatus("Ingrese su DNI y valide su rostro.", "info");
 
-  // Botón Volver → a login.html (misma carpeta)
   btnVolver?.addEventListener("click", () => { window.location.href = "login.html"; });
 
   dniInput?.addEventListener("input", (e) => {
@@ -244,7 +238,7 @@ document.addEventListener("DOMContentLoaded", () => {
     showStatus(cleaned ? "DNI modificado. Valide el rostro." : "Ingrese su DNI.", cleaned ? "warn" : "info");
   });
 
-  // ------- Validar rostro con embeddings (sin CompreFace) -------
+  // ------- Validar rostro con embeddings -------
   btnValidar?.addEventListener("click", async () => {
     const dni = dniInput?.value.trim();
     if (!/^\d{8}$/.test(dni)) { showStatus("DNI inválido.", "error"); return; }
@@ -308,8 +302,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (btnIngresar) btnIngresar.disabled = false;
         if (btnIngresarPin) btnIngresarPin.disabled = true;
         pinContainer?.classList.add("hidden");
-        // Mostrar “similaridad” aproximada (100% = dist 0, 0% ~ dist 1)
-        const score = Math.max(0, 1 - dist); // heurístico solo informativo
+        const score = Math.max(0, 1 - dist);
         showStatus(`✅ Rostro válido (confianza ${(score*100).toFixed(1)}%).`, "success");
       } else {
         rostroValidado = false; rostroFallido = true;
