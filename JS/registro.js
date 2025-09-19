@@ -1,4 +1,3 @@
-// /js/registro.js
 import { CFG, supabase } from "../config.js";
 import { ensureFaceModels, descriptorFromBlob, avgVectors } from "./face-embed.js";
 
@@ -221,13 +220,12 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     try {
-      // Carga de modelos face-api (desde /models/faceapi)
       setFaceStatus("Cargando modelos de rostro...", "info");
       await ensureFaceModels();
       openCameraModal();
     } catch (e) {
       console.error(e);
-      setFaceStatus("No se pudieron cargar los modelos de rostro. Verifica /models/faceapi.", "err");
+      setFaceStatus("No se pudieron cargar los modelos de rostro.", "err");
     }
   });
 
@@ -239,9 +237,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     setFaceStatus("Procesando rostro...", "info");
     try {
-      // Calcula descriptor para cada foto y promedia
       const descs = [];
       for (const b of blobs) {
+        // Cada detección con timeout ya está en descriptorFromBlob()
         const d = await descriptorFromBlob(b);
         if (d) descs.push(d);
       }
@@ -301,7 +299,7 @@ document.addEventListener("DOMContentLoaded", () => {
         dni,
         nombre,
         empresa_id,
-        compreface_subject: dni,      // si ya no usas CompreFace, puedes remover esta columna
+        compreface_subject: dni,      // opcional: bórralo cuando retires por completo CompreFace
         foto_url: foto_url || null,
         face_descriptor: faceDescriptor, // <--- Embedding
       };
@@ -332,7 +330,3 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 // /js/registro.js
-
-// ---------- FIN DE ARCHIVO ----------
-// Los cambios relevantes empiezan en la línea 221
-// ---------- FIN DE ARCHIVO ----------

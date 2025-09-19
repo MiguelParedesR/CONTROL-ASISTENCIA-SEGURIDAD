@@ -1,71 +1,21 @@
-// /js/face-embed.js
-// face-api.js con pesos LOCALES, sin npm. Carga tfjs/face-api desde CDN si faltan.
+// Embeddings con face-api.js vía CDN (sin Human, sin npm)
 
-const TFJS_URL    = 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js';
-const FACEAPI_URL = 'https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js';
-
-// Ruta a los pesos: usa la global si existe; si no, intenta ../models/faceapi/ (desde /js/)
-const FACEAPI_WEIGHTS = (() => {
-  if (typeof window !== 'undefined' && window.FACEAPI_MODELS_URL) return window.FACEAPI_MODELS_URL;
-  try {
-    return new URL('../models/faceapi/', import.meta.url).href;
-  } catch {
-    return '../models/faceapi/'; // fallback relativo
-  }
-})();
+// Usa tus pesos locales si el HTML define window.FACEAPI_MODELS_URL, si no: /models/faceapi
+const FACEAPI_WEIGHTS =
+  (typeof window !== 'undefined' && window.FACEAPI_MODELS_URL)
+    ? window.FACEAPI_MODELS_URL
+    : '/models/faceapi';
 
 export const DEFAULTS = {
-  threshold: 0.55,
-  tiny: { inputSize: 256, scoreThreshold: 0.6 },
+  threshold: 0.55,                 // umbral de match
+  tiny: { inputSize: 256, scoreThreshold: 0.6 }, // detector
+  timeoutMs: 8000,                 // timeout de detección
+  maxSide: 480                     // redimensionado previo
 };
 
-let _libReady = null;
+let _modelsLoaded = null;
 
-function loadScript(src, timeoutMs = 15000) {
-  return new Promise((resolve, reject) => {
-    const exists = Array.from(document.scripts).find(s => s.src === src);
-    if (exists && exists.dataset.loaded === '1') return resolve(true);
-    if (exists) {
-      exists.addEventListener('load', () => resolve(true), { once: true });
-      exists.addEventListener('error', () => reject(new Error(`No se pudo cargar ${src}`)), { once: true });
-      return;
-    }
-    const s = document.createElement('script');
-    s.src = src;
-    s.defer = true;
-    s.crossOrigin = 'anonymous';
-    s.onload = () => { s.dataset.loaded = '1'; resolve(true); };
-    s.onerror = () => reject(new Error(`No se pudo cargar ${src}`));
-    document.head.appendChild(s);
-    setTimeout(() => reject(new Error(`Timeout cargando ${src}`)), timeoutMs);
-  });
-}
-
-async function ensureFaceApiLoaded() {
-  if (!(typeof window !== 'undefined' && window.tf)) {
-    await loadScript(TFJS_URL);
-  }
-  if (!(typeof window !== 'undefined' && window.faceapi)) {
-    await loadScript(FACEAPI_URL);
-  }
-}
-
-export async function ensureFaceModels() {
-  if (_libReady) return _libReady;
-  _libReady = (async () => {
-    await ensureFaceApiLoaded();
-    // Carga de pesos locales
-    await Promise.all([
-      faceapi.nets.tinyFaceDetector.loadFromUri(FACEAPI_WEIGHTS),
-      faceapi.nets.faceLandmark68Net.loadFromUri(FACEAPI_WEIGHTS),
-      faceapi.nets.faceRecognitionNet.loadFromUri(FACEAPI_WEIGHTS),
-    ]);
-    return true;
-  })();
-  return _libReady;
-}
-
-// ---- Utils imagen ----
+// -------- Utils básicos --------
 function imgFromBlob(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
@@ -75,6 +25,7 @@ function imgFromBlob(blob) {
     img.src = url;
   });
 }
+
 function canvasFromImage(img) {
   const c = document.createElement('canvas');
   c.width = img.naturalWidth || img.width || 0;
@@ -83,16 +34,73 @@ function canvasFromImage(img) {
   return c;
 }
 
-/** Devuelve Array<number> o null si no detecta rostro */
+function downscaleCanvas(src, maxSide = DEFAULTS.maxSide) {
+  const { width, height } = src;
+  const max = Math.max(width, height);
+  if (max <= maxSide) return src;
+  const scale = maxSide / max;
+  const w = Math.round(width * scale);
+  const h = Math.round(height * scale);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  c.getContext('2d').drawImage(src, 0, 0, w, h);
+  return c;
+}
+
+function withTimeout(promise, ms = DEFAULTS.timeoutMs, label = 'detección') {
+  let t;
+  return Promise.race([
+    promise,
+    new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`Tiempo excedido en ${label}`)), ms); })
+  ]).finally(() => clearTimeout(t));
+}
+
+// -------- Inicialización TFJS + modelos --------
+async function initTfBackend() {
+  if (typeof tf === 'undefined') throw new Error('TensorFlow.js no está disponible');
+  try { await tf.setBackend('webgl'); } catch { /* fallback */ }
+  await tf.ready();
+  // warmup ligero
+  tf.tidy(() => tf.zeros([1, 16]).add(tf.scalar(1)));
+}
+
+export async function ensureFaceModels() {
+  if (_modelsLoaded) return _modelsLoaded;
+  _modelsLoaded = (async () => {
+    if (typeof faceapi === 'undefined') throw new Error('face-api.js no está disponible');
+    await initTfBackend();
+
+    const url = FACEAPI_WEIGHTS;
+    // Carga explícita de los 3 modelos
+    await faceapi.nets.tinyFaceDetector.loadFromUri(url);
+    await faceapi.nets.faceLandmark68Net.loadFromUri(url);
+    await faceapi.nets.faceRecognitionNet.loadFromUri(url);
+
+    // Comprobación mínima
+    if (!faceapi.nets.tinyFaceDetector.isLoaded) throw new Error('tinyFaceDetector no cargó');
+    if (!faceapi.nets.faceLandmark68Net.isLoaded) throw new Error('faceLandmark68 no cargó');
+    if (!faceapi.nets.faceRecognitionNet.isLoaded) throw new Error('faceRecognition no cargó');
+
+    return true;
+  })();
+  return _modelsLoaded;
+}
+
+// -------- API pública --------
 export async function descriptorFromBlob(blob) {
   await ensureFaceModels();
   const img = await imgFromBlob(blob);
-  if (!img.width || !img.height) return null;
-  const canvas = canvasFromImage(img);
-  const det = await faceapi
-    .detectSingleFace(canvas, new faceapi.TinyFaceDetectorOptions(DEFAULTS.tiny))
-    .withFaceLandmarks()
-    .withFaceDescriptor();
+  const canvas = downscaleCanvas(canvasFromImage(img), DEFAULTS.maxSide);
+
+  const det = await withTimeout(
+    faceapi
+      .detectSingleFace(canvas, new faceapi.TinyFaceDetectorOptions(DEFAULTS.tiny))
+      .withFaceLandmarks()
+      .withFaceDescriptor(),
+    DEFAULTS.timeoutMs,
+    'detección facial'
+  );
+
   return det?.descriptor ? Array.from(det.descriptor) : null;
 }
 
