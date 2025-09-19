@@ -10,9 +10,15 @@
   <!-- Optimiza acceso a CDN -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+  <!-- Preload del modelo -->
+  <link rel="preload"
+        href="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm/face_landmarker.task"
+        as="fetch" crossorigin>
 
-  <!-- ✅ MediaPipe Tasks (detección + landmarks) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js"></script>
+  <!-- ✅ MediaPipe Tasks bundle -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js"
+          onload="window.__mp_ready = true"></script>
+  <script>window.__mp_ready = false;</script>
 </head>
 <body>
   <div class="registro-container" role="main" aria-labelledby="titulo-registro">
@@ -65,9 +71,11 @@
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
   <!-- Guard (nivel /HTML) -->
   <script type="module" src="../js/guards/device-guard.js"></script>
-  <!-- Tu JS (usa face-embed mediapipe) -->
-  <script type="module" src="../js/registro.js?v=7"></script>
+  <!-- Tu JS -->
+  <script type="module" src="../js/registro.js"></script>
 
   <noscript>Para registrar el rostro, habilita JavaScript en tu navegador.</noscript>
 </body>
 </html>
+
+

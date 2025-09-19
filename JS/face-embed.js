@@ -1,50 +1,59 @@
 // /js/face-embed.js
-// Detector & embedding 100% en navegador con MediaPipe Tasks (vision_bundle):
-// - Sin TFJS, sin face-api detector.
-// - Genera un vector facial a partir de 468 landmarks normalizados.
-// - Rápido y robusto en móviles.
-// Requiere en el HTML (ANTES de tus módulos):
+// Embeddings faciales con MediaPipe Tasks (sin TFJS / face-api).
+// Requiere en HTML, antes de tus módulos:
 //   <script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js"></script>
 
 export const DEFAULTS = {
-  threshold: 0.28,      // umbral recomendado para euclidean(descLogin, descDB)
-  timeoutMs: 6000,      // tope por imagen
+  threshold: 0.28,   // subir a 0.30 si quieres ser menos estricto
+  timeoutMs: 8000,   // tope por imagen (ms)
 };
 
+let _ready = null;
 let _landmarker = null;
-let _modelsReady = null;
 
-function withTimeout(promise, ms, label = 'operación') {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`Tiempo excedido en ${label}.`)), ms);
-    promise.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
-  });
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function waitForMediaPipe(maxMs = 10000) {
+  const start = performance.now();
+  while (performance.now() - start < maxMs) {
+    if (window.FilesetResolver && window.FaceLandmarker) return;
+    await sleep(40);
+  }
+  throw new Error('MediaPipe Tasks no está disponible en la página');
+}
+
+async function warmupLandmarker() {
+  // Pequeño “warmup” para que no falle la primera detección en móviles lentos
+  const c = document.createElement('canvas');
+  c.width = 320; c.height = 240;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#000'; ctx.fillRect(0,0,320,240);
+  try { await _landmarker.detect(c); } catch (_) {}
 }
 
 export async function ensureFaceModels() {
-  if (_modelsReady) return _modelsReady;
-  _modelsReady = (async () => {
-    if (typeof window === 'undefined' || !window.FilesetResolver || !window.FaceLandmarker) {
-      throw new Error('MediaPipe Tasks no está disponible en la página');
-    }
-    const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
-    const fileset = await window.FilesetResolver.forVisionTasks(base);
+  if (_ready) return _ready;
+  _ready = (async () => {
+    await waitForMediaPipe(10000);
+
+    const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3';
+    const fileset = await window.FilesetResolver.forVisionTasks(`${base}/wasm`);
     _landmarker = await window.FaceLandmarker.createFromOptions(fileset, {
-      baseOptions: {
-        modelAssetPath: `${base}/face_landmarker.task`,
-      },
+      baseOptions: { modelAssetPath: `${base}/wasm/face_landmarker.task` },
       runningMode: 'IMAGE',
       numFaces: 1,
-      minFaceDetectionConfidence: 0.3,
-      minFacePresenceConfidence: 0.3,
-      minTrackingConfidence: 0.3,
+      minFaceDetectionConfidence: 0.15,   // relajado para móvil
+      minFacePresenceConfidence: 0.15,
+      minTrackingConfidence: 0.15,
     });
+
+    await warmupLandmarker();
     return true;
   })();
-  return _modelsReady;
+  return _ready;
 }
 
-// Utilidades imagen
+// ---------- Utilidades imagen ----------
 function imgFromBlob(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
@@ -55,21 +64,26 @@ function imgFromBlob(blob) {
   });
 }
 function canvasFromImage(img) {
-  const c = document.createElement('canvas');
-  // fuerza tamaño razonable para móviles: mejora precisión
+  // Redimensiona a algo estable y rápido
   const targetW = 640, targetH = 480;
   const ratio = img.width / img.height;
   let w = targetW, h = Math.round(targetW / ratio);
   if (h > targetH) { h = targetH; w = Math.round(targetH * ratio); }
+  const c = document.createElement('canvas');
   c.width = w; c.height = h;
   c.getContext('2d').drawImage(img, 0, 0, w, h);
   return c;
 }
+function withTimeout(promise, ms, label='operación') {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`Tiempo excedido en ${label}.`)), ms);
+    promise.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
+  });
+}
 
-// Normaliza landmarks a un vector: traslación/escala-invariante
+// ---------- Landmarks → Descriptor ----------
 function landmarksToDescriptor(landmarks) {
-  // landmarks: array de {x,y,z} en [0,1] relativo a la imagen
-  // vector: centrado por media y escalado por distancia RMS al centro
+  // landmarks: array de {x,y,z} normalizados [0..1] por tamaño imagen
   const xs = []; const ys = [];
   for (const p of landmarks) { xs.push(p.x); ys.push(p.y); }
   const meanX = xs.reduce((a,b)=>a+b,0)/xs.length;
@@ -84,23 +98,22 @@ function landmarksToDescriptor(landmarks) {
     desc[i*2]   = nx[i] / rms;
     desc[i*2+1] = ny[i] / rms;
   }
-  // Devuelve Array<number> (para guardar en Supabase tal cual)
   return Array.from(desc);
 }
 
+// ---------- API principal ----------
 export async function descriptorFromBlob(blob) {
   await ensureFaceModels();
   const img = await imgFromBlob(blob);
   const canvas = canvasFromImage(img);
 
-  const detTask = _landmarker.detect(canvas);
-  const result = await withTimeout(detTask, DEFAULTS.timeoutMs, 'detección facial');
+  const task = _landmarker.detect(canvas);
+  const result = await withTimeout(task, DEFAULTS.timeoutMs, 'detección facial');
 
   const faces = result?.faceLandmarks;
   const f = faces && faces[0];
   if (!f || !f.length) return null;
 
-  // Generar descriptor robusto desde landmarks 2D normalizados
   return landmarksToDescriptor(f);
 }
 

@@ -2,6 +2,17 @@
 import { CFG, supabase } from "../config.js";
 import { ensureFaceModels, descriptorFromBlob, avgVectors } from "./face-embed.js?v=6";
 
+// Espera a que el bundle de MediaPipe esté realmente listo
+async function waitForMediaPipeReady(maxMs = 10000) {
+  const start = performance.now();
+  while (performance.now() - start < maxMs) {
+    if (window.__mp_ready && window.FilesetResolver && window.FaceLandmarker) return;
+    await new Promise(r => setTimeout(r, 40));
+  }
+  throw new Error('MediaPipe no cargó a tiempo');
+}
+
+
 // Precarga en background para evitar “Cargando modelos…”
 const MODELS_READY = ensureFaceModels().catch(e => console.error('Precarga modelos falló:', e));
 
