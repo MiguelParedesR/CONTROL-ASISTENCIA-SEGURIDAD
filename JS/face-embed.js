@@ -1,40 +1,90 @@
 // /js/face-embed.js
-// Embeddings faciales con MediaPipe Tasks (ESM).
-// - Descriptor mejorado: XYZ + alineación por PCA 2D + normalización RMS.
-// - Umbral adaptativo por usuario (para guardar en registro si hay columna).
-//
-// Requisitos en la página: cargar @mediapipe/tasks-vision como ESM (ya lo tienes)
-//   import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.7";
-// y NO cargar vision_bundle.js.
-//
-// Este archivo NO inserta <script> ni vision_bundle.js. Solo usa los globals que
-// la página crea con el import ESM (o con import() dinámico). Si no existen,
-// hace un import() dinámico como fallback.
+// ============================================================
+// Embeddings faciales con MediaPipe Tasks (UMD vision_bundle).
+// COMPATIBLE con producción:
+//  - Mantiene el descriptor usado en tu BBDD (XY centrado + normalizado RMS).
+//  - Carga robusta del bundle UMD (varios CDNs + local).
+//  - Arregla "promise.then is not a function" usando Promise.resolve().
+//  - Fallback: si no detecta en la imagen completa, intenta recortar con FaceDetector.
+//  - Umbral por defecto más estricto y utilidades de similitud.
+// ============================================================
 
 export const DEFAULTS = {
-  // Fallback conservador si no tenemos umbral por usuario en DB:
-  // Este valor funciona bien con el descriptor mejorado (XYZ+PCA+RMS)
-  // y suele separar intra-persona vs inter-persona.
-  threshold: 0.065,
+  // Más estricto que el inicial (~0.28). Mantiene compatibilidad y reduce falsos positivos.
+  threshold: 0.24,
   timeoutMs: 8000,
 };
 
-// Estado interno
 let _ready = null;
 let _landmarker = null;
+let _bundleLoaded = null;
 
-// Dónde están los binarios WASM (para FilesetResolver)
-const WASM_BASE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.7/wasm";
+const LOCAL_BUNDLE = "/libs/mediapipe/vision_bundle.js";
+const LOCAL_TASK   = "/assets/models/face_landmarker.task";
 
-// Modelo .task (local por defecto; si no existe, usa bucket oficial)
-const LOCAL_TASK = "/assets/models/face_landmarker.task";
+// Buckets oficiales de modelos
 const GOOGLE_TASK_URLS = [
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/int8/latest/face_landmarker.task",
 ];
 
+// Candidatos para el bundle UMD
+const BUNDLE_SOURCES = [
+  LOCAL_BUNDLE,
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.js",
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.7/vision_bundle.js",
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js",
+  "https://unpkg.com/@mediapipe/tasks-vision@0.10.7/vision_bundle.js",
+  "https://unpkg.com/@mediapipe/tasks-vision@0.10.3/vision_bundle.js",
+];
+
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function loadScriptOnce(src, timeoutMs = 9000) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.defer = true;
+    s.crossOrigin = 'anonymous';
+    let done = false;
+    const cleanup = () => { if (t) clearTimeout(t); };
+    s.onload = () => { done = true; cleanup(); resolve(); };
+    s.onerror = () => { cleanup(); reject(new Error('Fallo al cargar: ' + src)); };
+    const t = setTimeout(() => {
+      if (!done) { reject(new Error('Timeout cargando: ' + src)); }
+    }, timeoutMs);
+    document.head.appendChild(s);
+  });
+}
+
+async function ensureMediaPipeBundle() {
+  if (window.FilesetResolver && window.FaceLandmarker) return;
+  if (!_bundleLoaded) {
+    _bundleLoaded = (async () => {
+      let lastErr = null;
+      for (const src of BUNDLE_SOURCES) {
+        try {
+          await loadScriptOnce(src, 9000);
+          if (window.FilesetResolver && window.FaceLandmarker) return;
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      throw lastErr || new Error("No se pudo cargar MediaPipe Tasks (vision_bundle).");
+    })();
+  }
+  return _bundleLoaded;
+}
+
+async function waitForGlobals(maxMs = 10000) {
+  const start = performance.now();
+  while (performance.now() - start < maxMs) {
+    if (window.FilesetResolver && window.FaceLandmarker) return;
+    await sleep(40);
+  }
+  throw new Error("MediaPipe Tasks no está disponible en la página");
+}
 
 async function pickModelUrl() {
   try {
@@ -43,8 +93,8 @@ async function pickModelUrl() {
   } catch (_) {}
   for (const url of GOOGLE_TASK_URLS) {
     try {
-      const r = await fetch(url, { method: "HEAD" });
-      if (r.ok) return url;
+      const res = await fetch(url, { method: "HEAD" });
+      if (res.ok) return url;
     } catch (_) {}
   }
   return LOCAL_TASK;
@@ -55,40 +105,21 @@ async function warmupLandmarker() {
   c.width = 320; c.height = 240;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#000';
-  ctx.fillRect(0,0,c.width,c.height);
+  ctx.fillRect(0,0,320,240);
   try { await _landmarker.detect(c); } catch (_) {}
 }
 
-/**
- * Asegura que FaceLandmarker esté listo usando el import ESM
- * que tú ya haces en registro.html/login-agente.html. Si por alguna razón
- * no existen los globals, intenta un import() dinámico.
- */
 export async function ensureFaceModels() {
   if (_ready) return _ready;
   _ready = (async () => {
-    // Si la página ya importó el módulo ESM, tendremos estos globals:
-    let FaceLandmarker = window.FaceLandmarker;
-    let FilesetResolver = window.FilesetResolver;
-
-    // Fallback: import dinámico
-    if (!FaceLandmarker || !FilesetResolver) {
-      try {
-        const mod = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.7");
-        FaceLandmarker = mod.FaceLandmarker;
-        FilesetResolver = mod.FilesetResolver;
-        // Exponer (opcional) por si otros módulos en tu app lo usan
-        window.FaceLandmarker = FaceLandmarker;
-        window.FilesetResolver = FilesetResolver;
-      } catch (e) {
-        throw new Error("No se pudo importar tasks-vision ESM: " + (e?.message || e));
-      }
-    }
+    await ensureMediaPipeBundle();
+    await waitForGlobals(10000);
 
     const modelAssetPath = await pickModelUrl();
-    const fileset = await FilesetResolver.forVisionTasks(WASM_BASE);
+    const base = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision"; // para resolver WASM
+    const fileset = await window.FilesetResolver.forVisionTasks(`${base}/wasm`);
 
-    _landmarker = await FaceLandmarker.createFromOptions(fileset, {
+    _landmarker = await window.FaceLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath },
       runningMode: 'IMAGE',
       numFaces: 1,
@@ -120,9 +151,9 @@ function canvasFromImage(img) {
   const targetW = 640, targetH = 480;
   const w0 = img.width || img.naturalWidth || 640;
   const h0 = img.height || img.naturalHeight || 480;
-  const ratio = w0 / (h0 || 1);
-  let w = targetW, h = Math.round(targetW / (ratio || 1));
-  if (h > targetH) { h = targetH; w = Math.round(targetH * (ratio || 1)); }
+  const ratio = w0 / Math.max(1, h0);
+  let w = targetW, h = Math.round(targetW / ratio);
+  if (h > targetH) { h = targetH; w = Math.round(targetH * ratio); }
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   c.getContext('2d').drawImage(img, 0, 0, w, h);
@@ -136,102 +167,40 @@ function withTimeout(promise, ms, label='operación') {
   });
 }
 
-// ---------- Matemática y descriptores ----------
-/**
- * PCA 2D: devuelve el ángulo (radianes) del primer autovector respecto de +X.
- * Entrada: arrays nx[], ny[] ya centrados (sin media).
- */
-function pcaAngle2D(nx, ny) {
-  const n = nx.length || 1;
-  let sxx = 0, syy = 0, sxy = 0;
-  for (let i = 0; i < n; i++) {
-    const x = nx[i], y = ny[i];
-    sxx += x * x;
-    syy += y * y;
-    sxy += x * y;
-  }
-  // Matriz de covarianza (sin dividir por n, basta para dirección)
-  // [sxx sxy; sxy syy]
-  const a = sxx, b = sxy, d = syy;
-  const trace = a + d;
-  const delta = Math.sqrt((a - d) * (a - d) + 4 * b * b);
-  const lambda1 = (trace + delta) / 2;
-  // Eigenvector del mayor autovalor:
-  let vx = b, vy = lambda1 - a;
-  if (Math.abs(vx) < 1e-12 && Math.abs(vy) < 1e-12) {
-    // degenerado: escoger un eje por defecto
-    if (a >= d) { vx = 1; vy = 0; } else { vx = 0; vy = 1; }
-  }
-  const angle = Math.atan2(vy, vx); // dirección del autovector principal
-  return angle; // radianes
-}
-
-/**
- * landmarks → descriptor robusto (XYZ, alineado por PCA, normalizado RMS)
- */
+// ---------- Landmarks → Descriptor (FORMATO COMPATIBLE) ----------
 function landmarksToDescriptor(landmarks) {
-  const n = landmarks.length;
-  if (!n) return null;
-
-  // Medias
-  let mx = 0, my = 0, mz = 0;
-  for (let i = 0; i < n; i++) {
-    const p = landmarks[i];
-    mx += p.x; my += p.y; mz += (p.z || 0);
+  // landmarks: array de {x,y,z} normalizados [0..1]  (solo usamos XY)
+  const xs = []; const ys = [];
+  for (const p of landmarks) { xs.push(p.x); ys.push(p.y); }
+  const meanX = xs.reduce((a,b)=>a+b,0)/xs.length;
+  const meanY = ys.reduce((a,b)=>a+b,0)/ys.length;
+  const nx = xs.map(v => v - meanX);
+  const ny = ys.map(v => v - meanY);
+  let rms = 0;
+  for (let i=0;i<nx.length;i++) rms += nx[i]*nx[i] + ny[i]*ny[i];
+  rms = Math.sqrt(rms / nx.length) || 1;
+  const desc = new Float32Array(nx.length * 2);
+  for (let i=0;i<nx.length;i++) {
+    desc[i*2]   = nx[i] / rms;
+    desc[i*2+1] = ny[i] / rms;
   }
-  mx /= n; my /= n; mz /= n;
-
-  // Vectores centrados
-  const nx = new Array(n);
-  const ny = new Array(n);
-  const nz = new Array(n);
-  for (let i = 0; i < n; i++) {
-    const p = landmarks[i];
-    nx[i] = p.x - mx;
-    ny[i] = p.y - my;
-    nz[i] = (p.z || 0) - mz;
-  }
-
-  // Alineación: PCA 2D sobre (nx, ny). Rotamos para poner el 1er componente en +X.
-  const ang = pcaAngle2D(nx, ny);
-  const cosA = Math.cos(-ang), sinA = Math.sin(-ang); // rotación inversa
-  const rx = new Array(n);
-  const ry = new Array(n);
-  for (let i = 0; i < n; i++) {
-    const x = nx[i], y = ny[i];
-    rx[i] = x * cosA - y * sinA;
-    ry[i] = x * sinA + y * cosA;
-  }
-
-  // Normalización RMS en las 3 dimensiones combinadas
-  let s2 = 0;
-  for (let i = 0; i < n; i++) {
-    s2 += rx[i] * rx[i] + ry[i] * ry[i] + nz[i] * nz[i];
-  }
-  const rms = Math.sqrt((s2 / n) || 1e-9);
-  const out = new Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    out[i * 3] = rx[i] / rms;          // X'
-    out[i * 3 + 1] = ry[i] / rms;      // Y'
-    out[i * 3 + 2] = nz[i] / rms;      // Z'
-  }
-  return out;
+  return Array.from(desc);
 }
 
-// ---------- API principal ----------
-export async function descriptorFromBlob(blob) {
-  await ensureFaceModels();
-  const img = await imgFromBlob(blob);
-  const canvas = canvasFromImage(img);
+// ---------- Métricas ----------
+export function euclidean(a, b) {
+  if (!a || !b || a.length !== b.length) return Infinity;
+  let s = 0;
+  for (let i=0;i<a.length;i++) { const d = a[i]-b[i]; s += d*d; }
+  return Math.sqrt(s);
+}
 
-  const task = _landmarker.detect(canvas);
-  const result = await withTimeout(task, DEFAULTS.timeoutMs, 'detección facial');
-
-  const faces = result?.faceLandmarks;
-  const f = faces && faces[0];
-  if (!f || !f.length) return null;
-
-  return landmarksToDescriptor(f);
+export function cosineSim(a, b) {
+  if (!a || !b || a.length !== b.length) return -1;
+  let dot = 0, na = 0, nb = 0;
+  for (let i=0;i<a.length;i++) { const x=a[i], y=b[i]; dot += x*y; na += x*x; nb += y*y; }
+  const den = Math.sqrt(na)*Math.sqrt(nb) || 1e-12;
+  return dot/den;
 }
 
 export function avgVectors(vectors) {
@@ -246,14 +215,6 @@ export function avgVectors(vectors) {
   return out;
 }
 
-export function euclidean(a, b) {
-  if (!a || !b || a.length !== b.length) return Infinity;
-  let s = 0;
-  for (let i=0;i<a.length;i++) { const d = a[i]-b[i]; s += d*d; }
-  return Math.sqrt(s);
-}
-
-// Percentil simple (sin interpolación fina, suficiente para calibrar)
 function percentile(arr, p) {
   if (!arr?.length) return 0;
   const sorted = [...arr].sort((x,y)=>x-y);
@@ -261,31 +222,70 @@ function percentile(arr, p) {
   return sorted[idx];
 }
 
-/**
- * Calcula umbral adaptativo a partir de muestras (p.ej. 3 capturas).
- * Devuelve un número (threshold) pensado para usarse con el descriptor actual.
- */
 export function computeAdaptiveThreshold(samples) {
+  // Adaptado al descriptor XY (más “grande” que XYZ); rango razonable:
+  // Se calcula desde la dispersión intra-usuario durante el registro.
   if (!samples?.length) return DEFAULTS.threshold;
   const mean = avgVectors(samples);
   if (!mean) return DEFAULTS.threshold;
-
   const dists = samples.map(s => euclidean(s, mean)).filter(Number.isFinite);
   if (!dists.length) return DEFAULTS.threshold;
 
   const maxD = Math.max(...dists);
   const p90 = percentile(dists, 90);
   const base = Math.max(p90, maxD);
+  let th = base * 1.60 + 0.010;
 
-  // Margen multiplicativo y red de seguridad:
-  let th = base * 1.45 + 0.005;
-
-  // Clampear a un rango razonable para evitar umbrales peligrosos:
-  // (Estos valores nacen de testeos con el descriptor XYZ+PCA+RMS)
-  const MIN_TH = 0.03;
-  const MAX_TH = 0.20;
+  // Clamp más alto que XYZ por la escala:
+  const MIN_TH = 0.16;
+  const MAX_TH = 0.35;
   if (th < MIN_TH) th = MIN_TH;
   if (th > MAX_TH) th = MAX_TH;
 
   return th;
 }
+
+// ---------- Detección principal con fallback ----------
+export async function descriptorFromBlob(blob) {
+  await ensureFaceModels();
+  const img = await imgFromBlob(blob);
+  const canvas = canvasFromImage(img);
+
+  // Arreglo del "promise.then is not a function":
+  const task = Promise.resolve(_landmarker.detect(canvas));
+  const result = await withTimeout(task, DEFAULTS.timeoutMs, 'detección facial');
+
+  let faces = result?.faceLandmarks;
+  let f = faces && faces[0];
+  if (!f || !f.length) {
+    // Fallback: intentar recortar con FaceDetector (si existe)
+    if ("FaceDetector" in window) {
+      try {
+        const fd = new FaceDetector({ fastMode: true });
+        const found = await fd.detect(canvas);
+        const best = found?.[0];
+        if (best?.boundingBox) {
+          const bb = best.boundingBox;
+          const pad = Math.round(Math.max(bb.width, bb.height) * 0.35);
+          const x = Math.max(0, bb.x - pad);
+          const y = Math.max(0, bb.y - pad);
+          const w = Math.min(canvas.width - x, bb.width + pad*2);
+          const h = Math.min(canvas.height - y, bb.height + pad*2);
+
+          const c2 = document.createElement('canvas');
+          c2.width = w; c2.height = h;
+          c2.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
+
+          const result2 = await withTimeout(Promise.resolve(_landmarker.detect(c2)), DEFAULTS.timeoutMs, 'detección facial (recorte)');
+          const faces2 = result2?.faceLandmarks;
+          const f2 = faces2 && faces2[0];
+          if (f2 && f2.length) return landmarksToDescriptor(f2);
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  return landmarksToDescriptor(f);
+}
+// ============================================================
