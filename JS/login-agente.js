@@ -5,6 +5,13 @@
 //  - V2: face-api.js (robusto) usando foto_url como referencia (si CORS OK).
 // Si V2 no responde en ~6s, se abandona y se muestra PIN (sin colgar).
 // ============================================================
+// NUEVO: V3 ONNX
+import {
+ensureOnnxV3,
+onnxDescriptorFromBlob,
+onnxDescriptorFromUrl,
+onnxCosineSim,
+} from "./face-rec-v3-onnx.js";
 
 import { CFG, supabase } from "../config.js";
 import {
