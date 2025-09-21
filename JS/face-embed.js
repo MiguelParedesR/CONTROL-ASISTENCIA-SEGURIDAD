@@ -1,22 +1,26 @@
 // /js/face-embed.js
-// Embeddings faciales con MediaPipe Tasks (ESM) usando WASM local.
-// - Usa FilesetResolver.forVisionTasks apuntando a /libs/mediapipe/wasm.
+// Embeddings faciales con MediaPipe Tasks (ESM) usando WASM local con fallback a CDN.
 // - API: ensureFaceModels, descriptorFromBlob, avgVectors, euclidean, cosineSim, DEFAULTS.
 
 export const DEFAULTS = {
-  threshold: 0.28, // más bajo = más estricto (ej. 0.24–0.26), más alto = más permisivo (0.30)
+  threshold: 0.28,
   timeoutMs: 8000,
 };
 
-// Rutas locales
+// Rutas locales (lo que tú querías usar)
 const WASM_BASE_LOCAL = "/libs/mediapipe/wasm";
 const MODEL_PATH_LOCAL = "/assets/models/face_landmarker.task";
+
+// Fallbacks 100% funcionales (CDN oficiales)
+const WASM_BASE_CDN =
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.7/wasm";
+const MODEL_PATH_CDN =
+  "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
 let _initPromise = null;
 let _landmarker = null;
 let _fileset = null;
 
-// ---------- Utils ----------
 function toPromise(val) {
   return val && typeof val.then === "function" ? val : Promise.resolve(val);
 }
@@ -75,7 +79,6 @@ function canvasFromImage(img) {
   return c;
 }
 
-// landmarks: array de {x,y,z} [0..1] → vector normalizado (descriptor XY)
 function landmarksToDescriptor(landmarks) {
   const xs = [],
     ys = [];
@@ -107,7 +110,6 @@ async function warmupLandmarker() {
   } catch (_) {}
 }
 
-// ---------- Inicialización principal ----------
 export async function ensureFaceModels() {
   if (_initPromise) return _initPromise;
 
@@ -116,10 +118,33 @@ export async function ensureFaceModels() {
       "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.7"
     );
 
-    _fileset = await FilesetResolver.forVisionTasks(WASM_BASE_LOCAL);
+    // 1) Intento LOCAL
+    try {
+      _fileset = await FilesetResolver.forVisionTasks(WASM_BASE_LOCAL);
+      _landmarker = await FaceLandmarker.createFromOptions(_fileset, {
+        baseOptions: { modelAssetPath: MODEL_PATH_LOCAL, delegate: "CPU" },
+        runningMode: "IMAGE",
+        numFaces: 1,
+        minFaceDetectionConfidence: 0.12,
+        minFacePresenceConfidence: 0.12,
+        minTrackingConfidence: 0.12,
+        outputFaceBlendshapes: false,
+        outputFacialTransformationMatrixes: false,
+      });
+      await warmupLandmarker();
+      console.info("[V1] Usando modelos LOCAL");
+      return true;
+    } catch (eLocal) {
+      console.warn(
+        "[V1] Local falló, conmutando a CDN.",
+        eLocal?.message || eLocal
+      );
+    }
 
+    // 2) Fallback CDN (WASM y .task oficial)
+    _fileset = await FilesetResolver.forVisionTasks(WASM_BASE_CDN);
     _landmarker = await FaceLandmarker.createFromOptions(_fileset, {
-      baseOptions: { modelAssetPath: MODEL_PATH_LOCAL, delegate: "CPU" },
+      baseOptions: { modelAssetPath: MODEL_PATH_CDN, delegate: "CPU" },
       runningMode: "IMAGE",
       numFaces: 1,
       minFaceDetectionConfidence: 0.12,
@@ -128,15 +153,14 @@ export async function ensureFaceModels() {
       outputFaceBlendshapes: false,
       outputFacialTransformationMatrixes: false,
     });
-
     await warmupLandmarker();
+    console.info("[V1] Usando modelos CDN");
     return true;
   })();
 
   return _initPromise;
 }
 
-// ---------- API: blob → descriptor ----------
 export async function descriptorFromBlob(blob) {
   await ensureFaceModels();
   const img = await imgFromBlob(blob);
@@ -155,7 +179,6 @@ export async function descriptorFromBlob(blob) {
   return landmarksToDescriptor(f);
 }
 
-// ---------- Helpers de vectores ----------
 export function avgVectors(vectors) {
   if (!vectors?.length) return null;
   const len = vectors[0].length;
@@ -192,3 +215,4 @@ export function cosineSim(a, b) {
   nb = Math.sqrt(nb) || 1;
   return dot / (na * nb);
 }
+// Fin /js/face-embed.js
