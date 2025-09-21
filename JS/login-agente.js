@@ -2,8 +2,10 @@
 // ============================================================
 // Login de agente con múltiples motores y timeouts duros:
 //  - V1: MediaPipe Landmarker (rápido) contra face_descriptor (DB).
-//  - V2: face-api.js (robusto) usando foto_url como referencia (si CORS OK).
-//  - V3: ONNX (UltraFace + MobileFaceNet/ArcFace o SFace), WebGPU/WebGL/WASM.
+//  - V2: face-api.js (robusto) usando vector V2 de la BD si existe,
+//        o foto_url como referencia (si CORS OK).
+//  - V3: ONNX (UltraFace + SFace/MobileFaceNet) usando vector V3 de la BD
+//        si existe, y SOLO si falta usa foto_url como referencia.
 // Si V2+V3 no responden en ~4.5s, se abandona y se muestra PIN (sin colgar).
 // ============================================================
 
@@ -227,10 +229,13 @@ function openCameraModalLogin() {
 let rostroValidado = false;
 let rostroFallido = false;
 
+// Ahora también traemos face_descriptor_v3 y face_descriptor_v2
 async function fetchUsuario(dni) {
   const { data, error } = await supabase
     .from("usuarios")
-    .select("id, dni, nombre, foto_url, face_descriptor, face_threshold")
+    .select(
+      "id, dni, nombre, foto_url, face_descriptor, face_threshold, face_descriptor_v3, face_descriptor_v2"
+    )
     .eq("dni", dni)
     .maybeSingle();
   if (error) throw error;
@@ -318,7 +323,7 @@ document.addEventListener("DOMContentLoaded", () => {
         btnIngresarPin && (btnIngresarPin.disabled = false);
         pinContainer?.classList.remove("hidden");
         showStatus(
-          "❌ Usuario sin vector facial. Use PIN o vuelva a registrar rostro.",
+          "❌ Usuario sin vector facial (V1). Use PIN o vuelva a registrar rostro.",
           "error"
         );
         return;
@@ -355,58 +360,60 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      // ---- Verificación avanzada: V2 + V3 en paralelo (kill-switch) ----
+      // ---- Verificación avanzada: V3 (DB primero) + V2 (DB primero) en paralelo ----
       showStatus("Verificación avanzada…", "info");
 
       const ADV_MAX_MS = 4500;
-
       const advTask = (async () => {
-        // Arranque de V2/V3 sin bloquear al otro si falla
+        // Inicializar motores sin bloquear
+        const initV3 = ensureOnnxV3({ loadTimeoutMs: 3000 }).catch(
+          () => "V3_UNAVAIL"
+        );
         const initV2 = ensureFaceApi({
           timeoutMs: 3000,
           baseUrl: "/libs/faceapi/models",
         }).catch(() => "V2_UNAVAIL");
-        const initV3 = ensureOnnxV3({ loadTimeoutMs: 3000 }).catch(
-          () => "V3_UNAVAIL"
-        );
-        await Promise.allSettled([initV2, initV3]);
 
-        // Referencias (si hay foto_url y CORS)
-        const refV2P = (async () => {
-          try {
-            return usuario.foto_url
-              ? await faceApiDescriptorFromUrl(usuario.foto_url, 1200)
-              : null;
-          } catch {
-            return null;
-          }
-        })();
+        await Promise.allSettled([initV3, initV2]);
+
+        // --- REFERENCIAS (PRIORIDAD: BD) ---
+        // V3: usar vector de BD si existe; si no, intentar desde foto_url
         const refV3P = (async () => {
-          try {
-            return usuario.foto_url
-              ? await onnxDescriptorFromUrl(usuario.foto_url, 1200)
-              : null;
-          } catch {
-            return null;
+          if (
+            Array.isArray(usuario.face_descriptor_v3) &&
+            usuario.face_descriptor_v3.length
+          ) {
+            return usuario.face_descriptor_v3;
           }
+          if (usuario.foto_url) {
+            try {
+              return await onnxDescriptorFromUrl(usuario.foto_url, 1200);
+            } catch {
+              return null;
+            }
+          }
+          return null;
         })();
 
-        // Login embeddings (3 fotos)
-        const v2LoginP = (async () => {
-          try {
-            const rs = await Promise.allSettled(
-              blobs.map((b) => faceApiDescriptorFromBlob(b, 1200))
-            );
-            const vecs = rs
-              .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
-              .map((r) => r.value);
-            if (!vecs.length) return null;
-            return vecs.length === 1 ? vecs[0] : avgVectors(vecs);
-          } catch {
-            return null;
+        // V2: usar vector de BD si existe; si no, intentar desde foto_url
+        const refV2P = (async () => {
+          if (
+            Array.isArray(usuario.face_descriptor_v2) &&
+            usuario.face_descriptor_v2.length
+          ) {
+            return usuario.face_descriptor_v2;
           }
+          if (usuario.foto_url) {
+            try {
+              return await faceApiDescriptorFromUrl(usuario.foto_url, 1200);
+            } catch {
+              return null;
+            }
+          }
+          return null;
         })();
 
+        // --- LOGIN EMBEDDINGS (3 fotos) ---
         const v3LoginP = (async () => {
           try {
             const rs = await Promise.allSettled(
@@ -422,14 +429,34 @@ document.addEventListener("DOMContentLoaded", () => {
           }
         })();
 
-        const [refV2, refV3, descV2, descV3] = await Promise.all([
-          refV2P,
+        const v2LoginP = (async () => {
+          try {
+            const rs = await Promise.allSettled(
+              blobs.map((b) => faceApiDescriptorFromBlob(b, 1200))
+            );
+            const vecs = rs
+              .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
+              .map((r) => r.value);
+            if (!vecs.length) return null;
+            return vecs.length === 1 ? vecs[0] : avgVectors(vecs);
+          } catch {
+            return null;
+          }
+        })();
+
+        const [refV3, refV2, descV3, descV2] = await Promise.all([
           refV3P,
-          v2LoginP,
+          refV2P,
           v3LoginP,
+          v2LoginP,
         ]);
 
-        // Eval V2
+        // --- EVALUACIÓN ---
+        let okV3 = false;
+        if (refV3 && descV3) {
+          okV3 = onnxAccept(descV3, refV3);
+        }
+
         let okV2 = false;
         if (refV2 && descV2) {
           const d2 = faceApiDistance(descV2, refV2);
@@ -437,13 +464,7 @@ document.addEventListener("DOMContentLoaded", () => {
           okV2 = d2 < TH_V2;
         }
 
-        // Eval V3
-        let okV3 = false;
-        if (refV3 && descV3) {
-          okV3 = onnxAccept(descV3, refV3);
-        }
-
-        return okV2 || okV3;
+        return okV3 || okV2;
       })();
 
       const advResult = await raceTimeout(
@@ -553,3 +574,5 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 // FIN login-agente.js
+// ---------- FIN DE ARCHIVO ----------
+// /js/login-agente.js
