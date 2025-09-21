@@ -15,13 +15,21 @@ function showToast(message, type = "info") {
 }
 
 function setActiveTab(tabId) {
-  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-  document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
-  document.querySelector(`.tab-btn[data-tab="${tabId}"]`)?.classList.add("active");
+  document
+    .querySelectorAll(".tab-btn")
+    .forEach((b) => b.classList.remove("active"));
+  document
+    .querySelectorAll(".tab-panel")
+    .forEach((p) => p.classList.remove("active"));
+  document
+    .querySelector(`.tab-btn[data-tab="${tabId}"]`)
+    ?.classList.add("active");
   document.getElementById(tabId)?.classList.add("active");
 }
 
-function byId(id) { return document.getElementById(id); }
+function byId(id) {
+  return document.getElementById(id);
+}
 
 const state = {
   locales: [],
@@ -38,7 +46,10 @@ const state = {
  * Carga catálogos base
  * ======================= */
 async function loadLocales() {
-  const { data, error } = await supabase.from("locales").select("id,codigo,nombre").order("codigo");
+  const { data, error } = await supabase
+    .from("locales")
+    .select("id,codigo,nombre")
+    .order("codigo");
   if (error) {
     console.error("loadLocales()", error);
     showToast(`Error cargando locales: ${error.message || ""}`, "error");
@@ -49,7 +60,10 @@ async function loadLocales() {
 }
 
 async function loadPuestos(localId = null) {
-  let q = supabase.from("puestos_servicio").select("id,local_id,nombre,activo").order("nombre");
+  let q = supabase
+    .from("puestos_servicio")
+    .select("id,local_id,nombre,activo")
+    .order("nombre");
   if (localId) q = q.eq("local_id", localId);
   const { data, error } = await q;
   if (error) {
@@ -62,7 +76,10 @@ async function loadPuestos(localId = null) {
 }
 
 async function loadTurnos() {
-  const { data, error } = await supabase.from("turnos_base").select("id,codigo,hora_inicio,hora_fin").order("codigo");
+  const { data, error } = await supabase
+    .from("turnos_base")
+    .select("id,codigo,hora_inicio,hora_fin")
+    .order("codigo");
   if (error) {
     console.error("loadTurnos()", error);
     showToast(`Error cargando turnos: ${error.message || ""}`, "error");
@@ -91,7 +108,9 @@ function fillSelectLocales(selectEl, withAllOption = true) {
 
 function fillSelectPuestos(selectEl, localId, withAllOption = true) {
   if (!selectEl) return;
-  const filtered = localId ? state.puestos.filter(p => p.local_id === localId) : state.puestos;
+  const filtered = localId
+    ? state.puestos.filter((p) => p.local_id === localId)
+    : state.puestos;
   const opts = [];
   if (withAllOption) opts.push(`<option value="">Todos</option>`);
   if (!filtered.length) {
@@ -119,19 +138,19 @@ function fillSelectTurnos(selectEl, withAllOption = false) {
 }
 
 function localName(local_id) {
-  const l = state.locales.find(x => x.id === local_id);
+  const l = state.locales.find((x) => x.id === local_id);
   return l ? l.codigo : "N/A";
 }
 function puestoName(puesto_id) {
-  const p = state.puestos.find(x => x.id === puesto_id);
+  const p = state.puestos.find((x) => x.id === puesto_id);
   return p ? p.nombre : "N/A";
 }
 function turnoName(turno_id) {
-  const t = state.turnos.find(x => x.id === turno_id);
+  const t = state.turnos.find((x) => x.id === turno_id);
   return t ? t.codigo : "N/A";
 }
 function diaSemanaLabel(n) {
-  return ["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"][Number(n) || 0];
+  return ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"][Number(n) || 0];
 }
 
 /** =======================
@@ -147,20 +166,30 @@ async function renderPuestos() {
     tbody.innerHTML = `<tr><td colspan="4">Sin registros</td></tr>`;
     return;
   }
-  tbody.innerHTML = state.puestos.map(p => `
+  tbody.innerHTML = state.puestos
+    .map(
+      (p) => `
     <tr>
       <td>${localName(p.local_id)}</td>
       <td>${p.nombre}</td>
-      <td>${p.activo ? '<span class="badge ok">Sí</span>' : '<span class="badge off">No</span>'}</td>
+      <td>${
+        p.activo
+          ? '<span class="badge ok">Sí</span>'
+          : '<span class="badge off">No</span>'
+      }</td>
       <td>
         <button class="btn" data-action="edit" data-id="${p.id}">Editar</button>
-        <button class="btn" data-action="del" data-id="${p.id}">Eliminar</button>
+        <button class="btn" data-action="del" data-id="${
+          p.id
+        }">Eliminar</button>
       </td>
     </tr>
-  `).join("");
+  `
+    )
+    .join("");
 
   // Actions
-  tbody.querySelectorAll("button[data-action]").forEach(btn => {
+  tbody.querySelectorAll("button[data-action]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = btn.getAttribute("data-id");
       const action = btn.getAttribute("data-action");
@@ -178,7 +207,7 @@ function openModalPuesto(id = null) {
   fillSelectLocales(byId("mp_local"), false);
 
   if (id) {
-    const p = state.puestos.find(x => x.id === id);
+    const p = state.puestos.find((x) => x.id === id);
     if (!p) return;
     byId("mp_local").value = p.local_id;
     byId("mp_nombre").value = p.nombre;
@@ -206,13 +235,21 @@ async function savePuesto() {
       .from("puestos_servicio")
       .update({ local_id, nombre, activo })
       .eq("id", state.editPuestoId);
-    if (error) { console.error(error); showToast(`Error actualizando puesto: ${error.message || ""}`, "error"); return; }
+    if (error) {
+      console.error(error);
+      showToast(`Error actualizando puesto: ${error.message || ""}`, "error");
+      return;
+    }
     showToast("Puesto actualizado", "success");
   } else {
     const { error } = await supabase
       .from("puestos_servicio")
       .insert([{ local_id, nombre, activo }]);
-    if (error) { console.error(error); showToast(`Error creando puesto: ${error.message || ""}`, "error"); return; }
+    if (error) {
+      console.error(error);
+      showToast(`Error creando puesto: ${error.message || ""}`, "error");
+      return;
+    }
     showToast("Puesto creado", "success");
   }
 
@@ -225,9 +262,21 @@ async function savePuesto() {
 }
 
 async function deletePuesto(id) {
-  if (!confirm("¿Eliminar este puesto? (también eliminará reglas/dotaciones vinculadas)")) return;
-  const { error } = await supabase.from("puestos_servicio").delete().eq("id", id);
-  if (error) { console.error(error); showToast(`No se pudo eliminar: ${error.message || ""}`, "error"); return; }
+  if (
+    !confirm(
+      "¿Eliminar este puesto? (también eliminará reglas/dotaciones vinculadas)"
+    )
+  )
+    return;
+  const { error } = await supabase
+    .from("puestos_servicio")
+    .delete()
+    .eq("id", id);
+  if (error) {
+    console.error(error);
+    showToast(`No se pudo eliminar: ${error.message || ""}`, "error");
+    return;
+  }
   showToast("Puesto eliminado", "success");
   await renderPuestos();
 }
@@ -236,8 +285,11 @@ async function deletePuesto(id) {
  * REGLAS: Listar / Crear / Editar / Eliminar
  * ======================= */
 async function renderReglas() {
-  let q = supabase.from("reglas_horario_puesto")
-    .select("id,puesto_id,dia_semana,turno_base_id,horas_programadas,requiere_sustento_anticipada");
+  let q = supabase
+    .from("reglas_horario_puesto")
+    .select(
+      "id,puesto_id,dia_semana,turno_base_id,horas_programadas,requiere_sustento_anticipada"
+    );
 
   const localId = byId("filtroLocalReglas").value || "";
   const puestoId = byId("filtroPuestoReglas").value || "";
@@ -245,7 +297,9 @@ async function renderReglas() {
   if (puestoId) {
     q = q.eq("puesto_id", puestoId);
   } else if (localId) {
-    const puestosFiltrados = state.puestos.filter(p => p.local_id === localId).map(p => p.id);
+    const puestosFiltrados = state.puestos
+      .filter((p) => p.local_id === localId)
+      .map((p) => p.id);
     if (puestosFiltrados.length) q = q.in("puesto_id", puestosFiltrados);
     else {
       // No hay puestos para ese local → lista vacía
@@ -256,7 +310,11 @@ async function renderReglas() {
   }
 
   const { data, error } = await q;
-  if (error) { console.error(error); showToast(`Error cargando reglas: ${error.message || ""}`, "error"); return; }
+  if (error) {
+    console.error(error);
+    showToast(`Error cargando reglas: ${error.message || ""}`, "error");
+    return;
+  }
   state.reglas = data || [];
 
   const tbody = byId("tbodyReglas");
@@ -265,9 +323,10 @@ async function renderReglas() {
     return;
   }
 
-  tbody.innerHTML = state.reglas.map(r => {
-    const p = state.puestos.find(px => px.id === r.puesto_id);
-    return `
+  tbody.innerHTML = state.reglas
+    .map((r) => {
+      const p = state.puestos.find((px) => px.id === r.puesto_id);
+      return `
     <tr>
       <td>${localName(p?.local_id)}</td>
       <td>${puestoName(r.puesto_id)}</td>
@@ -277,12 +336,15 @@ async function renderReglas() {
       <td>${r.requiere_sustento_anticipada ? "Sí" : "No"}</td>
       <td>
         <button class="btn" data-action="edit" data-id="${r.id}">Editar</button>
-        <button class="btn" data-action="del" data-id="${r.id}">Eliminar</button>
+        <button class="btn" data-action="del" data-id="${
+          r.id
+        }">Eliminar</button>
       </td>
     </tr>`;
-  }).join("");
+    })
+    .join("");
 
-  tbody.querySelectorAll("button[data-action]").forEach(btn => {
+  tbody.querySelectorAll("button[data-action]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = btn.getAttribute("data-id");
       const action = btn.getAttribute("data-action");
@@ -309,9 +371,9 @@ function openModalRegla(id = null) {
   fillSelectTurnos(byId("mr_turno"));
 
   if (id) {
-    const r = state.reglas.find(x => x.id === id);
+    const r = state.reglas.find((x) => x.id === id);
     if (!r) return;
-    const p = state.puestos.find(x => x.id === r.puesto_id);
+    const p = state.puestos.find((x) => x.id === r.puesto_id);
     byId("mr_local").value = p?.local_id || "";
     fillSelectPuestos(byId("mr_puesto"), p?.local_id || "", false);
     byId("mr_puesto").value = r.puesto_id;
@@ -347,15 +409,37 @@ async function saveRegla() {
   if (state.editReglaId) {
     const { error } = await supabase
       .from("reglas_horario_puesto")
-      .update({ puesto_id, dia_semana, turno_base_id, horas_programadas, requiere_sustento_anticipada })
+      .update({
+        puesto_id,
+        dia_semana,
+        turno_base_id,
+        horas_programadas,
+        requiere_sustento_anticipada,
+      })
       .eq("id", state.editReglaId);
-    if (error) { console.error(error); showToast(`Error actualizando regla: ${error.message || ""}`, "error"); return; }
+    if (error) {
+      console.error(error);
+      showToast(`Error actualizando regla: ${error.message || ""}`, "error");
+      return;
+    }
     showToast("Regla actualizada", "success");
   } else {
     const { error } = await supabase
       .from("reglas_horario_puesto")
-      .insert([{ puesto_id, dia_semana, turno_base_id, horas_programadas, requiere_sustento_anticipada }]);
-    if (error) { console.error(error); showToast(`Error creando regla: ${error.message || ""}`, "error"); return; }
+      .insert([
+        {
+          puesto_id,
+          dia_semana,
+          turno_base_id,
+          horas_programadas,
+          requiere_sustento_anticipada,
+        },
+      ]);
+    if (error) {
+      console.error(error);
+      showToast(`Error creando regla: ${error.message || ""}`, "error");
+      return;
+    }
     showToast("Regla creada", "success");
   }
 
@@ -365,8 +449,15 @@ async function saveRegla() {
 
 async function deleteRegla(id) {
   if (!confirm("¿Eliminar esta regla?")) return;
-  const { error } = await supabase.from("reglas_horario_puesto").delete().eq("id", id);
-  if (error) { console.error(error); showToast(`No se pudo eliminar: ${error.message || ""}`, "error"); return; }
+  const { error } = await supabase
+    .from("reglas_horario_puesto")
+    .delete()
+    .eq("id", id);
+  if (error) {
+    console.error(error);
+    showToast(`No se pudo eliminar: ${error.message || ""}`, "error");
+    return;
+  }
   showToast("Regla eliminada", "success");
   await renderReglas();
 }
@@ -376,14 +467,18 @@ async function deleteRegla(id) {
  * ======================= */
 async function renderDotacion() {
   // 👇 OJO: usamos cantidad_agentes (nombre real en DB)
-  let q = supabase.from("dotaciones_turno").select("id,puesto_id,turno_base_id,cantidad_agentes");
+  let q = supabase
+    .from("dotaciones_turno")
+    .select("id,puesto_id,turno_base_id,cantidad_agentes");
   const localId = byId("filtroLocalDotacion").value || "";
   const puestoId = byId("filtroPuestoDotacion").value || "";
 
   if (puestoId) {
     q = q.eq("puesto_id", puestoId);
   } else if (localId) {
-    const puestosFiltrados = state.puestos.filter(p => p.local_id === localId).map(p => p.id);
+    const puestosFiltrados = state.puestos
+      .filter((p) => p.local_id === localId)
+      .map((p) => p.id);
     if (puestosFiltrados.length) q = q.in("puesto_id", puestosFiltrados);
     else {
       const tbody = byId("tbodyDotacion");
@@ -397,7 +492,8 @@ async function renderDotacion() {
     console.error("renderDotacion()", error);
     showToast(`Error cargando dotación: ${error.message || ""}`, "error");
     const tbody = byId("tbodyDotacion");
-    if (tbody) tbody.innerHTML = `<tr><td colspan="5">Error cargando dotación</td></tr>`;
+    if (tbody)
+      tbody.innerHTML = `<tr><td colspan="5">Error cargando dotación</td></tr>`;
     return;
   }
   state.dotaciones = data || [];
@@ -408,9 +504,10 @@ async function renderDotacion() {
     return;
   }
 
-  tbody.innerHTML = state.dotaciones.map(d => {
-    const p = state.puestos.find(px => px.id === d.puesto_id);
-    return `
+  tbody.innerHTML = state.dotaciones
+    .map((d) => {
+      const p = state.puestos.find((px) => px.id === d.puesto_id);
+      return `
     <tr>
       <td>${localName(p?.local_id)}</td>
       <td>${puestoName(d.puesto_id)}</td>
@@ -418,12 +515,15 @@ async function renderDotacion() {
       <td>${d.cantidad_agentes}</td>
       <td>
         <button class="btn" data-action="edit" data-id="${d.id}">Editar</button>
-        <button class="btn" data-action="del" data-id="${d.id}">Eliminar</button>
+        <button class="btn" data-action="del" data-id="${
+          d.id
+        }">Eliminar</button>
       </td>
     </tr>`;
-  }).join("");
+    })
+    .join("");
 
-  tbody.querySelectorAll("button[data-action]").forEach(btn => {
+  tbody.querySelectorAll("button[data-action]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = btn.getAttribute("data-id");
       const action = btn.getAttribute("data-action");
@@ -441,7 +541,9 @@ function refreshDotacionFilters() {
 
 function openModalDotacion(id = null) {
   state.editDotacionId = id;
-  byId("tituloModalDotacion").textContent = id ? "Editar Dotación" : "Nueva Dotación";
+  byId("tituloModalDotacion").textContent = id
+    ? "Editar Dotación"
+    : "Nueva Dotación";
 
   fillSelectLocales(byId("md_local"), false);
   const locDefault = byId("md_local").value;
@@ -449,9 +551,9 @@ function openModalDotacion(id = null) {
   fillSelectTurnos(byId("md_turno"));
 
   if (id) {
-    const d = state.dotaciones.find(x => x.id === id);
+    const d = state.dotaciones.find((x) => x.id === id);
     if (!d) return;
-    const p = state.puestos.find(x => x.id === d.puesto_id);
+    const p = state.puestos.find((x) => x.id === d.puesto_id);
     byId("md_local").value = p?.local_id || "";
     fillSelectPuestos(byId("md_puesto"), p?.local_id || "", false);
     byId("md_puesto").value = d.puesto_id;
@@ -483,13 +585,21 @@ async function saveDotacion() {
       .from("dotaciones_turno")
       .update({ puesto_id, turno_base_id, cantidad_agentes }) // ✅
       .eq("id", state.editDotacionId);
-    if (error) { console.error(error); showToast(`Error actualizando dotación: ${error.message || ""}`, "error"); return; }
+    if (error) {
+      console.error(error);
+      showToast(`Error actualizando dotación: ${error.message || ""}`, "error");
+      return;
+    }
     showToast("Dotación actualizada", "success");
   } else {
     const { error } = await supabase
       .from("dotaciones_turno")
       .insert([{ puesto_id, turno_base_id, cantidad_agentes }]); // ✅
-    if (error) { console.error(error); showToast(`Error creando dotación: ${error.message || ""}`, "error"); return; }
+    if (error) {
+      console.error(error);
+      showToast(`Error creando dotación: ${error.message || ""}`, "error");
+      return;
+    }
     showToast("Dotación creada", "success");
   }
 
@@ -500,8 +610,15 @@ async function saveDotacion() {
 // ✅ Faltaba esta función
 async function deleteDotacion(id) {
   if (!confirm("¿Eliminar esta dotación?")) return;
-  const { error } = await supabase.from("dotaciones_turno").delete().eq("id", id);
-  if (error) { console.error(error); showToast(`No se pudo eliminar: ${error.message || ""}`, "error"); return; }
+  const { error } = await supabase
+    .from("dotaciones_turno")
+    .delete()
+    .eq("id", id);
+  if (error) {
+    console.error(error);
+    showToast(`No se pudo eliminar: ${error.message || ""}`, "error");
+    return;
+  }
   showToast("Dotación eliminada", "success");
   await renderDotacion();
 }
@@ -510,7 +627,7 @@ async function deleteDotacion(id) {
  * Handlers comunes
  * ======================= */
 function wireTabButtons() {
-  document.querySelectorAll(".tab-btn").forEach(btn => {
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       setActiveTab(btn.dataset.tab);
     });
@@ -520,17 +637,25 @@ function wireTabButtons() {
 function wireModals() {
   // Puestos
   byId("btnNuevoPuesto").addEventListener("click", () => openModalPuesto(null));
-  byId("mp_cancelar").addEventListener("click", () => byId("modalPuesto").classList.add("hidden"));
+  byId("mp_cancelar").addEventListener("click", () =>
+    byId("modalPuesto").classList.add("hidden")
+  );
   byId("mp_guardar").addEventListener("click", savePuesto);
 
   // Reglas
   byId("btnNuevaRegla").addEventListener("click", () => openModalRegla(null));
-  byId("mr_cancelar").addEventListener("click", () => byId("modalRegla").classList.add("hidden"));
+  byId("mr_cancelar").addEventListener("click", () =>
+    byId("modalRegla").classList.add("hidden")
+  );
   byId("mr_guardar").addEventListener("click", saveRegla);
 
   // Dotación
-  byId("btnNuevaDotacion").addEventListener("click", () => openModalDotacion(null));
-  byId("md_cancelar").addEventListener("click", () => byId("modalDotacion").classList.add("hidden"));
+  byId("btnNuevaDotacion").addEventListener("click", () =>
+    openModalDotacion(null)
+  );
+  byId("md_cancelar").addEventListener("click", () =>
+    byId("modalDotacion").classList.add("hidden")
+  );
   byId("md_guardar").addEventListener("click", saveDotacion);
 
   // Selects dependientes (Reglas, Dotación)
@@ -541,11 +666,19 @@ function wireModals() {
     fillSelectPuestos(byId("md_puesto"), byId("md_local").value, false);
   });
   byId("filtroLocalReglas").addEventListener("change", async () => {
-    fillSelectPuestos(byId("filtroPuestoReglas"), byId("filtroLocalReglas").value, true);
+    fillSelectPuestos(
+      byId("filtroPuestoReglas"),
+      byId("filtroLocalReglas").value,
+      true
+    );
     await renderReglas();
   });
   byId("filtroLocalDotacion").addEventListener("change", async () => {
-    fillSelectPuestos(byId("filtroPuestoDotacion"), byId("filtroLocalDotacion").value, true);
+    fillSelectPuestos(
+      byId("filtroPuestoDotacion"),
+      byId("filtroLocalDotacion").value,
+      true
+    );
     await renderDotacion();
   });
 }
@@ -577,8 +710,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   fillSelectLocales(byId("md_local"), false);
 
   await loadPuestos();
-  fillSelectPuestos(byId("filtroPuestoReglas"), byId("filtroLocalReglas").value || null, true);
-  fillSelectPuestos(byId("filtroPuestoDotacion"), byId("filtroLocalDotacion").value || null, true);
+  fillSelectPuestos(
+    byId("filtroPuestoReglas"),
+    byId("filtroLocalReglas").value || null,
+    true
+  );
+  fillSelectPuestos(
+    byId("filtroPuestoDotacion"),
+    byId("filtroLocalDotacion").value || null,
+    true
+  );
   fillSelectPuestos(byId("mr_puesto"), byId("mr_local").value || null, false);
   fillSelectPuestos(byId("md_puesto"), byId("md_local").value || null, false);
 
