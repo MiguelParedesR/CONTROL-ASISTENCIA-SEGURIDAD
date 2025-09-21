@@ -1,9 +1,9 @@
 // /js/login-agente.js
 // ============================================================
-// Login de agente con doble motor de validación, sin columnas nuevas:
-//  - V1: tu descriptor XY (MediaPipe Landmarker) -> rápido / compatible.
-//  - V2 fallback: face-api.js (TFJS) 128D -> robusto (NO guarda en DB).
-// Mantiene flujos PIN, UI, y agrega logs/estados claros.
+// Login de agente con doble motor de validación y timeouts duros:
+//  - V1: MediaPipe Landmarker (rápido) contra face_descriptor (DB).
+//  - V2: face-api.js (robusto) usando foto_url como referencia (si CORS OK).
+// Si V2 no responde en ~6s, se abandona y se muestra PIN (sin colgar).
 // ============================================================
 
 import { CFG, supabase } from "../config.js";
@@ -48,7 +48,7 @@ function showStatus(text = "", type = "info") {
   el.style.color = color; el.style.background = bg;
 }
 
-// ---- Sonidito ----
+// ---- Beep ----
 let __audioCtx = null;
 async function playBeep(freq = 880, dur = 0.15, vol = 0.2) {
   try {
@@ -155,71 +155,12 @@ function openCameraModalLogin() {
       state.stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }
       });
-      video.srcObject = state.stream;
-      await video.play();
+      video.srcObject = state.stream; await video.play();
     } catch (err) {
       console.error(err);
       showStatus("No se pudo abrir la cámara. Revisa permisos.", "error");
-      cleanup();
-      return;
+      cleanup(); return;
     }
-
-    if (!("FaceDetector" in window)) return;
-
-    state.detector = new FaceDetector({ fastMode: true });
-    const poll = async () => {
-      if (!state.stream) return;
-      try {
-        const faces = await state.detector.detect(video);
-        const face = faces?.[0];
-        const vrect = video.getBoundingClientRect();
-        const grect = faceGuide.getBoundingClientRect();
-
-        if (face) {
-          const bb = face.boundingBox;
-          const cx = bb.x + bb.width / 2;
-          const cy = bb.y + bb.height / 2;
-          const gx = (grect.left - vrect.left) + grect.width / 2;
-          const gy = (grect.top - vrect.top) + grect.height / 2;
-          const radius = grect.width / 2;
-          const dx = cx - gx, dy = cy - gy;
-          const dist = Math.sqrt(dx*dx + dy*dy);
-          const faceFits = bb.width > radius * 0.8 && bb.width < radius * 1.4;
-          const centered = dist < radius * 0.55;
-
-          if (centered && faceFits) {
-            setGuideActive(true);
-            if (!state.counting) {
-              state.counting = true; state.count = 3;
-              countdownBubble.style.display = "block";
-              countdownBubble.textContent = String(state.count);
-              playBeep();
-              const tick = () => {
-                if (!state.counting) return;
-                state.count -= 1;
-                if (state.count > 0) {
-                  countdownBubble.textContent = String(state.count);
-                  playBeep();
-                  setTimeout(tick, 700);
-                } else {
-                  playBeep(1200, 0.2, 0.25);
-                  shotThreeFramesAndClose().catch(()=>cleanup());
-                }
-              };
-              setTimeout(tick, 700);
-            }
-          } else {
-            setGuideActive(false);
-            if (state.counting) { state.counting = false; countdownBubble.style.display = "none"; }
-          }
-        } else {
-          setGuideActive(false);
-          if (state.counting) { state.counting = false; countdownBubble.style.display = "none"; }
-        }
-      } catch (_) {}
-      state.pollTimer = setTimeout(() => { state.rafId = requestAnimationFrame(poll); }, 220);
-    };
-    state.rafId = requestAnimationFrame(poll);
   }
   start();
 }
@@ -276,7 +217,7 @@ document.addEventListener("DOMContentLoaded", () => {
       showStatus("Abriendo cámara...", "info");
       openCameraModalLogin();
 
-      // Captura 3 fotos (una sola vez) y reúsalas para V1 y V2
+      // Captura 3 fotos (una sola vez)
       const { blobs } = await new Promise((resolve, reject) => {
         const onShot = (ev) => {
           window.removeEventListener("camera:shot:login", onShot);
@@ -296,22 +237,22 @@ document.addEventListener("DOMContentLoaded", () => {
       const usuario = await fetchUsuario(dni);
       if (!usuario) {
         rostroValidado = false; rostroFallido = true;
-        if (btnIngresar) btnIngresar.disabled = true;
-        if (btnIngresarPin) btnIngresarPin.disabled = false;
+        btnIngresar && (btnIngresar.disabled = true);
+        btnIngresarPin && (btnIngresarPin.disabled = false);
         pinContainer?.classList.remove("hidden");
         showStatus("❌ DNI no registrado.", "error");
         return;
       }
       if (!usuario.face_descriptor) {
         rostroValidado = false; rostroFallido = true;
-        if (btnIngresar) btnIngresar.disabled = true;
-        if (btnIngresarPin) btnIngresarPin.disabled = false;
+        btnIngresar && (btnIngresar.disabled = true);
+        btnIngresarPin && (btnIngresarPin.disabled = false);
         pinContainer?.classList.remove("hidden");
         showStatus("❌ Usuario sin vector facial. Use PIN o vuelva a registrar rostro.", "error");
         return;
       }
 
-      // ---- Motor V1 (tu método)
+      // ---- Motor V1 (MediaPipe) ----
       const v1Results = await Promise.allSettled(blobs.map(b => descriptorFromBlob(b)));
       const v1Vecs = v1Results.filter(r => r.status === "fulfilled" && Array.isArray(r.value)).map(r => r.value);
       if (!v1Vecs.length) throw new Error("No se detectó rostro.");
@@ -319,62 +260,72 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const dist = euclidean(descLoginV1, usuario.face_descriptor);
       const cos  = cosineSim(descLoginV1, usuario.face_descriptor);
-      const TH   = Number.isFinite(usuario.face_threshold) ? Number(usuario.face_threshold) : DEFAULTS.threshold;
-      const COS_MIN = 0.92; // balance: reducir FN manteniendo FP bajo
-
-      console.debug("[FaceLogin/V1] frames =", v1Vecs.length, "dist =", dist, "cos =", cos, "TH =", TH);
+      const TH   = Number.isFinite(usuario.face_threshold) ? Number(usuario.face_threshold) : (DEFAULTS.threshold);
+      const COS_MIN = 0.92;
 
       if (dist < TH && cos >= COS_MIN) {
         rostroValidado = true; rostroFallido = false;
-        if (btnIngresar) btnIngresar.disabled = false;
-        if (btnIngresarPin) btnIngresarPin.disabled = true;
+        btnIngresar && (btnIngresar.disabled = false);
+        btnIngresarPin && (btnIngresarPin.disabled = true);
         pinContainer?.classList.add("hidden");
         const conf = Math.max(0, (TH - dist) / (TH + 1e-9));
         showStatus(`✅ Rostro válido (V1, ${(conf*100).toFixed(1)}% conf.).`, "success");
         return;
       }
 
-      // ---- Fallback V2 (face-api.js), SIN tocar DB
-      let accepted = false;
-      try {
-        showStatus("Verificación avanzada…", "info");
-        await ensureFaceApi();
+      // ---- Fallback V2 (face-api.js) con KILL-SWITCH ----
+      showStatus("Verificación avanzada…", "info");
 
-        // ref desde foto_url
+      const ADV_MAX_MS = 6000; // tope total para V2
+      const advTask = (async () => {
+        // Si no hay modelos locales, aborta rápido como UNAVAILABLE
+        await ensureFaceApi({ timeoutMs: 3500, baseUrl: "/assets/faceapi" });
+
+        // referencia desde foto_url (si CORS OK)
         let refV2 = null;
         if (usuario.foto_url) {
           try {
-            refV2 = await faceApiDescriptorFromUrl(usuario.foto_url);
+            // Si no es mismo origen y no tiene CORS, lanzará rápido (bien)
+            refV2 = await faceApiDescriptorFromUrl(usuario.foto_url, 2000);
           } catch (e) {
-            console.warn("FaceAPI: no se pudo obtener ref desde foto_url:", e?.message || e);
+            console.warn("FaceAPI: referencia no disponible:", e?.message || e);
           }
         }
 
         // login desde las mismas 3 fotos
-        const v2Results = await Promise.allSettled(blobs.map(b => faceApiDescriptorFromBlob(b)));
+        const v2Results = await Promise.allSettled(blobs.map(b => faceApiDescriptorFromBlob(b, 1500)));
         const v2Vecs = v2Results.filter(r => r.status === "fulfilled" && Array.isArray(r.value)).map(r => r.value);
         const descLoginV2 = v2Vecs.length === 0 ? null : (v2Vecs.length === 1 ? v2Vecs[0] : avgVectors(v2Vecs));
 
-        if (refV2 && descLoginV2) {
-          const d2 = faceApiDistance(descLoginV2, refV2);
-          const TH_V2 = 0.58; // típico ~0.6; más bajo = más estricto
-          console.debug("[FaceLogin/V2] frames =", v2Vecs.length, "dist =", d2, "TH_V2 =", TH_V2);
-          if (d2 < TH_V2) accepted = true;
-        }
-      } catch (e) {
-        console.warn("FaceAPI fallback no disponible:", e?.message || e);
-      }
+        if (!refV2 || !descLoginV2) return false;
 
-      if (accepted) {
+        const d2 = faceApiDistance(descLoginV2, refV2);
+        const TH_V2 = 0.58; // ~0.6 típico; más bajo = más estricto
+        return d2 < TH_V2;
+      })();
+
+      const advResult = await Promise.race([
+        advTask,
+        new Promise(res => setTimeout(() => res("timeout"), ADV_MAX_MS)),
+      ]);
+
+      if (advResult === true) {
         rostroValidado = true; rostroFallido = false;
-        if (btnIngresar) btnIngresar.disabled = false;
-        if (btnIngresarPin) btnIngresarPin.disabled = true;
+        btnIngresar && (btnIngresar.disabled = false);
+        btnIngresarPin && (btnIngresarPin.disabled = true);
         pinContainer?.classList.add("hidden");
         showStatus("✅ Rostro válido (verificación avanzada).", "success");
+      } else if (advResult === "timeout") {
+        console.warn("FaceAPI: timeout global alcanzado");
+        rostroValidado = false; rostroFallido = true;
+        btnIngresar && (btnIngresar.disabled = true);
+        btnIngresarPin && (btnIngresarPin.disabled = false);
+        pinContainer?.classList.remove("hidden");
+        showStatus("⏱️ Verificación avanzada saturada. Use PIN o intente otra captura.", "warn");
       } else {
         rostroValidado = false; rostroFallido = true;
-        if (btnIngresar) btnIngresar.disabled = true;
-        if (btnIngresarPin) btnIngresarPin.disabled = false;
+        btnIngresar && (btnIngresar.disabled = true);
+        btnIngresarPin && (btnIngresarPin.disabled = false);
         pinContainer?.classList.remove("hidden");
         pinInput?.focus();
         showStatus("❌ No coincide con el DNI. Use PIN o intente nuevamente.", "error");
@@ -382,8 +333,8 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch (e) {
       console.error(e);
       rostroValidado = false; rostroFallido = true;
-      if (btnIngresar) btnIngresar.disabled = true;
-      if (btnIngresarPin) btnIngresarPin.disabled = false;
+      btnIngresar && (btnIngresar.disabled = true);
+      btnIngresarPin && (btnIngresarPin.disabled = false);
       pinContainer?.classList.remove("hidden");
       showStatus(`❌ Error en validación facial: ${e.message}`, "error");
     }
