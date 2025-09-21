@@ -1,16 +1,19 @@
 // /js/login-agente.js
 // ============================================================
-// Login de agente con doble motor de validación y timeouts duros:
+// Login de agente con múltiples motores y timeouts duros:
 //  - V1: MediaPipe Landmarker (rápido) contra face_descriptor (DB).
 //  - V2: face-api.js (robusto) usando foto_url como referencia (si CORS OK).
-// Si V2 no responde en ~6s, se abandona y se muestra PIN (sin colgar).
+//  - V3: ONNX (UltraFace + MobileFaceNet/ArcFace o SFace), WebGPU/WebGL/WASM.
+// Si V2+V3 no responden en ~4.5s, se abandona y se muestra PIN (sin colgar).
 // ============================================================
-// NUEVO: V3 ONNX
+
+// NUEVO: V3 ONNX (alias para respetar tu import propuesto)
 import {
-ensureOnnxV3,
-onnxDescriptorFromBlob,
-onnxDescriptorFromUrl,
-onnxCosineSim,
+  ensureFaceOnnx as ensureOnnxV3,
+  onnxDescriptorFromBlob,
+  onnxDescriptorFromUrl,
+  onnxCosine as onnxCosineSim,
+  onnxAccept,
 } from "./face-rec-v3-onnx.js";
 
 import { CFG, supabase } from "../config.js";
@@ -86,6 +89,14 @@ async function playBeep(freq = 880, dur = 0.15, vol = 0.2) {
       osc.stop(__audioCtx.currentTime + 0.05);
     }, dur * 1000);
   } catch (_) {}
+}
+
+// ---- Helpers nuevos (simples) ----
+function raceTimeout(promise, ms, tag = "operación") {
+  return Promise.race([
+    promise,
+    new Promise((res) => setTimeout(() => res("__TIMEOUT__"), ms)),
+  ]).then((v) => (v === "__TIMEOUT__" ? "__TIMEOUT__" : v));
 }
 
 // ---- Modal de cámara (con FLASH) ----
@@ -344,53 +355,102 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      // ---- Fallback V2 (face-api.js) con KILL-SWITCH ----
+      // ---- Verificación avanzada: V2 + V3 en paralelo (kill-switch) ----
       showStatus("Verificación avanzada…", "info");
 
-      const ADV_MAX_MS = 6000; // tope total para V2
-      const advTask = (async () => {
-        // Si no hay modelos locales, aborta rápido como UNAVAILABLE
-        await ensureFaceApi({
-          timeoutMs: 3500,
-          baseUrl: "/libs/faceapi/models",
-        });
+      const ADV_MAX_MS = 4500;
 
-        // referencia desde foto_url (si CORS OK)
-        let refV2 = null;
-        if (usuario.foto_url) {
+      const advTask = (async () => {
+        // Arranque de V2/V3 sin bloquear al otro si falla
+        const initV2 = ensureFaceApi({
+          timeoutMs: 3000,
+          baseUrl: "/libs/faceapi/models",
+        }).catch(() => "V2_UNAVAIL");
+        const initV3 = ensureOnnxV3({ loadTimeoutMs: 3000 }).catch(
+          () => "V3_UNAVAIL"
+        );
+        await Promise.allSettled([initV2, initV3]);
+
+        // Referencias (si hay foto_url y CORS)
+        const refV2P = (async () => {
           try {
-            // Si no es mismo origen y no tiene CORS, lanzará rápido (bien)
-            refV2 = await faceApiDescriptorFromUrl(usuario.foto_url, 2000);
-          } catch (e) {
-            console.warn("FaceAPI: referencia no disponible:", e?.message || e);
+            return usuario.foto_url
+              ? await faceApiDescriptorFromUrl(usuario.foto_url, 1200)
+              : null;
+          } catch {
+            return null;
           }
+        })();
+        const refV3P = (async () => {
+          try {
+            return usuario.foto_url
+              ? await onnxDescriptorFromUrl(usuario.foto_url, 1200)
+              : null;
+          } catch {
+            return null;
+          }
+        })();
+
+        // Login embeddings (3 fotos)
+        const v2LoginP = (async () => {
+          try {
+            const rs = await Promise.allSettled(
+              blobs.map((b) => faceApiDescriptorFromBlob(b, 1200))
+            );
+            const vecs = rs
+              .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
+              .map((r) => r.value);
+            if (!vecs.length) return null;
+            return vecs.length === 1 ? vecs[0] : avgVectors(vecs);
+          } catch {
+            return null;
+          }
+        })();
+
+        const v3LoginP = (async () => {
+          try {
+            const rs = await Promise.allSettled(
+              blobs.map((b) => onnxDescriptorFromBlob(b, 1200))
+            );
+            const vecs = rs
+              .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
+              .map((r) => r.value);
+            if (!vecs.length) return null;
+            return vecs.length === 1 ? vecs[0] : avgVectors(vecs);
+          } catch {
+            return null;
+          }
+        })();
+
+        const [refV2, refV3, descV2, descV3] = await Promise.all([
+          refV2P,
+          refV3P,
+          v2LoginP,
+          v3LoginP,
+        ]);
+
+        // Eval V2
+        let okV2 = false;
+        if (refV2 && descV2) {
+          const d2 = faceApiDistance(descV2, refV2);
+          const TH_V2 = 0.58;
+          okV2 = d2 < TH_V2;
         }
 
-        // login desde las mismas 3 fotos
-        const v2Results = await Promise.allSettled(
-          blobs.map((b) => faceApiDescriptorFromBlob(b, 1500))
-        );
-        const v2Vecs = v2Results
-          .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
-          .map((r) => r.value);
-        const descLoginV2 =
-          v2Vecs.length === 0
-            ? null
-            : v2Vecs.length === 1
-            ? v2Vecs[0]
-            : avgVectors(v2Vecs);
+        // Eval V3
+        let okV3 = false;
+        if (refV3 && descV3) {
+          okV3 = onnxAccept(descV3, refV3);
+        }
 
-        if (!refV2 || !descLoginV2) return false;
-
-        const d2 = faceApiDistance(descLoginV2, refV2);
-        const TH_V2 = 0.58; // ~0.6 típico; más bajo = más estricto
-        return d2 < TH_V2;
+        return okV2 || okV3;
       })();
 
-      const advResult = await Promise.race([
+      const advResult = await raceTimeout(
         advTask,
-        new Promise((res) => setTimeout(() => res("timeout"), ADV_MAX_MS)),
-      ]);
+        ADV_MAX_MS,
+        "verificación avanzada"
+      );
 
       if (advResult === true) {
         rostroValidado = true;
@@ -399,8 +459,8 @@ document.addEventListener("DOMContentLoaded", () => {
         btnIngresarPin && (btnIngresarPin.disabled = true);
         pinContainer?.classList.add("hidden");
         showStatus("✅ Rostro válido (verificación avanzada).", "success");
-      } else if (advResult === "timeout") {
-        console.warn("FaceAPI: timeout global alcanzado");
+      } else if (advResult === "__TIMEOUT__") {
+        console.warn("Face advanced: timeout global alcanzado");
         rostroValidado = false;
         rostroFallido = true;
         btnIngresar && (btnIngresar.disabled = true);
@@ -492,3 +552,4 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 });
+// FIN login-agente.js
