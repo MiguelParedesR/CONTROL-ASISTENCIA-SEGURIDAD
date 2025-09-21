@@ -279,8 +279,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const ADV_MAX_MS = 6000; // tope total para V2
       const advTask = (async () => {
         // Si no hay modelos locales, aborta rápido como UNAVAILABLE
-        await ensureFaceApi({ timeoutMs: 3500, baseUrl: "/assets/faceapi" });
-
+        await ensureFaceApi({ timeoutMs: 3500, baseUrl: "/libs/faceapi/models" });
+        
         // referencia desde foto_url (si CORS OK)
         let refV2 = null;
         if (usuario.foto_url) {
