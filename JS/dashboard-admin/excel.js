@@ -17,8 +17,12 @@ function wireSidebarToggles() {
   const closeBtn = document.getElementById("closeSidebar");
   if (!sidebar) return;
 
-  if (openBtn) openBtn.addEventListener("click", () => sidebar.classList.add("active"));
-  if (closeBtn) closeBtn.addEventListener("click", () => sidebar.classList.remove("active"));
+  if (openBtn)
+    openBtn.addEventListener("click", () => sidebar.classList.add("active"));
+  if (closeBtn)
+    closeBtn.addEventListener("click", () =>
+      sidebar.classList.remove("active")
+    );
 }
 
 /* ===========================
@@ -30,7 +34,7 @@ function setActiveSidebarLink() {
 
   const current = location.pathname.split("/").pop() || "excel.html";
 
-  links.forEach(a => {
+  links.forEach((a) => {
     // normaliza href relativo
     const href = (a.getAttribute("href") || "").split("/").pop();
     if (href === current) {
@@ -63,7 +67,8 @@ export async function buscarAsistencias({ dia, agente, local, desde, hasta }) {
 
     if (dia) query = query.eq("fecha_ingreso", dia);
     if (local) query = query.eq("local", local);
-    if (desde && hasta) query = query.gte("fecha_ingreso", desde).lte("fecha_ingreso", hasta);
+    if (desde && hasta)
+      query = query.gte("fecha_ingreso", desde).lte("fecha_ingreso", hasta);
 
     const { data: asistencias, error } = await query;
     if (error) throw error;
@@ -74,9 +79,9 @@ export async function buscarAsistencias({ dia, agente, local, desde, hasta }) {
     if (errorEmpresas) throw errorEmpresas;
 
     const empresasDict = {};
-    (empresas || []).forEach(e => (empresasDict[e.id] = e.nombre));
+    (empresas || []).forEach((e) => (empresasDict[e.id] = e.nombre));
 
-    let registros = (asistencias || []).map(a => {
+    let registros = (asistencias || []).map((a) => {
       const usuario = a.usuarios;
       const empresaNombre = usuario?.empresa_id
         ? empresasDict[usuario.empresa_id] || "Sin empresa asignada"
@@ -91,21 +96,22 @@ export async function buscarAsistencias({ dia, agente, local, desde, hasta }) {
         Fecha: a.fecha_ingreso || "-",
         "Hora Entrada": a.hora_ingreso || "-",
         "Hora Salida": a.hora_salida || "-",
-        Estado: a.hora_ingreso && !a.hora_salida ? "Activo" : "Finalizado"
+        Estado: a.hora_ingreso && !a.hora_salida ? "Activo" : "Finalizado",
       };
     });
 
     if (agente) {
       const texto = agente.toLowerCase();
-      registros = registros.filter(r =>
-        r.Nombre.toLowerCase().includes(texto) || r.DNI.includes(texto)
+      registros = registros.filter(
+        (r) => r.Nombre.toLowerCase().includes(texto) || r.DNI.includes(texto)
       );
     }
 
     registros.sort((a, b) => {
       if (a["Hora Entrada"] === "-" && b["Hora Entrada"] !== "-") return 1;
       if (b["Hora Entrada"] === "-" && a["Hora Entrada"] !== "-") return -1;
-      if (a["Hora Entrada"] !== b["Hora Entrada"]) return a["Hora Entrada"].localeCompare(b["Hora Entrada"]);
+      if (a["Hora Entrada"] !== b["Hora Entrada"])
+        return a["Hora Entrada"].localeCompare(b["Hora Entrada"]);
       return a.Local.localeCompare(b.Local);
     });
 
@@ -115,7 +121,8 @@ export async function buscarAsistencias({ dia, agente, local, desde, hasta }) {
     return registros;
   } catch (err) {
     console.error("❌ Error al buscar asistencias:", err);
-    if (tbody) tbody.innerHTML = `<tr><td colspan="9">Error cargando registros</td></tr>`;
+    if (tbody)
+      tbody.innerHTML = `<tr><td colspan="9">Error cargando registros</td></tr>`;
     return [];
   }
 }
@@ -133,7 +140,7 @@ function llenarTabla(registros) {
     return;
   }
 
-  registros.forEach(r => {
+  registros.forEach((r) => {
     const fila = document.createElement("tr");
     fila.innerHTML = `
       <td>${r.Nombre}</td>
@@ -163,7 +170,7 @@ export function exportarExcel(registros) {
     ["REPORTE ASISTENCIA"],
     [],
     headers,
-    ...registros.map(r => headers.map(h => r[h]))
+    ...registros.map((r) => headers.map((h) => r[h])),
   ];
 
   const ws = XLSX.utils.aoa_to_sheet(ws_data);
@@ -171,7 +178,10 @@ export function exportarExcel(registros) {
   ws["!merges"] = [{ s: { r: 1, c: 0 }, e: { r: 1, c: headers.length - 1 } }];
 
   XLSX.utils.book_append_sheet(wb, ws, "Asistencias");
-  XLSX.writeFile(wb, `REPORTE_ASISTENCIA_${new Date().toISOString().split("T")[0]}.xlsx`);
+  XLSX.writeFile(
+    wb,
+    `REPORTE_ASISTENCIA_${new Date().toISOString().split("T")[0]}.xlsx`
+  );
 }
 
 /* ===========================
@@ -197,6 +207,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   if (btnExportar) {
-    btnExportar.addEventListener("click", () => exportarExcel(registrosActuales));
+    btnExportar.addEventListener("click", () =>
+      exportarExcel(registrosActuales)
+    );
   }
 });

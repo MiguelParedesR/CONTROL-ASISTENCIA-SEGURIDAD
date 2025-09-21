@@ -4,7 +4,7 @@
 // - API: ensureFaceModels, descriptorFromBlob, avgVectors, euclidean, cosineSim, DEFAULTS.
 
 export const DEFAULTS = {
-  threshold: 0.28,   // más bajo = más estricto (ej. 0.24–0.26), más alto = más permisivo (0.30)
+  threshold: 0.28, // más bajo = más estricto (ej. 0.24–0.26), más alto = más permisivo (0.30)
   timeoutMs: 8000,
 };
 
@@ -23,10 +23,19 @@ function toPromise(val) {
 
 function withTimeout(promiseOrVal, ms, label = "operación") {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`Tiempo excedido en ${label}.`)), ms);
+    const t = setTimeout(
+      () => reject(new Error(`Tiempo excedido en ${label}.`)),
+      ms
+    );
     toPromise(promiseOrVal).then(
-      (v) => { clearTimeout(t); resolve(v); },
-      (e) => { clearTimeout(t); reject(e); }
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      }
     );
   });
 }
@@ -35,29 +44,45 @@ function imgFromBlob(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
     const img = new Image();
-    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("No se pudo cargar la imagen.")); };
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("No se pudo cargar la imagen."));
+    };
     img.src = url;
   });
 }
 
 function canvasFromImage(img) {
-  const targetW = 640, targetH = 480;
+  const targetW = 640,
+    targetH = 480;
   const w0 = img.width || img.naturalWidth || 640;
   const h0 = img.height || img.naturalHeight || 480;
   const ratio = w0 / h0;
-  let w = targetW, h = Math.round(targetW / ratio);
-  if (h > targetH) { h = targetH; w = Math.round(targetH * ratio); }
+  let w = targetW,
+    h = Math.round(targetW / ratio);
+  if (h > targetH) {
+    h = targetH;
+    w = Math.round(targetH * ratio);
+  }
   const c = document.createElement("canvas");
-  c.width = w; c.height = h;
+  c.width = w;
+  c.height = h;
   c.getContext("2d").drawImage(img, 0, 0, w, h);
   return c;
 }
 
 // landmarks: array de {x,y,z} [0..1] → vector normalizado (descriptor XY)
 function landmarksToDescriptor(landmarks) {
-  const xs = [], ys = [];
-  for (const p of landmarks) { xs.push(p.x); ys.push(p.y); }
+  const xs = [],
+    ys = [];
+  for (const p of landmarks) {
+    xs.push(p.x);
+    ys.push(p.y);
+  }
   const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
   const meanY = ys.reduce((a, b) => a + b, 0) / ys.length;
   const nx = xs.map((v) => v - meanX);
@@ -66,14 +91,18 @@ function landmarksToDescriptor(landmarks) {
   for (let i = 0; i < nx.length; i++) rms += nx[i] * nx[i] + ny[i] * ny[i];
   rms = Math.sqrt(rms / nx.length) || 1;
   const desc = new Float32Array(nx.length * 2);
-  for (let i = 0; i < nx.length; i++) { desc[i * 2] = nx[i] / rms; desc[i * 2 + 1] = ny[i] / rms; }
+  for (let i = 0; i < nx.length; i++) {
+    desc[i * 2] = nx[i] / rms;
+    desc[i * 2 + 1] = ny[i] / rms;
+  }
   return Array.from(desc);
 }
 
 async function warmupLandmarker() {
   try {
     const c = document.createElement("canvas");
-    c.width = 320; c.height = 240;
+    c.width = 320;
+    c.height = 240;
     await toPromise(_landmarker.detect(c));
   } catch (_) {}
 }
@@ -142,13 +171,18 @@ export function avgVectors(vectors) {
 export function euclidean(a, b) {
   if (!a || !b || a.length !== b.length) return Infinity;
   let s = 0;
-  for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; }
+  for (let i = 0; i < a.length; i++) {
+    const d = a[i] - b[i];
+    s += d * d;
+  }
   return Math.sqrt(s);
 }
 
 export function cosineSim(a, b) {
   if (!a || !b || a.length !== b.length) return -1;
-  let dot = 0, na = 0, nb = 0;
+  let dot = 0,
+    na = 0,
+    nb = 0;
   for (let i = 0; i < a.length; i++) {
     dot += a[i] * b[i];
     na += a[i] * a[i];

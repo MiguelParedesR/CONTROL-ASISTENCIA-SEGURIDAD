@@ -10,10 +10,19 @@ let _detector = "tiny"; // "tiny" o "ssd"
 
 function withTimeout(promise, ms, label = "operación") {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`Tiempo excedido en ${label}`)), ms);
+    const t = setTimeout(
+      () => reject(new Error(`Tiempo excedido en ${label}`)),
+      ms
+    );
     Promise.resolve(promise).then(
-      (v) => { clearTimeout(t); resolve(v); },
-      (e) => { clearTimeout(t); reject(e); }
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      }
     );
   });
 }
@@ -50,14 +59,23 @@ async function loadFaceApiLibrary(timeoutMs) {
 
   // 2) Intentar UMD local
   try {
-    await withTimeout(createScript("/libs/faceapi/face-api.min.js"), Math.max(1500, timeoutMs || 3000), "carga face-api UMD local");
-    if (window.faceapi) { faceapi = window.faceapi; return faceapi; }
+    await withTimeout(
+      createScript("/libs/faceapi/face-api.min.js"),
+      Math.max(1500, timeoutMs || 3000),
+      "carga face-api UMD local"
+    );
+    if (window.faceapi) {
+      faceapi = window.faceapi;
+      return faceapi;
+    }
   } catch (_) {}
 
   // 3) CDN ESM (URL correcta)
   try {
     const mod = await withTimeout(
-      import("https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.esm.js"),
+      import(
+        "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.esm.js"
+      ),
       Math.max(2500, timeoutMs || 4000),
       "carga face-api ESM CDN"
     );
@@ -68,11 +86,16 @@ async function loadFaceApiLibrary(timeoutMs) {
   // 4) CDN UMD
   try {
     await withTimeout(
-      createScript("https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"),
+      createScript(
+        "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"
+      ),
       Math.max(2000, timeoutMs || 3500),
       "carga face-api UMD CDN"
     );
-    if (window.faceapi) { faceapi = window.faceapi; return faceapi; }
+    if (window.faceapi) {
+      faceapi = window.faceapi;
+      return faceapi;
+    }
   } catch (_) {}
 
   throw new Error("UNAVAILABLE");
@@ -82,16 +105,35 @@ async function loadModels(baseUrl, timeoutMs) {
   const ms = Math.max(1500, timeoutMs || 4000);
 
   // Reconocimiento + landmarks (requeridos)
-  await withTimeout(faceapi.nets.faceLandmark68Net.loadFromUri(baseUrl), ms, "modelo faceLandmark68");
-  await withTimeout(faceapi.nets.faceRecognitionNet.loadFromUri(baseUrl), ms, "modelo faceRecognition");
+  await withTimeout(
+    faceapi.nets.faceLandmark68Net.loadFromUri(baseUrl),
+    ms,
+    "modelo faceLandmark68"
+  );
+  await withTimeout(
+    faceapi.nets.faceRecognitionNet.loadFromUri(baseUrl),
+    ms,
+    "modelo faceRecognition"
+  );
 
   // Detector: primero tiny, si falla probamos SSD
   try {
-    await withTimeout(faceapi.nets.tinyFaceDetector.loadFromUri(baseUrl), ms, "modelo tinyFaceDetector");
+    await withTimeout(
+      faceapi.nets.tinyFaceDetector.loadFromUri(baseUrl),
+      ms,
+      "modelo tinyFaceDetector"
+    );
     _detector = "tiny";
   } catch (eTiny) {
-    console.warn("[FaceAPI] tinyFaceDetector no disponible, usando SSD:", eTiny?.message || eTiny);
-    await withTimeout(faceapi.nets.ssdMobilenetv1.loadFromUri(baseUrl), ms, "modelo ssdMobilenetv1");
+    console.warn(
+      "[FaceAPI] tinyFaceDetector no disponible, usando SSD:",
+      eTiny?.message || eTiny
+    );
+    await withTimeout(
+      faceapi.nets.ssdMobilenetv1.loadFromUri(baseUrl),
+      ms,
+      "modelo ssdMobilenetv1"
+    );
     _detector = "ssd";
   }
 }
@@ -110,11 +152,18 @@ export async function ensureFaceApi(options = {}) {
         _ready = true;
         return true;
       } catch (eModels) {
-        console.warn("[FaceAPI] Modelos no disponibles:", eModels?.message || eModels);
+        console.warn(
+          "[FaceAPI] Modelos no disponibles:",
+          eModels?.message || eModels
+        );
         throw new Error("UNAVAILABLE");
       }
     } catch (e) {
-      throw new Error(e?.message === "UNAVAILABLE" ? "UNAVAILABLE" : `UNAVAILABLE: ${e?.message || e}`);
+      throw new Error(
+        e?.message === "UNAVAILABLE"
+          ? "UNAVAILABLE"
+          : `UNAVAILABLE: ${e?.message || e}`
+      );
     }
   })();
 
@@ -125,7 +174,10 @@ function tdOptions() {
   if (_detector === "ssd") {
     return new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 });
   }
-  return new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.4 });
+  return new faceapi.TinyFaceDetectorOptions({
+    inputSize: 224,
+    scoreThreshold: 0.4,
+  });
 }
 
 function imgFromBlob(blob) {
@@ -133,8 +185,14 @@ function imgFromBlob(blob) {
     const url = URL.createObjectURL(blob);
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("No se pudo cargar la imagen (blob).")); };
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("No se pudo cargar la imagen (blob)."));
+    };
     img.src = url;
   });
 }
@@ -144,7 +202,8 @@ function imgFromUrl(url) {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("No se pudo cargar la imagen (url/CORS)."));
+    img.onerror = () =>
+      reject(new Error("No se pudo cargar la imagen (url/CORS)."));
     img.src = url;
   });
 }
@@ -169,7 +228,13 @@ export async function faceApiDescriptorFromBlob(blob, timeoutMs = 3000) {
 export async function faceApiDescriptorFromUrl(url, timeoutMs = 3000) {
   await ensureFaceApi();
   const sameOrigin = (() => {
-    try { return new URL(url, window.location.href).origin === window.location.origin; } catch { return false; }
+    try {
+      return (
+        new URL(url, window.location.href).origin === window.location.origin
+      );
+    } catch {
+      return false;
+    }
   })();
   if (!sameOrigin) timeoutMs = Math.min(timeoutMs, 2000);
   const img = await withTimeout(imgFromUrl(url), 1500, "carga imagen (url)");
@@ -179,6 +244,9 @@ export async function faceApiDescriptorFromUrl(url, timeoutMs = 3000) {
 export function faceApiDistance(a, b) {
   if (!a || !b || a.length !== b.length) return Infinity;
   let s = 0;
-  for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; }
+  for (let i = 0; i < a.length; i++) {
+    const d = a[i] - b[i];
+    s += d * d;
+  }
   return Math.sqrt(s);
 }

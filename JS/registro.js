@@ -1,22 +1,28 @@
 import { CFG, supabase } from "../config.js";
-import { ensureFaceModels, descriptorFromBlob, avgVectors } from "./face-embed.js";
+import {
+  ensureFaceModels,
+  descriptorFromBlob,
+  avgVectors,
+} from "./face-embed.js";
 
 // Precarga en background para evitar “Cargando modelos…”
-const MODELS_READY = ensureFaceModels().catch(e => console.error('Precarga modelos falló:', e));
+const MODELS_READY = ensureFaceModels().catch((e) =>
+  console.error("Precarga modelos falló:", e)
+);
 
 // ======= Config fotos (ajusta si usas otro bucket) =======
 const BUCKET_FOTOS = "agentes-fotos";
 
 // ======= Estado local =======
-let lastFaceBlob = null;        // primera foto capturada (para Storage)
-let dniCheckTimer = null;       // debounce del check de DNI
-let faceDescriptor = null;      // descriptor promedio (embeddings) para guardar
+let lastFaceBlob = null; // primera foto capturada (para Storage)
+let dniCheckTimer = null; // debounce del check de DNI
+let faceDescriptor = null; // descriptor promedio (embeddings) para guardar
 
 // ---------- Helpers Supabase ----------
 async function subirFotoYGetUrl(dni, blob) {
   const path = `${dni}/face_${Date.now()}.jpg`;
-  const { error: upErr } = await supabase
-    .storage.from(BUCKET_FOTOS)
+  const { error: upErr } = await supabase.storage
+    .from(BUCKET_FOTOS)
     .upload(path, blob, { upsert: true, contentType: "image/jpeg" });
   if (upErr) throw upErr;
   const { data: pub } = supabase.storage.from(BUCKET_FOTOS).getPublicUrl(path);
@@ -62,7 +68,9 @@ function showExistingUserModal(usuario) {
         <div style="display:flex;align-items:center;gap:.75rem;justify-content:center;margin:.25rem 0 .5rem;">
           ${fotoHtml}
           <div>
-            <div style="font-weight:700">${usuario?.nombre || "(sin nombre)"}</div>
+            <div style="font-weight:700">${
+              usuario?.nombre || "(sin nombre)"
+            }</div>
             <div style="font-size:.95rem;color:#555">DNI: ${usuario?.dni}</div>
           </div>
         </div>
@@ -76,16 +84,23 @@ function showExistingUserModal(usuario) {
   `;
 
   const close = () => (root.innerHTML = "");
-  root.addEventListener("click", (e) => { if (e.target.classList.contains("cm-backdrop")) close(); });
+  root.addEventListener("click", (e) => {
+    if (e.target.classList.contains("cm-backdrop")) close();
+  });
   $("#cancelDup").onclick = close;
-  $("#goLogin").onclick = () => { window.location.href = "login-agente.html"; };
+  $("#goLogin").onclick = () => {
+    window.location.href = "login-agente.html";
+  };
 }
 
 // ---------- Cargar empresas ----------
 async function cargarEmpresas() {
   const sel = $("#empresa");
   sel.innerHTML = `<option value="">Cargando...</option>`;
-  const { data, error } = await supabase.from("empresas").select("id,nombre").order("nombre");
+  const { data, error } = await supabase
+    .from("empresas")
+    .select("id,nombre")
+    .order("nombre");
   if (error) {
     console.error(error);
     sel.innerHTML = `<option value="">❌ Error al cargar</option>`;
@@ -133,8 +148,8 @@ function openCameraModal() {
       video: {
         facingMode: "user",
         width: { ideal: 640 },
-        height: { ideal: 480 }
-      }
+        height: { ideal: 480 },
+      },
     });
     video.srcObject = state.stream;
   }
@@ -146,10 +161,14 @@ function openCameraModal() {
       if (video.readyState >= 2) return res();
       video.onloadedmetadata = () => res();
     });
-    const w = video.videoWidth || 640, h = video.videoHeight || 480;
-    canvas.width = w; canvas.height = h;
+    const w = video.videoWidth || 640,
+      h = video.videoHeight || 480;
+    canvas.width = w;
+    canvas.height = h;
     canvas.getContext("2d").drawImage(video, 0, 0, w, h);
-    const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.9));
+    const blob = await new Promise((res) =>
+      canvas.toBlob(res, "image/jpeg", 0.9)
+    );
     state.blobs.push(blob);
 
     if (!lastFaceBlob) lastFaceBlob = blob;
@@ -157,7 +176,10 @@ function openCameraModal() {
     $("#cmCounter").textContent = `${state.blobs.length} / ${state.max}`;
     const img = document.createElement("img");
     img.src = URL.createObjectURL(blob);
-    img.width = 80; img.height = 80; img.style.objectFit = "cover"; img.style.borderRadius = "8px";
+    img.width = 80;
+    img.height = 80;
+    img.style.objectFit = "cover";
+    img.style.borderRadius = "8px";
     $("#cmPreview").appendChild(img);
     if (state.blobs.length >= state.max) {
       $("#btnSnap").disabled = true;
@@ -167,13 +189,21 @@ function openCameraModal() {
 
   $("#btnSnap").onclick = snap;
   $("#btnFinish").onclick = () => {
-    window.dispatchEvent(new CustomEvent("camera:done", { detail: { blobs: state.blobs } }));
+    window.dispatchEvent(
+      new CustomEvent("camera:done", { detail: { blobs: state.blobs } })
+    );
     stop();
     root.innerHTML = "";
   };
-  $("#btnCancel").onclick = () => { stop(); root.innerHTML = ""; };
+  $("#btnCancel").onclick = () => {
+    stop();
+    root.innerHTML = "";
+  };
   root.addEventListener("click", (e) => {
-    if (e.target.classList.contains("cm-backdrop")) { stop(); root.innerHTML = ""; }
+    if (e.target.classList.contains("cm-backdrop")) {
+      stop();
+      root.innerHTML = "";
+    }
   });
 
   start().catch((err) => {
@@ -217,7 +247,10 @@ document.addEventListener("DOMContentLoaded", () => {
       openCameraModal();
     } catch (e) {
       console.error(e);
-      setFaceStatus(`No se pudieron cargar los modelos de rostro. ${e.message || e}`, "err");
+      setFaceStatus(
+        `No se pudieron cargar los modelos de rostro. ${e.message || e}`,
+        "err"
+      );
     }
   });
 
@@ -229,14 +262,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
     setFaceStatus("Procesando rostro...", "info");
     try {
-      const results = await Promise.allSettled(blobs.map(b => descriptorFromBlob(b)));
+      const results = await Promise.allSettled(
+        blobs.map((b) => descriptorFromBlob(b))
+      );
       const descs = results
-        .filter(r => r.status === 'fulfilled' && Array.isArray(r.value))
-        .map(r => r.value);
+        .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
+        .map((r) => r.value);
 
-      if (descs.length === 0) throw new Error("No se detectó rostro en las capturas.");
+      if (descs.length === 0)
+        throw new Error("No se detectó rostro en las capturas.");
       faceDescriptor = avgVectors(descs);
-      if (!faceDescriptor) throw new Error("No fue posible calcular el descriptor promedio.");
+      if (!faceDescriptor)
+        throw new Error("No fue posible calcular el descriptor promedio.");
 
       faceFlag.value = "1";
       setFaceStatus("✅ Rostro procesado correctamente", "ok");
@@ -252,7 +289,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const url = await subirFotoYGetUrl(dni, lastFaceBlob);
         if (url) fotoUrlInput.value = url;
       } catch (upErr) {
-        console.warn("No se pudo subir la foto a Storage:", upErr?.message || upErr);
+        console.warn(
+          "No se pudo subir la foto a Storage:",
+          upErr?.message || upErr
+        );
       }
     }
   });
@@ -267,8 +307,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!/^\d{8}$/.test(dni)) return alert("DNI inválido");
     if (!nombre) return alert("Ingrese el nombre");
     if (!empresa_id) return alert("Seleccione empresa");
-    if (faceFlag.value !== "1") return alert("Primero registra el rostro (3 fotos).");
-    if (!faceDescriptor) return alert("No hay descriptor facial calculado. Repite la captura.");
+    if (faceFlag.value !== "1")
+      return alert("Primero registra el rostro (3 fotos).");
+    if (!faceDescriptor)
+      return alert("No hay descriptor facial calculado. Repite la captura.");
 
     let foto_url = $("#fotoUrl").value || null;
     if (!foto_url && lastFaceBlob) {
@@ -276,7 +318,10 @@ document.addEventListener("DOMContentLoaded", () => {
         foto_url = await subirFotoYGetUrl(dni, lastFaceBlob);
         $("#fotoUrl").value = foto_url || "";
       } catch (upErr) {
-        console.warn("Fallback: no se pudo subir la foto en submit:", upErr?.message || upErr);
+        console.warn(
+          "Fallback: no se pudo subir la foto en submit:",
+          upErr?.message || upErr
+        );
       }
     }
 
