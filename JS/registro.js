@@ -5,10 +5,26 @@ import {
   avgVectors,
 } from "./face-embed.js";
 
-// Precarga en background para evitar “Cargando modelos…”
+// NUEVO: V3 (ONNX / SFace)
+import {
+  ensureFaceOnnx as ensureOnnxV3,
+  onnxDescriptorFromBlob,
+} from "./face-rec-v3-onnx.js";
+
+// NUEVO (opcional): V2 (face-api.js)
+import { ensureFaceApi, faceApiDescriptorFromBlob } from "./face-rec-v2.js";
+
+// Precargas en background para evitar “Cargando modelos…”
 const MODELS_READY = ensureFaceModels().catch((e) =>
-  console.error("Precarga modelos falló:", e)
+  console.error("Precarga modelos V1 falló:", e)
 );
+const WARM_V3 = ensureOnnxV3({ loadTimeoutMs: 3500 }).catch((e) =>
+  console.warn("Precarga V3 falló:", e)
+);
+const WARM_V2 = ensureFaceApi({
+  timeoutMs: 3000,
+  baseUrl: "/libs/faceapi/models",
+}).catch((e) => console.warn("Precarga V2 falló (se ignora):", e));
 
 // ======= Config fotos (ajusta si usas otro bucket) =======
 const BUCKET_FOTOS = "agentes-fotos";
@@ -16,7 +32,9 @@ const BUCKET_FOTOS = "agentes-fotos";
 // ======= Estado local =======
 let lastFaceBlob = null; // primera foto capturada (para Storage)
 let dniCheckTimer = null; // debounce del check de DNI
-let faceDescriptor = null; // descriptor promedio (embeddings) para guardar
+let faceDescriptor = null; // V1 (MediaPipe) descriptor promedio
+let faceDescriptorV3 = null; // V3 (SFace/ONNX) descriptor promedio
+let faceDescriptorV2 = null; // V2 (face-api) descriptor promedio
 
 // ---------- Helpers Supabase ----------
 async function subirFotoYGetUrl(dni, blob) {
@@ -243,7 +261,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     try {
       setFaceStatus("Cargando modelos de rostro...", "info");
-      await ensureFaceModels();
+      await Promise.allSettled([MODELS_READY, WARM_V3, WARM_V2]);
       openCameraModal();
     } catch (e) {
       console.error(e);
@@ -254,29 +272,79 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Recibe las 3 fotos, calcula embeddings en paralelo y sube foto
+  // Recibe las 3 fotos, calcula embeddings en paralelo (V1 + V3 + V2) y sube foto
   window.addEventListener("camera:done", async (ev) => {
     const { blobs } = ev.detail || {};
     const dni = $("#dni").value.trim();
     if (!blobs?.length) return;
 
-    setFaceStatus("Procesando rostro...", "info");
+    setFaceStatus("Procesando rostro (V1/V3/V2)...", "info");
     try {
-      const results = await Promise.allSettled(
+      // V1: MediaPipe (requerido)
+      const v1Res = await Promise.allSettled(
         blobs.map((b) => descriptorFromBlob(b))
       );
-      const descs = results
+      const v1Vecs = v1Res
         .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
         .map((r) => r.value);
-
-      if (descs.length === 0)
-        throw new Error("No se detectó rostro en las capturas.");
-      faceDescriptor = avgVectors(descs);
+      if (v1Vecs.length === 0)
+        throw new Error("No se detectó rostro en las capturas (V1).");
+      faceDescriptor = v1Vecs.length === 1 ? v1Vecs[0] : avgVectors(v1Vecs);
       if (!faceDescriptor)
-        throw new Error("No fue posible calcular el descriptor promedio.");
+        throw new Error("No fue posible calcular el descriptor promedio (V1).");
 
-      faceFlag.value = "1";
-      setFaceStatus("✅ Rostro procesado correctamente", "ok");
+      // V3: SFace/ONNX (recomendado) – si falla, continúa
+      try {
+        await WARM_V3;
+        const v3Res = await Promise.allSettled(
+          blobs.map((b) => onnxDescriptorFromBlob(b, 1400))
+        );
+        const v3Vecs = v3Res
+          .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
+          .map((r) => r.value);
+        faceDescriptorV3 = v3Vecs.length
+          ? v3Vecs.length === 1
+            ? v3Vecs[0]
+            : avgVectors(v3Vecs)
+          : null;
+      } catch (e3) {
+        console.warn(
+          "V3 (SFace) no disponible en registro:",
+          e3?.message || e3
+        );
+        faceDescriptorV3 = null;
+      }
+
+      // V2: face-api.js (opcional) – si falla, continúa
+      try {
+        await WARM_V2;
+        const v2Res = await Promise.allSettled(
+          blobs.map((b) => faceApiDescriptorFromBlob(b, 1500))
+        );
+        const v2Vecs = v2Res
+          .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
+          .map((r) => r.value);
+        faceDescriptorV2 = v2Vecs.length
+          ? v2Vecs.length === 1
+            ? v2Vecs[0]
+            : avgVectors(v2Vecs)
+          : null;
+      } catch (e2) {
+        console.warn(
+          "V2 (face-api) no disponible en registro:",
+          e2?.message || e2
+        );
+        faceDescriptorV2 = null;
+      }
+
+      // Estado UI
+      const tags = [
+        "V1✅",
+        faceDescriptorV3 ? "V3✅" : "V3—",
+        faceDescriptorV2 ? "V2✅" : "V2—",
+      ].join(" · ");
+      $("#faceEnrolled").value = "1";
+      setFaceStatus(`✅ Rostro procesado correctamente (${tags})`, "ok");
     } catch (e) {
       console.error(e);
       setFaceStatus(`❌ Error procesando rostro: ${e.message}`, "err");
@@ -307,10 +375,12 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!/^\d{8}$/.test(dni)) return alert("DNI inválido");
     if (!nombre) return alert("Ingrese el nombre");
     if (!empresa_id) return alert("Seleccione empresa");
-    if (faceFlag.value !== "1")
+    if ($("#faceEnrolled").value !== "1")
       return alert("Primero registra el rostro (3 fotos).");
     if (!faceDescriptor)
-      return alert("No hay descriptor facial calculado. Repite la captura.");
+      return alert(
+        "No hay descriptor facial (V1) calculado. Repite la captura."
+      );
 
     let foto_url = $("#fotoUrl").value || null;
     if (!foto_url && lastFaceBlob) {
@@ -332,7 +402,11 @@ document.addEventListener("DOMContentLoaded", () => {
         empresa_id,
         compreface_subject: dni,
         foto_url: foto_url || null,
-        face_descriptor: faceDescriptor,
+
+        // Embeddings
+        face_descriptor: faceDescriptor || null, // V1 (ya existía)
+        face_descriptor_v3: faceDescriptorV3 || null, // NUEVO (SFace/ONNX)
+        face_descriptor_v2: faceDescriptorV2 || null, // NUEVO (face-api, opcional)
       };
 
       const { error } = await supabase.from("usuarios").insert([payload]);
@@ -349,6 +423,8 @@ document.addEventListener("DOMContentLoaded", () => {
       e.target.reset();
       lastFaceBlob = null;
       faceDescriptor = null;
+      faceDescriptorV3 = null;
+      faceDescriptorV2 = null;
       $("#faceEnrolled").value = "0";
       $("#fotoUrl").value = "";
       setFaceStatus("Pendiente de captura...", "info");
@@ -360,3 +436,4 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 // ---------- FIN DE ARCHIVO ----------
+// Fin /js/registro.js
