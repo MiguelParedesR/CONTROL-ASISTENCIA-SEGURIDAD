@@ -1,15 +1,14 @@
 // /js/face-embed.js
 // Embeddings faciales con MediaPipe Tasks (ESM) usando WASM local.
-// - Sin vision_bundle.js (UMD).
 // - Usa FilesetResolver.forVisionTasks apuntando a /libs/mediapipe/wasm.
-// - Mantiene la API: ensureFaceModels, descriptorFromBlob, avgVectors, euclidean, cosineSim, DEFAULTS.
+// - API: ensureFaceModels, descriptorFromBlob, avgVectors, euclidean, cosineSim, DEFAULTS.
 
 export const DEFAULTS = {
-  threshold: 0.28,   // más estricto ~0.22–0.26 | más laxo ~0.30
+  threshold: 0.28,   // más bajo = más estricto (ej. 0.24–0.26), más alto = más permisivo (0.30)
   timeoutMs: 8000,
 };
 
-// Rutas locales (ajústalas si cambias tu estructura)
+// Rutas locales
 const WASM_BASE_LOCAL = "/libs/mediapipe/wasm";
 const MODEL_PATH_LOCAL = "/assets/models/face_landmarker.task";
 
@@ -17,6 +16,7 @@ let _initPromise = null;
 let _landmarker = null;
 let _fileset = null;
 
+// ---------- Utils ----------
 function toPromise(val) {
   return val && typeof val.then === "function" ? val : Promise.resolve(val);
 }
@@ -54,7 +54,7 @@ function canvasFromImage(img) {
   return c;
 }
 
-// landmarks [{x,y,z} 0..1] -> vector normalizado (descriptor)
+// landmarks: array de {x,y,z} [0..1] → vector normalizado (descriptor XY)
 function landmarksToDescriptor(landmarks) {
   const xs = [], ys = [];
   for (const p of landmarks) { xs.push(p.x); ys.push(p.y); }
@@ -66,14 +66,10 @@ function landmarksToDescriptor(landmarks) {
   for (let i = 0; i < nx.length; i++) rms += nx[i] * nx[i] + ny[i] * ny[i];
   rms = Math.sqrt(rms / nx.length) || 1;
   const desc = new Float32Array(nx.length * 2);
-  for (let i = 0; i < nx.length; i++) {
-    desc[i * 2] = nx[i] / rms;
-    desc[i * 2 + 1] = ny[i] / rms;
-  }
+  for (let i = 0; i < nx.length; i++) { desc[i * 2] = nx[i] / rms; desc[i * 2 + 1] = ny[i] / rms; }
   return Array.from(desc);
 }
 
-// Warmup para “despertar” el WASM
 async function warmupLandmarker() {
   try {
     const c = document.createElement("canvas");
@@ -91,15 +87,10 @@ export async function ensureFaceModels() {
       "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.7"
     );
 
-    // Runtime WASM local (/libs/mediapipe/wasm/vision_wasm_internal.{js,wasm})
     _fileset = await FilesetResolver.forVisionTasks(WASM_BASE_LOCAL);
 
-    // Modelo .task local (/assets/models/face_landmarker.task)
     _landmarker = await FaceLandmarker.createFromOptions(_fileset, {
-      baseOptions: {
-        modelAssetPath: MODEL_PATH_LOCAL,
-        delegate: "CPU",
-      },
+      baseOptions: { modelAssetPath: MODEL_PATH_LOCAL, delegate: "CPU" },
       runningMode: "IMAGE",
       numFaces: 1,
       minFaceDetectionConfidence: 0.12,
@@ -123,7 +114,7 @@ export async function descriptorFromBlob(blob) {
   const canvas = canvasFromImage(img);
 
   const result = await withTimeout(
-    _landmarker.detect(canvas), // puede ser sync o promise
+    _landmarker.detect(canvas),
     DEFAULTS.timeoutMs,
     "detección facial"
   );
@@ -163,6 +154,7 @@ export function cosineSim(a, b) {
     na += a[i] * a[i];
     nb += b[i] * b[i];
   }
-  if (na === 0 || nb === 0) return -1;
-  return dot / (Math.sqrt(na) * Math.sqrt(nb));
+  na = Math.sqrt(na) || 1;
+  nb = Math.sqrt(nb) || 1;
+  return dot / (na * nb);
 }

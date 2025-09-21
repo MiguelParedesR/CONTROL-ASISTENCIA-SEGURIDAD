@@ -1,8 +1,8 @@
 // /js/login-agente.js
 // ============================================================
-// Login de agente con doble motor de validación:
+// Login de agente con doble motor de validación, sin columnas nuevas:
 //  - V1: tu descriptor XY (MediaPipe Landmarker) -> rápido / compatible.
-//  - V2 fallback: face-api.js (TFJS) 128D -> robusto (sin re-matricular).
+//  - V2 fallback: face-api.js (TFJS) 128D -> robusto (NO guarda en DB).
 // Mantiene flujos PIN, UI, y agrega logs/estados claros.
 // ============================================================
 
@@ -231,7 +231,7 @@ let rostroFallido = false;
 async function fetchUsuario(dni) {
   const { data, error } = await supabase
     .from("usuarios")
-    .select("id, dni, nombre, foto_url, face_descriptor, face_threshold, face_descriptor_v2")
+    .select("id, dni, nombre, foto_url, face_descriptor, face_threshold")
     .eq("dni", dni)
     .maybeSingle();
   if (error) throw error;
@@ -276,20 +276,13 @@ document.addEventListener("DOMContentLoaded", () => {
       showStatus("Abriendo cámara...", "info");
       openCameraModalLogin();
 
-      const { descLoginV1, used } = await new Promise((resolve, reject) => {
-        const onShot = async (ev) => {
+      // Captura 3 fotos (una sola vez) y reúsalas para V1 y V2
+      const { blobs } = await new Promise((resolve, reject) => {
+        const onShot = (ev) => {
           window.removeEventListener("camera:shot:login", onShot);
           const blobs = ev.detail?.blobs || [];
           if (!blobs.length) return reject(new Error("Captura cancelada"));
-          try {
-            const results = await Promise.allSettled(blobs.map(b => descriptorFromBlob(b)));
-            const descs = results
-              .filter(r => r.status === 'fulfilled' && Array.isArray(r.value))
-              .map(r => r.value);
-            if (!descs.length) throw new Error("No se detectó rostro.");
-            const avg = descs.length === 1 ? descs[0] : avgVectors(descs);
-            resolve({ descLoginV1: avg, used: descs.length });
-          } catch (err) { reject(err); }
+          resolve({ blobs });
         };
         window.addEventListener("camera:shot:login", onShot, { once: true });
         setTimeout(() => {
@@ -314,17 +307,22 @@ document.addEventListener("DOMContentLoaded", () => {
         if (btnIngresar) btnIngresar.disabled = true;
         if (btnIngresarPin) btnIngresarPin.disabled = false;
         pinContainer?.classList.remove("hidden");
-        showStatus("❌ Usuario sin vector facial V1. Use PIN o vuelva a registrar rostro.", "error");
+        showStatus("❌ Usuario sin vector facial. Use PIN o vuelva a registrar rostro.", "error");
         return;
       }
 
       // ---- Motor V1 (tu método)
+      const v1Results = await Promise.allSettled(blobs.map(b => descriptorFromBlob(b)));
+      const v1Vecs = v1Results.filter(r => r.status === "fulfilled" && Array.isArray(r.value)).map(r => r.value);
+      if (!v1Vecs.length) throw new Error("No se detectó rostro.");
+      const descLoginV1 = v1Vecs.length === 1 ? v1Vecs[0] : avgVectors(v1Vecs);
+
       const dist = euclidean(descLoginV1, usuario.face_descriptor);
       const cos  = cosineSim(descLoginV1, usuario.face_descriptor);
       const TH   = Number.isFinite(usuario.face_threshold) ? Number(usuario.face_threshold) : DEFAULTS.threshold;
-      const COS_MIN = 0.92; // ligeramente más permisivo para reducir FN
+      const COS_MIN = 0.92; // balance: reducir FN manteniendo FP bajo
 
-      console.debug("[FaceLogin/V1] frames =", used, "dist =", dist, "cos =", cos, "TH =", TH);
+      console.debug("[FaceLogin/V1] frames =", v1Vecs.length, "dist =", dist, "cos =", cos, "TH =", TH);
 
       if (dist < TH && cos >= COS_MIN) {
         rostroValidado = true; rostroFallido = false;
@@ -336,59 +334,35 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      // ---- Fallback V2 (face-api.js) SIN re-matricular
-      showStatus("Verificación avanzada…", "info");
-      await ensureFaceApi();
-
-      // 1) Embedding de referencia:
-      let refV2 = Array.isArray(usuario.face_descriptor_v2) ? usuario.face_descriptor_v2 : null;
-      if (!refV2 && usuario.foto_url) {
-        try {
-          refV2 = await faceApiDescriptorFromUrl(usuario.foto_url);
-          // Guardar si la columna existe (si no existe, supabase dará error => lo ignoramos)
-          if (refV2 && typeof usuario.face_descriptor_v2 !== "undefined") {
-            await supabase.from("usuarios")
-              .update({ face_descriptor_v2: refV2 })
-              .eq("id", usuario.id);
-          }
-        } catch (e) {
-          console.warn("No se pudo computar ref V2 desde foto_url:", e?.message || e);
-        }
-      }
-
-      // 2) Embedding del login (promedio 3 frames)
-      const { descLoginV2 } = await new Promise((resolve, reject) => {
-        const onShot = async (ev) => {
-          window.removeEventListener("camera:shot:login", onShot);
-          const blobs = ev.detail?.blobs || [];
-          if (!blobs.length) return reject(new Error("Captura cancelada"));
-          try {
-            const results = await Promise.allSettled(blobs.map(b => faceApiDescriptorFromBlob(b)));
-            const descs = results
-              .filter(r => r.status === 'fulfilled' && Array.isArray(r.value))
-              .map(r => r.value);
-            if (!descs.length) throw new Error("No se detectó rostro (V2).");
-            const avg = descs.length === 1 ? descs[0] : avgVectors(descs);
-            resolve({ descLoginV2: avg });
-          } catch (err) { reject(err); }
-        };
-        // Reutilizamos la misma cámara con otro “shot” (el modal sigue abierto un instante)
-        window.addEventListener("camera:shot:login", onShot, { once: true });
-        // Disparo automático (sin countdown) para ahorrar tiempo:
-        document.querySelector("#btnShotLogin")?.click();
-        setTimeout(() => {
-          window.removeEventListener("camera:shot:login", onShot);
-          reject(new Error("Captura V2 cancelada/expirada"));
-        }, 20000);
-      });
-
+      // ---- Fallback V2 (face-api.js), SIN tocar DB
       let accepted = false;
-      if (refV2 && descLoginV2) {
-        const d2 = faceApiDistance(descLoginV2, refV2);
-        // FaceNet/Face-API recomendación típica: < ~0.6
-        const TH_V2 = 0.58;
-        console.debug("[FaceLogin/V2] dist =", d2, "TH_V2 =", TH_V2);
-        if (d2 < TH_V2) accepted = true;
+      try {
+        showStatus("Verificación avanzada…", "info");
+        await ensureFaceApi();
+
+        // ref desde foto_url
+        let refV2 = null;
+        if (usuario.foto_url) {
+          try {
+            refV2 = await faceApiDescriptorFromUrl(usuario.foto_url);
+          } catch (e) {
+            console.warn("FaceAPI: no se pudo obtener ref desde foto_url:", e?.message || e);
+          }
+        }
+
+        // login desde las mismas 3 fotos
+        const v2Results = await Promise.allSettled(blobs.map(b => faceApiDescriptorFromBlob(b)));
+        const v2Vecs = v2Results.filter(r => r.status === "fulfilled" && Array.isArray(r.value)).map(r => r.value);
+        const descLoginV2 = v2Vecs.length === 0 ? null : (v2Vecs.length === 1 ? v2Vecs[0] : avgVectors(v2Vecs));
+
+        if (refV2 && descLoginV2) {
+          const d2 = faceApiDistance(descLoginV2, refV2);
+          const TH_V2 = 0.58; // típico ~0.6; más bajo = más estricto
+          console.debug("[FaceLogin/V2] frames =", v2Vecs.length, "dist =", d2, "TH_V2 =", TH_V2);
+          if (d2 < TH_V2) accepted = true;
+        }
+      } catch (e) {
+        console.warn("FaceAPI fallback no disponible:", e?.message || e);
       }
 
       if (accepted) {
