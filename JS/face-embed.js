@@ -1,89 +1,123 @@
 // /js/face-embed.js
 // ============================================================
-// Embeddings faciales con MediaPipe Tasks (UMD vision_bundle).
-// COMPATIBLE con producción:
-//  - Mantiene el descriptor usado en tu BBDD (XY centrado + normalizado RMS).
-//  - Carga robusta del bundle UMD (varios CDNs + local).
-//  - Arregla "promise.then is not a function" usando Promise.resolve().
-//  - Fallback: si no detecta en la imagen completa, intenta recortar con FaceDetector.
-//  - Umbral por defecto más estricto y utilidades de similitud.
+// Embeddings faciales con MediaPipe Tasks (ESM robusto).
+// - Carga por dynamic import() desde múltiples CDNs o local.
+// - Fallback fetch->Blob->import() para esquivar MIME/CORS raros.
+// - Intenta varias bases de WASM.
+// - Mantiene el mismo descriptor XY (centrado + normalizado) compatible con tu BBDD.
+// - Corrige "promise.then is not a function" envolviendo detect() con Promise.resolve().
+// - Incluye fallback FaceDetector si no detecta a la primera.
 // ============================================================
 
 export const DEFAULTS = {
-  // Más estricto que el inicial (~0.28). Mantiene compatibilidad y reduce falsos positivos.
-  threshold: 0.24,
+  threshold: 0.24,   // más estricto para reducir falsos positivos
   timeoutMs: 8000,
 };
 
 let _ready = null;
 let _landmarker = null;
-let _bundleLoaded = null;
 
-const LOCAL_BUNDLE = "/libs/mediapipe/vision_bundle.js";
-const LOCAL_TASK   = "/assets/models/face_landmarker.task";
-
-// Buckets oficiales de modelos
-const GOOGLE_TASK_URLS = [
-  "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-  "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
-  "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/int8/latest/face_landmarker.task",
+// ---- Rutas preferidas ----
+const LOCAL_BUNDLE_CANDIDATES = [
+  // Si copiaste el bundle localmente, deja uno de estos:
+  "/libs/mediapipe/vision_bundle.mjs",
+  "/libs/mediapipe/vision_bundle.js",
 ];
 
-// Candidatos para el bundle UMD
-const BUNDLE_SOURCES = [
-  LOCAL_BUNDLE,
-  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.js",
+const CDN_BUNDLE_CANDIDATES = [
+  // Correcto: @mediapipe/tasks-vision  (no "task-vision")
   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.7/vision_bundle.js",
   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.js",
   "https://unpkg.com/@mediapipe/tasks-vision@0.10.7/vision_bundle.js",
   "https://unpkg.com/@mediapipe/tasks-vision@0.10.3/vision_bundle.js",
 ];
 
-function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+const WASM_BASES = [
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.7/wasm",
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm",
+  "https://unpkg.com/@mediapipe/tasks-vision@0.10.7/wasm",
+  "https://unpkg.com/@mediapipe/tasks-vision@0.10.3/wasm",
+  "/libs/mediapipe/wasm", // opcional si lo tienes local
+];
 
-function loadScriptOnce(src, timeoutMs = 9000) {
+// Modelo .task (usa tu copia local si la tienes)
+const LOCAL_TASK = "/assets/models/face_landmarker.task";
+const GOOGLE_TASK_URLS = [
+  "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+  "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
+  "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/int8/latest/face_landmarker.task",
+];
+
+// ---- Utils pequeñas ----
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function withTimeout(promise, ms, label='operación') {
   return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = src;
-    s.defer = true;
-    s.crossOrigin = 'anonymous';
-    let done = false;
-    const cleanup = () => { if (t) clearTimeout(t); };
-    s.onload = () => { done = true; cleanup(); resolve(); };
-    s.onerror = () => { cleanup(); reject(new Error('Fallo al cargar: ' + src)); };
-    const t = setTimeout(() => {
-      if (!done) { reject(new Error('Timeout cargando: ' + src)); }
-    }, timeoutMs);
-    document.head.appendChild(s);
+    const t = setTimeout(() => reject(new Error(`Tiempo excedido en ${label}.`)), ms);
+    Promise.resolve(promise).then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
   });
 }
 
-async function ensureMediaPipeBundle() {
-  if (window.FilesetResolver && window.FaceLandmarker) return;
-  if (!_bundleLoaded) {
-    _bundleLoaded = (async () => {
-      let lastErr = null;
-      for (const src of BUNDLE_SOURCES) {
-        try {
-          await loadScriptOnce(src, 9000);
-          if (window.FilesetResolver && window.FaceLandmarker) return;
-        } catch (e) {
-          lastErr = e;
-        }
-      }
-      throw lastErr || new Error("No se pudo cargar MediaPipe Tasks (vision_bundle).");
-    })();
+// ---- Carga robusta del ESM vision_bundle ----
+async function tryImport(src) {
+  // 1) intentar import() directo
+  try {
+    return await import(/* @vite-ignore */ src);
+  } catch (_) {}
+
+  // 2) intentar fetch -> blob -> import()
+  try {
+    const res = await fetch(src, { credentials: "omit", mode: "cors" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const code = await res.text();
+    // fuerza MIME js apropiado con Blob
+    const blob = new Blob([code], { type: "text/javascript" });
+    const url = URL.createObjectURL(blob);
+    try {
+      const mod = await import(/* @vite-ignore */ url);
+      URL.revokeObjectURL(url);
+      return mod;
+    } catch (e2) {
+      URL.revokeObjectURL(url);
+      throw e2;
+    }
+  } catch (e) {
+    throw new Error(`Fallo al cargar: ${src}`);
   }
-  return _bundleLoaded;
 }
 
-async function waitForGlobals(maxMs = 10000) {
-  const start = performance.now();
-  while (performance.now() - start < maxMs) {
-    if (window.FilesetResolver && window.FaceLandmarker) return;
-    await sleep(40);
+let _mpModule = null;
+async function ensureMediaPipeBundle() {
+  if (_mpModule) return _mpModule;
+
+  const candidates = [...LOCAL_BUNDLE_CANDIDATES, ...CDN_BUNDLE_CANDIDATES];
+  let lastErr = null;
+  for (const src of candidates) {
+    try {
+      const mod = await tryImport(src);
+      // Exponer a window para compatibilidad con el resto del código
+      if (mod?.FilesetResolver && mod?.FaceLandmarker) {
+        window.FilesetResolver = mod.FilesetResolver;
+        window.FaceLandmarker = mod.FaceLandmarker;
+        _mpModule = mod;
+        return _mpModule;
+      }
+    } catch (e) {
+      lastErr = e;
+    }
   }
-  throw new Error("MediaPipe Tasks no está disponible en la página");
+  throw lastErr || new Error("No se pudo cargar MediaPipe Tasks (vision_bundle).");
+}
+
+async function pickWasmBase() {
+  for (const base of WASM_BASES) {
+    try {
+      const test = `${base.replace(/\/+$/,'')}/vision_wasm_internal.js`;
+      const res = await fetch(test, { method: "HEAD" });
+      if (res.ok) return base;
+    } catch (_) {}
+  }
+  // último recurso: jsDelivr sin versión
+  return "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm";
 }
 
 async function pickModelUrl() {
@@ -97,27 +131,28 @@ async function pickModelUrl() {
       if (res.ok) return url;
     } catch (_) {}
   }
-  return LOCAL_TASK;
+  return LOCAL_TASK; // si no, que falle explícito y sepamos
 }
 
 async function warmupLandmarker() {
   const c = document.createElement('canvas');
   c.width = 320; c.height = 240;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0,0,320,240);
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#000'; ctx.fillRect(0,0,320,240);
   try { await _landmarker.detect(c); } catch (_) {}
 }
 
+// ---- Init principal ----
 export async function ensureFaceModels() {
   if (_ready) return _ready;
   _ready = (async () => {
     await ensureMediaPipeBundle();
-    await waitForGlobals(10000);
+    if (!(window.FilesetResolver && window.FaceLandmarker)) {
+      throw new Error("MediaPipe Tasks no está disponible en la página");
+    }
+    const wasmBase = await pickWasmBase();
+    const fileset = await window.FilesetResolver.forVisionTasks(wasmBase);
 
     const modelAssetPath = await pickModelUrl();
-    const base = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision"; // para resolver WASM
-    const fileset = await window.FilesetResolver.forVisionTasks(`${base}/wasm`);
 
     _landmarker = await window.FaceLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath },
@@ -136,7 +171,7 @@ export async function ensureFaceModels() {
   return _ready;
 }
 
-// ---------- Utilidades imagen ----------
+// ---------- Conversión imagen ----------
 function imgFromBlob(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
@@ -158,13 +193,6 @@ function canvasFromImage(img) {
   c.width = w; c.height = h;
   c.getContext('2d').drawImage(img, 0, 0, w, h);
   return c;
-}
-
-function withTimeout(promise, ms, label='operación') {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`Tiempo excedido en ${label}.`)), ms);
-    promise.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
-  });
 }
 
 // ---------- Landmarks → Descriptor (FORMATO COMPATIBLE) ----------
@@ -223,8 +251,6 @@ function percentile(arr, p) {
 }
 
 export function computeAdaptiveThreshold(samples) {
-  // Adaptado al descriptor XY (más “grande” que XYZ); rango razonable:
-  // Se calcula desde la dispersión intra-usuario durante el registro.
   if (!samples?.length) return DEFAULTS.threshold;
   const mean = avgVectors(samples);
   if (!mean) return DEFAULTS.threshold;
@@ -236,7 +262,6 @@ export function computeAdaptiveThreshold(samples) {
   const base = Math.max(p90, maxD);
   let th = base * 1.60 + 0.010;
 
-  // Clamp más alto que XYZ por la escala:
   const MIN_TH = 0.16;
   const MAX_TH = 0.35;
   if (th < MIN_TH) th = MIN_TH;
@@ -251,14 +276,16 @@ export async function descriptorFromBlob(blob) {
   const img = await imgFromBlob(blob);
   const canvas = canvasFromImage(img);
 
-  // Arreglo del "promise.then is not a function":
-  const task = Promise.resolve(_landmarker.detect(canvas));
-  const result = await withTimeout(task, DEFAULTS.timeoutMs, 'detección facial');
+  const result = await withTimeout(
+    Promise.resolve(_landmarker.detect(canvas)),
+    DEFAULTS.timeoutMs,
+    'detección facial'
+  );
 
   let faces = result?.faceLandmarks;
   let f = faces && faces[0];
   if (!f || !f.length) {
-    // Fallback: intentar recortar con FaceDetector (si existe)
+    // Fallback: recorte con FaceDetector
     if ("FaceDetector" in window) {
       try {
         const fd = new FaceDetector({ fastMode: true });
@@ -276,7 +303,11 @@ export async function descriptorFromBlob(blob) {
           c2.width = w; c2.height = h;
           c2.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
 
-          const result2 = await withTimeout(Promise.resolve(_landmarker.detect(c2)), DEFAULTS.timeoutMs, 'detección facial (recorte)');
+          const result2 = await withTimeout(
+            Promise.resolve(_landmarker.detect(c2)),
+            DEFAULTS.timeoutMs,
+            'detección facial (recorte)'
+          );
           const faces2 = result2?.faceLandmarks;
           const f2 = faces2 && faces2[0];
           if (f2 && f2.length) return landmarksToDescriptor(f2);
@@ -288,4 +319,3 @@ export async function descriptorFromBlob(blob) {
 
   return landmarksToDescriptor(f);
 }
-// ============================================================
