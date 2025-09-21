@@ -1,42 +1,43 @@
 import { CFG, supabase } from "../config.js";
 import {
   ensureFaceModels,
-  descriptorFromBlob,
+  descriptorFromBlob as v1DescriptorFromBlob,
   avgVectors,
+  DEFAULTS as DEFAULTS_V1,
 } from "./face-embed.js";
 
-// NUEVO: V3 (ONNX / SFace)
+// NUEVO: V2 (face-api) y V3 (ONNX/SFace)
+import {
+  ensureFaceApi,
+  faceApiDescriptorFromBlob as v2DescriptorFromBlob,
+} from "./face-rec-v2.js";
+
 import {
   ensureFaceOnnx as ensureOnnxV3,
-  onnxDescriptorFromBlob,
+  onnxDescriptorFromBlob as v3DescriptorFromBlob,
 } from "./face-rec-v3-onnx.js";
 
-// NUEVO (opcional): V2 (face-api.js)
-import { ensureFaceApi, faceApiDescriptorFromBlob } from "./face-rec-v2.js";
-
-// Precargas en background para evitar “Cargando modelos…”
-const MODELS_READY = ensureFaceModels().catch((e) =>
-  console.error("Precarga modelos V1 falló:", e)
-);
-const WARM_V3 = ensureOnnxV3({ loadTimeoutMs: 3500 }).catch((e) =>
-  console.warn("Precarga V3 falló:", e)
-);
-const WARM_V2 = ensureFaceApi({
-  timeoutMs: 3000,
-  baseUrl: "/libs/faceapi/models",
-}).catch((e) => console.warn("Precarga V2 falló (se ignora):", e));
-
-// ======= Config fotos (ajusta si usas otro bucket) =======
+// =================== CONFIG ===================
 const BUCKET_FOTOS = "agentes-fotos";
 
-// ======= Estado local =======
+// Timeouts/umbrales (ajustados para rendimiento/robustez)
+const TIMEOUTS = {
+  v1DetectMs: 2500,
+  v2DetectMs: 1600,
+  v3DetectMs: 1500,
+};
+const FACE_THRESHOLD_V1_DEFAULT = DEFAULTS_V1?.threshold ?? 0.28; // se guarda por usuario
+
+// =================== ESTADO ===================
 let lastFaceBlob = null; // primera foto capturada (para Storage)
 let dniCheckTimer = null; // debounce del check de DNI
-let faceDescriptor = null; // V1 (MediaPipe) descriptor promedio
-let faceDescriptorV3 = null; // V3 (SFace/ONNX) descriptor promedio
-let faceDescriptorV2 = null; // V2 (face-api) descriptor promedio
 
-// ---------- Helpers Supabase ----------
+// vectores preparados para guardar (promedios)
+let faceDescriptorV1 = null; // double[] (Postgres array)
+let faceDescriptorV2 = null; // jsonb (array JS)
+let faceDescriptorV3 = null; // jsonb (array JS)
+
+// =================== HELPERS SUPABASE ===================
 async function subirFotoYGetUrl(dni, blob) {
   const path = `${dni}/face_${Date.now()}.jpg`;
   const { error: upErr } = await supabase.storage
@@ -57,80 +58,49 @@ async function buscarUsuarioPorDni(dni) {
   return data || null;
 }
 
-// ---------- UI helpers ----------
+// =================== UI HELPERS ===================
 const $ = (s) => document.querySelector(s);
 function setFaceStatus(msg, kind = "info") {
   const el = $("#statusFace");
   if (!el) return;
   el.textContent = msg;
   el.className = "";
-  el.classList.add(kind); // clases: .ok, .warn, .err (mapeadas en CSS)
+  el.classList.add(kind); // clases: .ok, .warn, .err en tu CSS
 }
 
-// Modal de alerta para DNI duplicado
-function showExistingUserModal(usuario) {
+// Modal bonito al finalizar y redirigir
+function showWelcomeAndRedirect(nombre, fotoUrl, delayMs = 1500) {
   let root = document.getElementById("alert-modal-root");
   if (!root) {
     root = document.createElement("div");
     root.id = "alert-modal-root";
     document.body.appendChild(root);
   }
-  const fotoHtml = usuario?.foto_url
-    ? `<img src="${usuario.foto_url}" alt="Foto" style="width:64px;height:64px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 3px rgba(0,0,0,.06);" />`
+  const fotoHtml = fotoUrl
+    ? `<img src="${fotoUrl}" alt="Foto" style="width:84px;height:84px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 3px rgba(0,0,0,.06);" />`
     : "";
 
   root.innerHTML = `
-    <div class="cm-backdrop">
-      <div class="cm-dialog" role="dialog" aria-modal="true" style="max-width:420px;">
-        <h3>Usuario ya registrado</h3>
-        <div style="display:flex;align-items:center;gap:.75rem;justify-content:center;margin:.25rem 0 .5rem;">
+    <div class="cm-backdrop" style="backdrop-filter: blur(2px)">
+      <div class="cm-dialog" role="dialog" aria-modal="true" style="max-width:420px;text-align:center">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:.75rem;margin:.25rem 0 .5rem;">
           ${fotoHtml}
-          <div>
-            <div style="font-weight:700">${
-              usuario?.nombre || "(sin nombre)"
-            }</div>
-            <div style="font-size:.95rem;color:#555">DNI: ${usuario?.dni}</div>
-          </div>
+          <h3 style="margin:0">¡Bienvenido/a!</h3>
+          <div style="font-weight:700">${nombre || "(sin nombre)"}</div>
         </div>
-        <p>Según el DNI ingresado, <strong>ya tiene una cuenta creada</strong>.</p>
-        <div class="cm-actions" style="justify-content:center;gap:.5rem;">
-          <button id="goLogin" type="button">Iniciar sesión</button>
-          <button id="cancelDup" type="button">Cancelar</button>
-        </div>
+        <p>Tu registro se completó correctamente.</p>
+        <p style="font-size:.9rem;color:#666">Redirigiendo al login…</p>
       </div>
     </div>
   `;
 
-  const close = () => (root.innerHTML = "");
-  root.addEventListener("click", (e) => {
-    if (e.target.classList.contains("cm-backdrop")) close();
-  });
-  $("#cancelDup").onclick = close;
-  $("#goLogin").onclick = () => {
+  setTimeout(() => {
+    root.innerHTML = "";
     window.location.href = "login-agente.html";
-  };
+  }, Math.max(600, Math.min(2000, delayMs)));
 }
 
-// ---------- Cargar empresas ----------
-async function cargarEmpresas() {
-  const sel = $("#empresa");
-  sel.innerHTML = `<option value="">Cargando...</option>`;
-  const { data, error } = await supabase
-    .from("empresas")
-    .select("id,nombre")
-    .order("nombre");
-  if (error) {
-    console.error(error);
-    sel.innerHTML = `<option value="">❌ Error al cargar</option>`;
-    return;
-  }
-  sel.innerHTML =
-    `<option value="">Seleccione...</option>` +
-    data.map((e) => `<option value="${e.id}">${e.nombre}</option>`).join("");
-}
-cargarEmpresas();
-
-// ---------- Modal de cámara ----------
+// =================== MODAL CÁMARA ===================
 function openCameraModal() {
   let root = document.getElementById("camera-modal-root");
   if (!root) {
@@ -161,7 +131,7 @@ function openCameraModal() {
   const canvas = $("#camCanvas");
 
   async function start() {
-    // **Importante**: limita resolución para acelerar todo
+    // resolución moderada para velocidad
     state.stream = await navigator.mediaDevices.getUserMedia({
       video: {
         facingMode: "user",
@@ -230,13 +200,27 @@ function openCameraModal() {
   });
 }
 
-// ---------- Eventos de Registro ----------
+// =================== PRELOAD PARA VELOCIDAD ===================
+// Precarga V1 inmediatamente; V2/V3 en background al cargar la página.
+const MODELS_READY = ensureFaceModels().catch((e) =>
+  console.error("Precarga modelos V1 falló:", e)
+);
+
+document.addEventListener("DOMContentLoaded", () => {
+  // Precalienta V2 y V3 sin bloquear la UI
+  ensureFaceApi({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" }).catch(
+    () => {}
+  );
+  ensureOnnxV3({ loadTimeoutMs: 2500 }).catch(() => {});
+});
+
+// =================== EVENTOS DE REGISTRO ===================
 document.addEventListener("DOMContentLoaded", () => {
   const faceFlag = document.getElementById("faceEnrolled");
   const dniInput = $("#dni");
   const fotoUrlInput = $("#fotoUrl");
 
-  // Chequeo temprano de DNI
+  // Chequeo temprano de DNI (duplicado)
   dniInput?.addEventListener("input", () => {
     const dni = dniInput.value.replace(/\D/g, "").slice(0, 8);
     if (dniInput.value !== dni) dniInput.value = dni;
@@ -253,6 +237,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  // Abrir cámara
   $("#btnCapturar").addEventListener("click", async () => {
     const dni = $("#dni").value.trim();
     if (!/^\d{8}$/.test(dni)) {
@@ -261,7 +246,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     try {
       setFaceStatus("Cargando modelos de rostro...", "info");
-      await Promise.allSettled([MODELS_READY, WARM_V3, WARM_V2]);
+      await MODELS_READY; // V1 listo
       openCameraModal();
     } catch (e) {
       console.error(e);
@@ -272,79 +257,89 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Recibe las 3 fotos, calcula embeddings en paralelo (V1 + V3 + V2) y sube foto
+  // Recibe las 3 fotos, calcula embeddings (V1+V2+V3) en paralelo y sube foto
   window.addEventListener("camera:done", async (ev) => {
     const { blobs } = ev.detail || {};
     const dni = $("#dni").value.trim();
     if (!blobs?.length) return;
 
-    setFaceStatus("Procesando rostro (V1/V3/V2)...", "info");
+    setFaceStatus("Procesando rostro...", "info");
+
     try {
-      // V1: MediaPipe (requerido)
-      const v1Res = await Promise.allSettled(
-        blobs.map((b) => descriptorFromBlob(b))
+      // ==== Cálculo en paralelo con tiempo límite ====
+      // V1
+      const v1P = (async () => {
+        const rs = await Promise.allSettled(
+          blobs.map((b) => v1DescriptorFromBlob(b))
+        );
+        const vecs = rs
+          .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
+          .map((r) => r.value);
+        return vecs.length
+          ? vecs.length === 1
+            ? vecs[0]
+            : avgVectors(vecs)
+          : null;
+      })();
+
+      // V2 (face-api)
+      const v2P = (async () => {
+        try {
+          await ensureFaceApi({
+            timeoutMs: 2500,
+            baseUrl: "/libs/faceapi/models",
+          });
+          const rs = await Promise.allSettled(
+            blobs.map((b) => v2DescriptorFromBlob(b, TIMEOUTS.v2DetectMs))
+          );
+          const vecs = rs
+            .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
+            .map((r) => r.value);
+          return vecs.length
+            ? vecs.length === 1
+              ? vecs[0]
+              : avgVectors(vecs)
+            : null;
+        } catch {
+          return null;
+        }
+      })();
+
+      // V3 (ONNX/SFace)
+      const v3P = (async () => {
+        try {
+          await ensureOnnxV3({ loadTimeoutMs: 2500 });
+          const rs = await Promise.allSettled(
+            blobs.map((b) => v3DescriptorFromBlob(b, TIMEOUTS.v3DetectMs))
+          );
+          const vecs = rs
+            .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
+            .map((r) => r.value);
+          return vecs.length
+            ? vecs.length === 1
+              ? vecs[0]
+              : avgVectors(vecs)
+            : null;
+        } catch {
+          return null;
+        }
+      })();
+
+      const [v1, v2, v3] = await Promise.all([v1P, v2P, v3P]);
+
+      if (!v1) throw new Error("No se detectó rostro (V1). Repite la captura.");
+
+      faceDescriptorV1 = v1;
+      faceDescriptorV2 = v2 || null;
+      faceDescriptorV3 = v3 || null;
+
+      const gotV2 = faceDescriptorV2 ? " +V2" : "";
+      const gotV3 = faceDescriptorV3 ? " +V3" : "";
+      setFaceStatus(
+        `✅ Rostro procesado correctamente (V1${gotV2}${gotV3})`,
+        "ok"
       );
-      const v1Vecs = v1Res
-        .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
-        .map((r) => r.value);
-      if (v1Vecs.length === 0)
-        throw new Error("No se detectó rostro en las capturas (V1).");
-      faceDescriptor = v1Vecs.length === 1 ? v1Vecs[0] : avgVectors(v1Vecs);
-      if (!faceDescriptor)
-        throw new Error("No fue posible calcular el descriptor promedio (V1).");
-
-      // V3: SFace/ONNX (recomendado) – si falla, continúa
-      try {
-        await WARM_V3;
-        const v3Res = await Promise.allSettled(
-          blobs.map((b) => onnxDescriptorFromBlob(b, 1400))
-        );
-        const v3Vecs = v3Res
-          .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
-          .map((r) => r.value);
-        faceDescriptorV3 = v3Vecs.length
-          ? v3Vecs.length === 1
-            ? v3Vecs[0]
-            : avgVectors(v3Vecs)
-          : null;
-      } catch (e3) {
-        console.warn(
-          "V3 (SFace) no disponible en registro:",
-          e3?.message || e3
-        );
-        faceDescriptorV3 = null;
-      }
-
-      // V2: face-api.js (opcional) – si falla, continúa
-      try {
-        await WARM_V2;
-        const v2Res = await Promise.allSettled(
-          blobs.map((b) => faceApiDescriptorFromBlob(b, 1500))
-        );
-        const v2Vecs = v2Res
-          .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
-          .map((r) => r.value);
-        faceDescriptorV2 = v2Vecs.length
-          ? v2Vecs.length === 1
-            ? v2Vecs[0]
-            : avgVectors(v2Vecs)
-          : null;
-      } catch (e2) {
-        console.warn(
-          "V2 (face-api) no disponible en registro:",
-          e2?.message || e2
-        );
-        faceDescriptorV2 = null;
-      }
-
-      // Estado UI
-      const tags = [
-        "V1✅",
-        faceDescriptorV3 ? "V3✅" : "V3—",
-        faceDescriptorV2 ? "V2✅" : "V2—",
-      ].join(" · ");
-      $("#faceEnrolled").value = "1";
-      setFaceStatus(`✅ Rostro procesado correctamente (${tags})`, "ok");
+      faceFlag.value = "1";
     } catch (e) {
       console.error(e);
       setFaceStatus(`❌ Error procesando rostro: ${e.message}`, "err");
@@ -375,13 +370,14 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!/^\d{8}$/.test(dni)) return alert("DNI inválido");
     if (!nombre) return alert("Ingrese el nombre");
     if (!empresa_id) return alert("Seleccione empresa");
+
+    // Asegura que haya embeddings (al menos V1)
     if ($("#faceEnrolled").value !== "1")
       return alert("Primero registra el rostro (3 fotos).");
-    if (!faceDescriptor)
-      return alert(
-        "No hay descriptor facial (V1) calculado. Repite la captura."
-      );
+    if (!faceDescriptorV1)
+      return alert("No hay descriptor facial calculado. Repite la captura.");
 
+    // Sube foto si aún no se subió
     let foto_url = $("#fotoUrl").value || null;
     if (!foto_url && lastFaceBlob) {
       try {
@@ -403,10 +399,11 @@ document.addEventListener("DOMContentLoaded", () => {
         compreface_subject: dni,
         foto_url: foto_url || null,
 
-        // Embeddings
-        face_descriptor: faceDescriptor || null, // V1 (ya existía)
-        face_descriptor_v3: faceDescriptorV3 || null, // NUEVO (SFace/ONNX)
-        face_descriptor_v2: faceDescriptorV2 || null, // NUEVO (face-api, opcional)
+        // GUARDADOS: V1 + umbral, V2, V3
+        face_descriptor: faceDescriptorV1 || null, // double precision[]
+        face_threshold: FACE_THRESHOLD_V1_DEFAULT, // numeric
+        face_descriptor_v2: faceDescriptorV2 || null, // jsonb
+        face_descriptor_v3: faceDescriptorV3 || null, // jsonb
       };
 
       const { error } = await supabase.from("usuarios").insert([payload]);
@@ -419,21 +416,69 @@ document.addEventListener("DOMContentLoaded", () => {
         throw error;
       }
 
-      alert("✅ Agente registrado con éxito");
+      // Limpieza y transición
+      const fotoForModal = $("#fotoUrl").value || foto_url || null;
+      setFaceStatus("Registro exitoso.", "ok");
+
+      // Reset de estado local
       e.target.reset();
       lastFaceBlob = null;
-      faceDescriptor = null;
-      faceDescriptorV3 = null;
+      faceDescriptorV1 = null;
       faceDescriptorV2 = null;
+      faceDescriptorV3 = null;
       $("#faceEnrolled").value = "0";
       $("#fotoUrl").value = "";
-      setFaceStatus("Pendiente de captura...", "info");
-      window.location.href = "login-agente.html";
+
+      // Modal de bienvenida + redirección rápida
+      showWelcomeAndRedirect(nombre, fotoForModal, 1500);
     } catch (err) {
       console.error(err);
       alert(`❌ Error guardando agente.\n${err.message || err}`);
     }
   });
 });
+
+// =================== MODAL DNI DUPLICADO (igual al tuyo) ===================
+function showExistingUserModal(usuario) {
+  let root = document.getElementById("alert-modal-root");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "alert-modal-root";
+    document.body.appendChild(root);
+  }
+  const fotoHtml = usuario?.foto_url
+    ? `<img src="${usuario.foto_url}" alt="Foto" style="width:64px;height:64px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 3px rgba(0,0,0,.06);" />`
+    : "";
+
+  root.innerHTML = `
+    <div class="cm-backdrop">
+      <div class="cm-dialog" role="dialog" aria-modal="true" style="max-width:420px;">
+        <h3>Usuario ya registrado</h3>
+        <div style="display:flex;align-items:center;gap:.75rem;justify-content:center;margin:.25rem 0 .5rem;">
+          ${fotoHtml}
+          <div>
+            <div style="font-weight:700">${
+              usuario?.nombre || "(sin nombre)"
+            }</div>
+            <div style="font-size:.95rem;color:#555">DNI: ${usuario?.dni}</div>
+          </div>
+        </div>
+        <p>Según el DNI ingresado, <strong>ya tiene una cuenta creada</strong>.</p>
+        <div class="cm-actions" style="justify-content:center;gap:.5rem;">
+          <button id="goLogin" type="button">Iniciar sesión</button>
+          <button id="cancelDup" type="button">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const close = () => (root.innerHTML = "");
+  root.addEventListener("click", (e) => {
+    if (e.target.classList.contains("cm-backdrop")) close();
+  });
+  $("#cancelDup").onclick = close;
+  $("#goLogin").onclick = () => {
+    window.location.href = "login-agente.html";
+  };
+}
 // ---------- FIN DE ARCHIVO ----------
-// Fin /js/registro.js
