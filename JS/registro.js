@@ -1,6 +1,5 @@
-// /js/registro.js
 import { CFG, supabase } from "../config.js";
-import { ensureFaceModels, descriptorFromBlob, avgVectors, euclidean, computeAdaptiveThreshold } from "./face-embed.js";
+import { ensureFaceModels, descriptorFromBlob, avgVectors } from "./face-embed.js";
 
 // Precarga en background para evitar “Cargando modelos…”
 const MODELS_READY = ensureFaceModels().catch(e => console.error('Precarga modelos falló:', e));
@@ -12,7 +11,6 @@ const BUCKET_FOTOS = "agentes-fotos";
 let lastFaceBlob = null;        // primera foto capturada (para Storage)
 let dniCheckTimer = null;       // debounce del check de DNI
 let faceDescriptor = null;      // descriptor promedio (embeddings) para guardar
-let faceThreshold = null;       // umbral adaptativo por usuario (opcional)
 
 // ---------- Helpers Supabase ----------
 async function subirFotoYGetUrl(dni, blob) {
@@ -33,20 +31,6 @@ async function buscarUsuarioPorDni(dni) {
     .maybeSingle();
   if (error && error.code !== "PGRST116") throw error;
   return data || null;
-}
-
-// Verifica si existe una columna en la tabla (para no romper si aún no migraste)
-async function tablaTieneColumna(table, column) {
-  try {
-    const { error } = await supabase.from(table).select(`${column}`).limit(1);
-    if (error) {
-      // 42703 = undefined_column
-      if (error.code === "42703" || /column .* does not exist/i.test(error.message || "")) {
-        return false;
-      }
-    }
-    return true;
-  } catch (_) { return false; }
 }
 
 // ---------- UI helpers ----------
@@ -144,6 +128,7 @@ function openCameraModal() {
   const canvas = $("#camCanvas");
 
   async function start() {
+    // **Importante**: limita resolución para acelerar todo
     state.stream = await navigator.mediaDevices.getUserMedia({
       video: {
         facingMode: "user",
@@ -164,7 +149,7 @@ function openCameraModal() {
     const w = video.videoWidth || 640, h = video.videoHeight || 480;
     canvas.width = w; canvas.height = h;
     canvas.getContext("2d").drawImage(video, 0, 0, w, h);
-    const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.92));
+    const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.9));
     state.blobs.push(blob);
 
     if (!lastFaceBlob) lastFaceBlob = blob;
@@ -236,7 +221,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Recibe las 3 fotos, calcula embeddings y umbral adaptativo, y sube foto
+  // Recibe las 3 fotos, calcula embeddings en paralelo y sube foto
   window.addEventListener("camera:done", async (ev) => {
     const { blobs } = ev.detail || {};
     const dni = $("#dni").value.trim();
@@ -246,15 +231,12 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const results = await Promise.allSettled(blobs.map(b => descriptorFromBlob(b)));
       const descs = results
-        .filter(r => r.status === 'fulfilled' && Array.isArray(r.value))
+        .filter(r => r.status === 'fulfilled' && Array.isArray(r.value) && r.value.length)
         .map(r => r.value);
 
       if (descs.length === 0) throw new Error("No se detectó rostro en las capturas.");
       faceDescriptor = avgVectors(descs);
       if (!faceDescriptor) throw new Error("No fue posible calcular el descriptor promedio.");
-
-      // Umbral adaptativo por usuario (opcional, si existe la columna)
-      faceThreshold = computeAdaptiveThreshold(descs);
 
       faceFlag.value = "1";
       setFaceStatus("✅ Rostro procesado correctamente", "ok");
@@ -299,7 +281,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     try {
-      const payloadBase = {
+      const payload = {
         dni,
         nombre,
         empresa_id,
@@ -307,12 +289,6 @@ document.addEventListener("DOMContentLoaded", () => {
         foto_url: foto_url || null,
         face_descriptor: faceDescriptor,
       };
-
-      // Si la columna face_threshold existe, inclúyela
-      const tieneCol = await tablaTieneColumna("usuarios", "face_threshold");
-      const payload = tieneCol
-        ? { ...payloadBase, face_threshold: faceThreshold }
-        : payloadBase;
 
       const { error } = await supabase.from("usuarios").insert([payload]);
       if (error) {
@@ -328,7 +304,6 @@ document.addEventListener("DOMContentLoaded", () => {
       e.target.reset();
       lastFaceBlob = null;
       faceDescriptor = null;
-      faceThreshold = null;
       $("#faceEnrolled").value = "0";
       $("#fotoUrl").value = "";
       setFaceStatus("Pendiente de captura...", "info");
