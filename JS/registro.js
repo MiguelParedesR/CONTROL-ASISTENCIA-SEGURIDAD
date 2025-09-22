@@ -1,4 +1,3 @@
-// /js/registro.js — versión completa actualizada (sin recortes)
 import { CFG, supabase } from "../config.js";
 import {
   ensureFaceModels,
@@ -58,8 +57,6 @@ function setFaceStatus(msg, kind = "info") {
   el.className = "";
   el.classList.add(kind); // .ok .warn .err en tu CSS
 }
-
-// ---------- MODAL: Usuario ya existe ----------
 function showExistingUserModal(usuario) {
   let root = document.getElementById("alert-modal-root");
   if (!root) {
@@ -98,7 +95,6 @@ function showExistingUserModal(usuario) {
   $("#goLogin").onclick = () => { window.location.href = "login-agente.html"; };
 }
 
-// ---------- MODAL: Bienvenida + redirección ----------
 function showWelcomeAndRedirect(nombre, fotoUrl, delayMs = 1500) {
   let root = document.getElementById("alert-modal-root");
   if (!root) {
@@ -122,33 +118,6 @@ function showWelcomeAndRedirect(nombre, fotoUrl, delayMs = 1500) {
       </div>
     </div>`;
   setTimeout(() => { root.innerHTML = ""; window.location.href = "login-agente.html"; }, Math.max(600, Math.min(2000, delayMs)));
-}
-
-// =================== CARGA DE EMPRESAS (fix columnas) ===================
-async function cargarEmpresasEnUI() {
-  const sel = $("#empresa");
-  if (!sel) return;
-  sel.innerHTML = `<option value="">Cargando...</option>`;
-  try {
-    // En tu BBDD, empresas solo tiene id y nombre (no existen razon_social ni nombre_comercial)
-    // por eso la petición anterior 400. Consultamos solo columnas válidas y ordenamos por nombre.
-    const { data, error } = await supabase
-      .from("empresas")
-      .select("id,nombre")
-      .order("nombre", { ascending: true });
-    if (error) throw error;
-
-    const opts =
-      `<option value="">Seleccione...</option>` +
-      (data || [])
-        .map((e) => `<option value="${e.id}">${e.nombre}</option>`)
-        .join("");
-
-    sel.innerHTML = opts || `<option value="">(sin empresas)</option>`;
-  } catch (e) {
-    console.error("Error cargando empresas:", e);
-    sel.innerHTML = `<option value="">❌ Error al cargar</option>`;
-  }
 }
 
 // =================== MODAL CÁMARA ===================
@@ -215,10 +184,29 @@ function openCameraModal() {
 // =================== PRECARGA ===================
 const MODELS_READY = ensureFaceModels().catch((e) => console.error("Precarga modelos V1 falló:", e));
 document.addEventListener("DOMContentLoaded", () => {
-  // precalienta V2 y V3 sin bloquear
   ensureFaceApi({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" }).catch(() => {});
   ensureOnnxV3({ loadTimeoutMs: 2500 }).catch(() => {});
 });
+
+// =================== CARGA DE EMPRESAS (FIX) ===================
+async function cargarEmpresasEnUI() {
+  const sel = $("#empresa");
+  if (!sel) return;
+  sel.innerHTML = `<option value="">Cargando...</option>`;
+  try {
+    const { data, error } = await supabase
+      .from("empresas")
+      .select("id, nombre")
+      .order("nombre", { ascending: true });
+    if (error) throw error;
+    sel.innerHTML =
+      `<option value="">Seleccione...</option>` +
+      (data || []).map((e) => `<option value="${e.id}">${e.nombre}</option>`).join("");
+  } catch (err) {
+    console.error("Error cargando empresas:", err);
+    sel.innerHTML = `<option value="">❌ Error al cargar</option>`;
+  }
+}
 
 // =================== REGISTRO ===================
 document.addEventListener("DOMContentLoaded", () => {
@@ -226,10 +214,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const dniInput = $("#dni");
   const fotoUrlInput = $("#fotoUrl");
 
-  // 1) Cargar empresas en el combo (FIX)
+  // Cargar empresas al iniciar (usando las columnas reales: id, nombre)
   cargarEmpresasEnUI();
 
-  // 2) DNI duplicado (debounced)
+  // DNI duplicado
   dniInput?.addEventListener("input", () => {
     const dni = dniInput.value.replace(/\D/g, "").slice(0, 8);
     if (dniInput.value !== dni) dniInput.value = dni;
@@ -244,7 +232,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // 3) Abrir cámara
   $("#btnCapturar").addEventListener("click", async () => {
     const dni = $("#dni").value.trim();
     if (!/^\d{8}$/.test(dni)) { setFaceStatus("Primero ingresa un DNI válido (8 dígitos).", "warn"); return; }
@@ -258,7 +245,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // 4) Recibe 3 fotos, calcula V1+V2+V3 en paralelo y sube foto primera
+  // Recibe las 3 fotos y calcula V1+V2+V3
   window.addEventListener("camera:done", async (ev) => {
     const { blobs } = ev.detail || {};
     const dni = $("#dni").value.trim();
@@ -319,7 +306,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // 5) Guardar registro
+  // Guardar
   $("#formRegistro").addEventListener("submit", async (e) => {
     e.preventDefault();
     const dni = $("#dni").value.trim();
@@ -375,6 +362,7 @@ document.addEventListener("DOMContentLoaded", () => {
       $("#faceEnrolled").value = "0";
       $("#fotoUrl").value = "";
 
+      // Modal + redirección al login
       showWelcomeAndRedirect(nombre, fotoForModal, 1500);
     } catch (err) {
       console.error(err);
