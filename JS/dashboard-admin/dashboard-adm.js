@@ -1,4 +1,3 @@
-// /JS/dashboard-admin/dashboard-adm.js
 import { supabase } from "../../config.js";
 
 /* ===========================
@@ -57,11 +56,50 @@ function dowPE() {
 function labelTurno(codigo) {
   return codigo === "NOCHE" ? "Noche" : "Mañana";
 }
+
+/* === NUEVO: util de comparación HH:MM:SS === */
+function hhmmss(s) {
+  if (!s) return "00:00:00";
+  const t = String(s);
+  return t.length === 5 ? `${t}:00` : t;
+}
+function cmp(a, b) {
+  const A = hhmmss(a);
+  const B = hhmmss(b);
+  if (A === B) return 0;
+  return A < B ? -1 : 1;
+}
+
+/* Turno por hora de entrada con ventana -15min (06:45 / 18:45) */
+function turnoFromHora(hora) {
+  const H = hhmmss(hora);
+  if (cmp(H, "06:45:00") >= 0 && cmp(H, "19:00:00") < 0) return "DIA";
+  if (cmp(H, "18:45:00") >= 0 || cmp(H, "07:00:00") < 0) return "NOCHE";
+  return null;
+}
+
+/* Reglas de puntualidad nuevas:
+   - AM: puede marcar desde 06:45; tardanza desde 07:00:01
+   - PM: puede marcar desde 18:45; tardanza desde 19:00:01
+*/
+function esTardanzaPolitica(horaEntrada) {
+  const H = hhmmss(horaEntrada);
+  const turno = turnoFromHora(H);
+  if (turno === "DIA") {
+    return cmp(H, "07:00:00") > 0; // 07:00:01 en adelante
+  }
+  if (turno === "NOCHE") {
+    return cmp(H, "19:00:00") > 0 || cmp(H, "07:00:00") < 0; // >19:00:00 o madrugada
+  }
+  return false;
+}
+
 function dentroTurno(horaEntrada, turno) {
   if (!horaEntrada) return false;
-  const h = horaEntrada.slice(0, 5);
-  if (turno === "DIA") return h >= "07:00" && h < "19:00";
-  if (turno === "NOCHE") return h >= "19:00" || h < "07:00";
+  const H = hhmmss(horaEntrada);
+  if (turno === "DIA") return cmp(H, "06:45:00") >= 0 && cmp(H, "19:00:00") < 0;
+  if (turno === "NOCHE")
+    return cmp(H, "18:45:00") >= 0 || cmp(H, "07:00:00") < 0;
   return false;
 }
 function getHorasFijas(localCodigo, puestoNombre, turnoCodigo) {
@@ -117,12 +155,12 @@ function initials(nombre = "") {
 /* ===== Tiempo “Trabajadas” (robusto a vista/TZ) ===== */
 function toMillisLima(fechaISO_YYYYMMDD, hora_HHMMSS_or_HHMM) {
   if (!fechaISO_YYYYMMDD || !hora_HHMMSS_or_HHMM) return null;
-  const hhmmss =
+  const hhmmss0 =
     hora_HHMMSS_or_HHMM.length === 5
       ? `${hora_HHMMSS_or_HHMM}:00`
       : hora_HHMMSS_or_HHMM;
   // Lima (sin DST), offset fijo -05:00
-  const iso = `${fechaISO_YYYYMMDD}T${hhmmss}-05:00`;
+  const iso = `${fechaISO_YYYYMMDD}T${hhmmss0}-05:00`;
   const ms = Date.parse(iso);
   return Number.isNaN(ms) ? null : ms;
 }
@@ -267,14 +305,14 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
     .select("*")
     .eq("local", loc.codigo);
 
-  // Filtro por turno
+  // ⚠️ Filtro por turno con ventana de -15 minutos
   if (turnoCodigo === "DIA") {
     query = query
-      .gte("hora_entrada", "07:00:00")
+      .gte("hora_entrada", "06:45:00")
       .lt("hora_entrada", "19:00:00");
   } else {
-    // NOCHE: hora_entrada >= 19:00:00 OR < 07:00:00
-    query = query.or("hora_entrada.gte.19:00:00,hora_entrada.lt.07:00:00");
+    // NOCHE: hora_entrada >= 18:45:00 OR < 07:00:00
+    query = query.or("hora_entrada.gte.18:45:00,hora_entrada.lt.07:00:00");
   }
 
   const { data: agentes, error } = await query.order("hora_entrada", {
@@ -340,7 +378,8 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
     const horasFijas = getHorasFijas(loc.codigo, a.puesto, turnoCodigo);
     const horasStr = horasFijas ? `${Number(horasFijas)}h` : "—";
 
-    const puntual = (a.observacion || "").toLowerCase() === "puntual";
+    // ⚠️ Ignoramos a.observacion y recalculamos con la nueva regla:
+    const puntual = !esTardanzaPolitica(a.hora_entrada);
     const pillPuntual = puntual
       ? `<span class="pill green">Puntual</span>`
       : `<span class="pill red">Tardanza</span>`;
@@ -359,26 +398,23 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
     card.className = "agente-card";
     card.innerHTML = `
       <div class="agent-photo" data-foto="${foto || ""}" title="Ver foto">
-        ${
-          foto
-            ? `<img src="${foto}" alt="${a.agente}" />`
-            : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#475569;background:#e2e8f0;border-radius:12px;">${ini}</div>`
-        }
+        ${foto
+        ? `<img src="${foto}" alt="${a.agente}" />`
+        : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#475569;background:#e2e8f0;border-radius:12px;">${ini}</div>`
+      }
       </div>
       <div class="agent-info">
         <h3 class="agent-name">${a.agente || "Desconocido"}</h3>
         <div class="agent-role">${a.puesto || "-"}</div>
         <div class="agent-meta">
           <span class="pill blue">Horas fijas: ${horasStr}</span>
-          <span class="pill">Entrada: ${
-            a.hora_entrada?.slice(0, 5) || "-"
-          }</span>
+          <span class="pill">Entrada: ${a.hora_entrada?.slice(0, 5) || "-"
+      }</span>
           ${pillPuntual}
           <span class="pill worked-time"
                 data-live="1"
-                data-start-ms="${
-                  startMs ?? ""
-                }">Trabajadas: ${initHHMM} h</span>
+                data-start-ms="${startMs ?? ""
+      }">Trabajadas: ${initHHMM} h</span>
         </div>
       </div>
     `;

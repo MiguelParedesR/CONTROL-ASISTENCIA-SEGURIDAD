@@ -84,6 +84,45 @@ function computeStartEpochLima(r) {
 }
 
 /* ===========================
+   Reglas nuevas PUNTUAL/TARDE
+=========================== */
+function hhmmss(s) {
+  if (!s) return "00:00:00";
+  const t = String(s);
+  return t.length === 5 ? `${t}:00` : t;
+}
+function cmp(a, b) {
+  // compare HH:MM:SS lexicográficamente (misma TZ)
+  const A = hhmmss(a);
+  const B = hhmmss(b);
+  if (A === B) return 0;
+  return A < B ? -1 : 1;
+}
+function turnoFromHora(hora) {
+  const H = hhmmss(hora);
+  // DIA: 06:45:00 <= H < 19:00:00
+  if (cmp(H, "06:45:00") >= 0 && cmp(H, "19:00:00") < 0) return "DIA";
+  // NOCHE: H >= 18:45:00  OR  H < 07:00:00
+  if (cmp(H, "18:45:00") >= 0 || cmp(H, "07:00:00") < 0) return "NOCHE";
+  return null;
+}
+function esTardanzaPolitica(horaEntrada) {
+  const H = hhmmss(horaEntrada);
+  const turno = turnoFromHora(H);
+  if (turno === "DIA") {
+    // Tarde si H > 07:00:00  (i.e., desde 07:00:01)
+    return cmp(H, "07:00:00") > 0;
+  }
+  if (turno === "NOCHE") {
+    // Noche empieza 19:00:00. Tarde si H > 19:00:00 o H < 07:00:00
+    // (si marcó 18:45–18:59 es puntual; 19:00:00 exacto también es puntual)
+    return cmp(H, "19:00:00") > 0 || cmp(H, "07:00:00") < 0;
+  }
+  // Si no determinamos turno (raro), conservador: no marcar tardanza
+  return false;
+}
+
+/* ===========================
    Cargar tabla desde la vista
 =========================== */
 async function cargarBusquedaAgentes({
@@ -150,10 +189,8 @@ function renderTabla(registros) {
         ? "badge badge-estado-activo"
         : "badge badge-estado-desactivado";
 
-    const obsTxt =
-      (r.observacion || "").toLowerCase() === "tardanza"
-        ? "Tardanza"
-        : "Puntual";
+    // ⚠️ Ignoramos r.observacion de la vista y recalculamos según NUEVA REGLA:
+    const obsTxt = esTardanzaPolitica(r.hora_entrada) ? "Tardanza" : "Puntual";
     const clsObs =
       obsTxt === "Tardanza" ? "badge badge-tardanza" : "badge badge-puntual";
 
