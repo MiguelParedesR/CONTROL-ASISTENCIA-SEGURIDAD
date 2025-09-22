@@ -1,25 +1,18 @@
 // /js/login-agente.js
 // ============================================================
-// Login de agente con múltiples motores y timeouts duros:
-//  - V1: MediaPipe (rápido) contra face_descriptor (DB).
-//  - V3: ONNX/SFace (coseno) usando vector V3 de la BD si existe,
-//        y SOLO si falta usa foto_url como referencia.
-//  - V2: face-api (L2) usando vector V2 de la BD si existe,
-//        y SOLO si falta usa foto_url como referencia.
-// Si no responden en ~4.5s, se ofrece PIN (sin colgar).
+// Login de agente con múltiples motores y timeouts controlados:
+//  - V3 (PRIORIDAD): ONNX (UltraFace + SFace/MobileFaceNet) usando vector V3 de BD
+//        si existe; si falta, usa foto_url como referencia y guarda V3 si coincide.
+//  - V1: MediaPipe Landmarker (rápido) contra face_descriptor (DB) si existe.
+//  - V2: face-api.js (fallback) usando vector V2 de BD si existe o foto_url.
+// Objetivo: rápida verificación local, evitando “saturada”; PIN solo como último recurso.
 // ============================================================
 
-import {
-  ensureFaceOnnx as ensureOnnxV3,
-  onnxDescriptorFromBlob,
-  onnxDescriptorFromUrl,
-  onnxCosine as onnxCosineSim,
-} from "./face-rec-v3-onnx.js";
-
 import { CFG, supabase } from "../config.js";
+
 import {
   ensureFaceModels,
-  descriptorFromBlob,
+  descriptorFromBlob as mpDescriptorFromBlob, // V1 (MediaPipe, NO V3)
   euclidean,
   cosineSim,
   DEFAULTS,
@@ -33,18 +26,36 @@ import {
   faceApiDistance,
 } from "./face-rec-v2.js";
 
-// Precarga V1 en background
-ensureFaceModels().catch((e) => console.error("Precarga modelos (V1) falló:", e));
+import {
+  ensureFaceOnnx as ensureOnnxV3,
+  onnxDescriptorFromBlob,
+  onnxDescriptorFromUrl,
+  onnxCosine as onnxCosineSim,
+} from "./face-rec-v3-onnx.js";
 
-// ---- Helpers ----
-const SIM_V3_MIN = 0.62; // coseno (SFace)
-const TH_V2_L2 = 0.58;   // L2 (face-api)
-function raceTimeout(promise, ms) {
-  return Promise.race([promise, new Promise((res) => setTimeout(() => res("__TIMEOUT__"), ms))]);
-}
+// ================= Umbrales “finos” (ajustables) =================
+// V3 (SFace/MobileFaceNet) — similitud coseno (más alto = mejor); típicamente 0.60–0.70
+const V3_COS_MIN = 0.62;
+
+// V1 (tu vector antiguo): se usaba L2 (más bajo = mejor). Si no hay per-user threshold:
+const V1_L2_DEFAULT = 0.28;
+const V1_COS_MIN = 0.92; // tu histórico
+
+// V2 (face-api) — distancia L2 (más bajo = mejor); típico ~0.58–0.60
+const V2_L2_MAX = 0.58;
+
+// Tiempo de cámara + procesamiento (no mover salvo necesidad)
+const CAPTURE_MAX_MS = 48000;
+
+// ================= Precargas (mejor UX) =================
+ensureFaceModels().catch((e) => console.error("Precarga modelos V1 falló:", e));
+ensureOnnxV3({ loadTimeoutMs: 3000 }).catch((e) =>
+  console.warn("Precarga V3 falló:", e?.message || e)
+);
+
+// ================= Utils DOM/UI =================
 const $ = (s) => document.querySelector(s);
 
-// ---- UI de estado ----
 function showStatus(text = "", type = "info") {
   const el =
     $("#statusMessage") ||
@@ -71,7 +82,7 @@ function showStatus(text = "", type = "info") {
   el.style.background = bg;
 }
 
-// ---- Beep ----
+// ---- Beep (opcional, lo dejamos intacto) ----
 let __audioCtx = null;
 async function playBeep(freq = 880, dur = 0.15, vol = 0.2) {
   try {
@@ -95,7 +106,52 @@ async function playBeep(freq = 880, dur = 0.15, vol = 0.2) {
   } catch (_) {}
 }
 
-// ---- Modal de cámara (tu UI original, con FLASH) ----
+// ================= Helpers =================
+function raceTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((res) => setTimeout(() => res("__TIMEOUT__"), ms)),
+  ]);
+}
+
+function parseVec(maybe) {
+  if (!maybe) return null;
+  if (Array.isArray(maybe)) return maybe.map(Number);
+  if (typeof maybe === "string") {
+    try {
+      const j = JSON.parse(maybe);
+      if (Array.isArray(j)) return j.map(Number);
+    } catch (_) {}
+    if (maybe.startsWith("{") && maybe.endsWith("}")) {
+      const inner = maybe.slice(1, -1);
+      if (!inner.trim()) return [];
+      return inner.split(",").map((x) => Number(x));
+    }
+  }
+  try {
+    if (
+      typeof maybe === "object" &&
+      maybe !== null &&
+      typeof maybe.length === "number"
+    ) {
+      return Array.from(maybe).map(Number);
+    }
+  } catch (_) {}
+  return null;
+}
+
+async function updateFaceDescriptorV3(userId, vec) {
+  try {
+    await supabase
+      .from("usuarios")
+      .update({ face_descriptor_v3: vec })
+      .eq("id", userId);
+  } catch (e) {
+    console.warn("No se pudo guardar face_descriptor_v3:", e?.message || e);
+  }
+}
+
+// ================= Modal de cámara (con FLASH) =================
 function openCameraModalLogin() {
   let root = document.getElementById("camera-modal-root");
   if (!root) {
@@ -130,29 +186,15 @@ function openCameraModalLogin() {
 
   const state = {
     stream: null,
-    counting: false,
-    count: 3,
-    detector: null,
     rafId: null,
     pollTimer: null,
   };
   const video = $("#camVideoLogin");
   const canvas = $("#camCanvasLogin");
-  const faceGuide = root.querySelector(".face-guide");
-  const countdownBubble = $("#countdownBubble");
+  const screenFlash = $("#screenFlash");
   const btnCancel = $("#btnCancelLogin");
   const btnShot = $("#btnShotLogin");
-  const screenFlash = $("#screenFlash");
 
-  function setGuideActive(active) {
-    if (active) {
-      faceGuide.style.border = "3px solid rgba(46,204,113,0.95)";
-      faceGuide.style.boxShadow = "0 0 18px 2px rgba(46,204,113,0.65)";
-    } else {
-      faceGuide.style.border = "2px dashed rgba(255,255,255,0.95)";
-      faceGuide.style.boxShadow = "0 0 0 0 rgba(46,204,113,0)";
-    }
-  }
   function doFlash() {
     if (!screenFlash) return;
     screenFlash.style.opacity = "0.95";
@@ -173,27 +215,39 @@ function openCameraModalLogin() {
   async function shotThreeFramesAndClose() {
     const blobs = [];
     for (let k = 0; k < 3; k++) {
-      const w = video.videoWidth || 640, h = video.videoHeight || 480;
-      canvas.width = w; canvas.height = h;
+      const w = video.videoWidth || 640,
+        h = video.videoHeight || 480;
+      canvas.width = w;
+      canvas.height = h;
       canvas.getContext("2d").drawImage(video, 0, 0, w, h);
       doFlash();
-      /* eslint-disable no-await-in-loop */
-      const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.92));
+      // eslint-disable-next-line no-await-in-loop
+      const blob = await new Promise((res) =>
+        canvas.toBlob(res, "image/jpeg", 0.92)
+      );
       blobs.push(blob);
+      // eslint-disable-next-line no-await-in-loop
       await new Promise((r) => setTimeout(r, 140));
-      /* eslint-enable no-await-in-loop */
     }
     cleanup();
-    window.dispatchEvent(new CustomEvent("camera:shot:login", { detail: { blobs } }));
+    window.dispatchEvent(
+      new CustomEvent("camera:shot:login", { detail: { blobs } })
+    );
   }
 
   btnCancel.onclick = () => cleanup();
-  btnShot.onclick = () => { shotThreeFramesAndClose().catch(() => cleanup()); };
+  btnShot.onclick = () => {
+    shotThreeFramesAndClose().catch(() => cleanup());
+  };
 
-  async function start() {
+  (async () => {
     try {
       state.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+        video: {
+          facingMode: "user",
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+        },
       });
       video.srcObject = state.stream;
       await video.play();
@@ -201,27 +255,72 @@ function openCameraModalLogin() {
       console.error(err);
       showStatus("No se pudo abrir la cámara. Revisa permisos.", "error");
       cleanup();
-      return;
     }
-  }
-  start();
+  })();
 }
 
-// ---------- Estado ----------
+// ================= Estado =================
 let rostroValidado = false;
 let rostroFallido = false;
 
-// Trae V1, V2 y V3
+// Ahora también traemos face_descriptor_v3 y face_descriptor_v2
 async function fetchUsuario(dni) {
   const { data, error } = await supabase
     .from("usuarios")
-    .select("id, dni, nombre, foto_url, face_descriptor, face_threshold, face_descriptor_v3, face_descriptor_v2")
+    .select(
+      "id, dni, nombre, foto_url, face_descriptor, face_threshold, face_descriptor_v3, face_descriptor_v2"
+    )
     .eq("dni", dni)
     .maybeSingle();
   if (error) throw error;
   return data;
 }
 
+// ================= Lógica de verificación =================
+
+// V3: calcula un vector promedio a partir de 3 blobs (rápido)
+async function loginV3FromBlobs(blobs) {
+  await ensureOnnxV3({ loadTimeoutMs: 3000 }).catch(() => null);
+  const rs = await Promise.allSettled(
+    blobs.map((b) => onnxDescriptorFromBlob(b, 1200))
+  );
+  const vecs = rs
+    .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
+    .map((r) => r.value);
+  if (!vecs.length) return null;
+  return vecs.length === 1 ? vecs[0] : avgVectors(vecs);
+}
+
+// V2: igual pero con face-api (fallback)
+async function loginV2FromBlobs(blobs) {
+  await ensureFaceApi({
+    timeoutMs: 2500,
+    baseUrl: "/libs/faceapi/models",
+  }).catch(() => null);
+  const rs = await Promise.allSettled(
+    blobs.map((b) => faceApiDescriptorFromBlob(b, 1200))
+  );
+  const vecs = rs
+    .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
+    .map((r) => r.value);
+  if (!vecs.length) return null;
+  return vecs.length === 1 ? vecs[0] : avgVectors(vecs);
+}
+
+// V1: embeddings con MediaPipe (LEGADO, si el usuario tiene vector en BD)
+async function loginV1FromBlobs(blobs) {
+  // Solo invocamos MediaPipe si realmente necesitamos V1
+  const rs = await Promise.allSettled(
+    blobs.map((b) => mpDescriptorFromBlob(b))
+  );
+  const vecs = rs
+    .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
+    .map((r) => r.value);
+  if (!vecs.length) return null;
+  return vecs.length === 1 ? vecs[0] : avgVectors(vecs);
+}
+
+// ================= DOM Ready & Eventos =================
 document.addEventListener("DOMContentLoaded", () => {
   const btnValidar = $("#btnValidar");
   const btnIngresar = $("#btnIngresar");
@@ -236,7 +335,9 @@ document.addEventListener("DOMContentLoaded", () => {
   if (pinContainer) pinContainer.classList.add("hidden");
   showStatus("Ingrese su DNI y valide su rostro.", "info");
 
-  btnVolver?.addEventListener("click", () => { window.location.href = "login.html"; });
+  btnVolver?.addEventListener("click", () => {
+    window.location.href = "login.html";
+  });
 
   dniInput?.addEventListener("input", (e) => {
     const cleaned = e.target.value.replace(/\D/g, "").slice(0, 8);
@@ -246,24 +347,25 @@ document.addEventListener("DOMContentLoaded", () => {
     if (btnIngresar) btnIngresar.disabled = true;
     if (btnIngresarPin) btnIngresarPin.disabled = true;
     if (pinContainer) pinContainer.classList.add("hidden");
-    showStatus(cleaned ? "DNI modificado. Valide el rostro." : "Ingrese su DNI.", cleaned ? "warn" : "info");
+    showStatus(
+      cleaned ? "DNI modificado. Valide el rostro." : "Ingrese su DNI.",
+      cleaned ? "warn" : "info"
+    );
   });
 
-  // ------- Validar rostro -------
+  // ------- Validar rostro (botón principal) -------
   btnValidar?.addEventListener("click", async () => {
     const dni = dniInput?.value.trim();
-    if (!/^\d{8}$/.test(dni)) { showStatus("DNI inválido.", "error"); return; }
+    if (!/^\d{8}$/.test(dni)) {
+      showStatus("DNI inválido.", "error");
+      return;
+    }
 
     try {
-      showStatus("Cargando modelos...", "info");
-      await ensureFaceModels();
-      ensureOnnxV3({ loadTimeoutMs: 2500 }).catch(() => {});
-      ensureFaceApi({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" }).catch(() => {});
-
       showStatus("Abriendo cámara...", "info");
       openCameraModalLogin();
 
-      // Captura 3 fotos
+      // Captura 3 fotos (una sola vez)
       const { blobs } = await new Promise((resolve, reject) => {
         const onShot = (ev) => {
           window.removeEventListener("camera:shot:login", onShot);
@@ -275,139 +377,158 @@ document.addEventListener("DOMContentLoaded", () => {
         setTimeout(() => {
           window.removeEventListener("camera:shot:login", onShot);
           reject(new Error("Captura cancelada o expirada"));
-        }, 48000);
+        }, CAPTURE_MAX_MS);
       });
 
       showStatus("Procesando rostro...", "info");
 
       const usuario = await fetchUsuario(dni);
       if (!usuario) {
-        rostroValidado = false; rostroFallido = true;
+        rostroValidado = false;
+        rostroFallido = true;
         btnIngresar && (btnIngresar.disabled = true);
         btnIngresarPin && (btnIngresarPin.disabled = false);
         pinContainer?.classList.remove("hidden");
         showStatus("❌ DNI no registrado.", "error");
         return;
       }
-      if (!usuario.face_descriptor) {
-        rostroValidado = false; rostroFallido = true;
-        btnIngresar && (btnIngresar.disabled = true);
-        btnIngresarPin && (btnIngresarPin.disabled = false);
-        pinContainer?.classList.remove("hidden");
-        showStatus("❌ Usuario sin vector facial (V1). Use PIN o vuelva a registrar rostro.", "error");
-        return;
-      }
 
-      // ---- V1 (rápido) ----
-      const v1Results = await Promise.allSettled(blobs.map((b) => descriptorFromBlob(b)));
-      const v1Vecs = v1Results.filter((r) => r.status === "fulfilled" && Array.isArray(r.value)).map((r) => r.value);
-      if (!v1Vecs.length) throw new Error("No se detectó rostro.");
-      const descLoginV1 = v1Vecs.length === 1 ? v1Vecs[0] : avgVectors(v1Vecs);
-
-      const dist = euclidean(descLoginV1, usuario.face_descriptor);
-      const cos = cosineSim(descLoginV1, usuario.face_descriptor);
-      const TH = Number.isFinite(usuario.face_threshold) ? Number(usuario.face_threshold) : DEFAULTS.threshold;
-      const COS_MIN = 0.92;
-
-      if (dist < TH && cos >= COS_MIN) {
-        rostroValidado = true; rostroFallido = false;
-        btnIngresar && (btnIngresar.disabled = false);
-        btnIngresarPin && (btnIngresarPin.disabled = true);
-        pinContainer?.classList.add("hidden");
-        const conf = Math.max(0, (TH - dist) / (TH + 1e-9));
-        showStatus(`✅ Rostro válido (V1, ${(conf * 100).toFixed(1)}% conf.).`, "success");
-        return;
-      }
-
-      // ---- Verificación avanzada: V3 DB -> V2 DB -> foto_url (timeouts cortos) ----
-      showStatus("Verificación avanzada…", "info");
-      const ADV_MAX_MS = 4500;
-
-      const advTask = (async () => {
-        // Login embeddings V3 y V2 en paralelo (corta duración)
-        const v3LoginP = (async () => {
-          try {
-            const rs = await Promise.allSettled(blobs.map((b) => onnxDescriptorFromBlob(b, 1200)));
-            const vecs = rs.filter((r) => r.status === "fulfilled" && Array.isArray(r.value)).map((r) => r.value);
-            return vecs.length ? (vecs.length === 1 ? vecs[0] : avgVectors(vecs)) : null;
-          } catch { return null; }
-        })();
-
-        const v2LoginP = (async () => {
-          try {
-            const rs = await Promise.allSettled(blobs.map((b) => faceApiDescriptorFromBlob(b, 1200)));
-            const vecs = rs.filter((r) => r.status === "fulfilled" && Array.isArray(r.value)).map((r) => r.value);
-            return vecs.length ? (vecs.length === 1 ? vecs[0] : avgVectors(vecs)) : null;
-          } catch { return null; }
-        })();
-
-        const [descV3, descV2] = await Promise.all([v3LoginP, v2LoginP]);
-
-        // --- V3 directo de BD ---
-        if (Array.isArray(usuario.face_descriptor_v3) && usuario.face_descriptor_v3.length && descV3) {
-          const sim = onnxCosineSim(descV3, usuario.face_descriptor_v3);
-          if (sim >= SIM_V3_MIN) return true;
+      // ==================== V3 PRIMERO (directo contra BD) ====================
+      const descLoginV3 = await loginV3FromBlobs(blobs);
+      if (Array.isArray(descLoginV3)) {
+        const v3db = parseVec(usuario.face_descriptor_v3);
+        if (Array.isArray(v3db) && v3db.length === descLoginV3.length) {
+          const simV3 = onnxCosineSim(descLoginV3, v3db);
+          if (simV3 >= V3_COS_MIN) {
+            rostroValidado = true;
+            rostroFallido = false;
+            btnIngresar && (btnIngresar.disabled = false);
+            btnIngresarPin && (btnIngresarPin.disabled = true);
+            pinContainer?.classList.add("hidden");
+            showStatus(
+              `✅ Rostro válido (V3 directo, sim ${simV3.toFixed(3)}).`,
+              "success"
+            );
+            return;
+          }
         }
 
-        // --- V2 directo de BD ---
-        if (Array.isArray(usuario.face_descriptor_v2) && usuario.face_descriptor_v2.length && descV2) {
-          const d2 = faceApiDistance(descV2, usuario.face_descriptor_v2);
-          if (d2 < TH_V2_L2) return true;
-        }
-
-        // --- Fallback: foto_url para V3/V2 si faltan en BD ---
+        // ==================== V3 contra foto_url (y guardado si coincide) ====================
         if (usuario.foto_url) {
-          // intenta V3 con foto_url
-          if (!Array.isArray(usuario.face_descriptor_v3) || !usuario.face_descriptor_v3.length) {
-            try {
-              const refV3 = await onnxDescriptorFromUrl(usuario.foto_url, 1200);
-              if (refV3 && descV3) {
-                const sim = onnxCosineSim(descV3, refV3);
-                if (sim >= SIM_V3_MIN) return true;
+          try {
+            const refV3 = await onnxDescriptorFromUrl(usuario.foto_url, 1400);
+            if (Array.isArray(refV3) && refV3.length === descLoginV3.length) {
+              const simV3f = onnxCosineSim(descLoginV3, refV3);
+              if (simV3f >= V3_COS_MIN) {
+                // Guardamos para que la próxima vez sea directo
+                updateFaceDescriptorV3(usuario.id, refV3);
+                rostroValidado = true;
+                rostroFallido = false;
+                btnIngresar && (btnIngresar.disabled = false);
+                btnIngresarPin && (btnIngresarPin.disabled = true);
+                pinContainer?.classList.add("hidden");
+                showStatus(
+                  `✅ Rostro válido (V3 desde foto, sim ${simV3f.toFixed(3)}).`,
+                  "success"
+                );
+                return;
               }
-            } catch {}
-          }
-          // intenta V2 con foto_url
-          if (!Array.isArray(usuario.face_descriptor_v2) || !usuario.face_descriptor_v2.length) {
-            try {
-              const refV2 = await faceApiDescriptorFromUrl(usuario.foto_url, 1200);
-              if (refV2 && descV2) {
-                const d2 = faceApiDistance(descV2, refV2);
-                if (d2 < TH_V2_L2) return true;
-              }
-            } catch {}
+            }
+          } catch (e) {
+            console.warn("V3 foto_url falló:", e?.message || e);
           }
         }
-
-        return false;
-      })();
-
-      const advResult = await raceTimeout(advTask, ADV_MAX_MS);
-
-      if (advResult === true) {
-        rostroValidado = true; rostroFallido = false;
-        btnIngresar && (btnIngresar.disabled = false);
-        btnIngresarPin && (btnIngresarPin.disabled = true);
-        pinContainer?.classList.add("hidden");
-        showStatus("✅ Rostro válido (verificación avanzada).", "success");
-      } else if (advResult === "__TIMEOUT__") {
-        console.warn("Face advanced: timeout global alcanzado");
-        rostroValidado = false; rostroFallido = true;
-        btnIngresar && (btnIngresar.disabled = true);
-        btnIngresarPin && (btnIngresarPin.disabled = false);
-        pinContainer?.classList.remove("hidden");
-        showStatus("⏱️ Verificación avanzada saturada. Use PIN o intente otra captura.", "warn");
-      } else {
-        rostroValidado = false; rostroFallido = true;
-        btnIngresar && (btnIngresar.disabled = true);
-        btnIngresarPin && (btnIngresarPin.disabled = false);
-        pinContainer?.classList.remove("hidden");
-        pinInput?.focus();
-        showStatus("❌ No coincide con el DNI. Use PIN o intente nuevamente.", "error");
       }
+
+      // ==================== V1 (LEGADO) SOLO SI EL USUARIO TIENE VECTOR EN BD ====================
+      if (
+        Array.isArray(usuario.face_descriptor) ||
+        typeof usuario.face_descriptor === "string"
+      ) {
+        const descV1 = await loginV1FromBlobs(blobs);
+        if (Array.isArray(descV1)) {
+          const refV1 = parseVec(usuario.face_descriptor);
+          if (Array.isArray(refV1) && refV1.length === descV1.length) {
+            const d = euclidean(descV1, refV1);
+            const c = cosineSim(descV1, refV1);
+            const TH = Number.isFinite(usuario.face_threshold)
+              ? Number(usuario.face_threshold)
+              : V1_L2_DEFAULT;
+            if (d < TH && c >= V1_COS_MIN) {
+              rostroValidado = true;
+              rostroFallido = false;
+              btnIngresar && (btnIngresar.disabled = false);
+              btnIngresarPin && (btnIngresarPin.disabled = true);
+              pinContainer?.classList.add("hidden");
+              showStatus(
+                `✅ Rostro válido (V1, L2 ${d.toFixed(3)}, cos ${c.toFixed(
+                  3
+                )}).`,
+                "success"
+              );
+              return;
+            }
+          }
+        }
+      }
+
+      // ==================== V2 (face-api) como último intento rápido ====================
+      try {
+        const descLoginV2 = await loginV2FromBlobs(blobs);
+        if (Array.isArray(descLoginV2)) {
+          // Prioridad: vector V2 en BD, luego foto_url
+          let okV2 = false;
+          const refV2db = parseVec(usuario.face_descriptor_v2);
+          if (Array.isArray(refV2db) && refV2db.length === descLoginV2.length) {
+            const d2 = faceApiDistance(descLoginV2, refV2db);
+            okV2 = d2 < V2_L2_MAX;
+          } else if (usuario.foto_url) {
+            try {
+              const refV2url = await faceApiDescriptorFromUrl(
+                usuario.foto_url,
+                1200
+              );
+              if (
+                Array.isArray(refV2url) &&
+                refV2url.length === descLoginV2.length
+              ) {
+                const d2u = faceApiDistance(descLoginV2, refV2url);
+                okV2 = d2u < V2_L2_MAX;
+              }
+            } catch (e) {
+              console.warn("V2 foto_url falló:", e?.message || e);
+            }
+          }
+
+          if (okV2) {
+            rostroValidado = true;
+            rostroFallido = false;
+            btnIngresar && (btnIngresar.disabled = false);
+            btnIngresarPin && (btnIngresarPin.disabled = true);
+            pinContainer?.classList.add("hidden");
+            showStatus(`✅ Rostro válido (V2).`, "success");
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn("V2 skip:", e?.message || e);
+      }
+
+      // ==================== Fallback: PIN ====================
+      rostroValidado = false;
+      rostroFallido = true;
+      btnIngresar && (btnIngresar.disabled = true);
+      btnIngresarPin && (btnIngresarPin.disabled = false);
+      pinContainer?.classList.remove("hidden");
+      pinInput?.focus();
+      showStatus(
+        "❌ No coincide con el DNI. Use PIN o intente nuevamente.",
+        "error"
+      );
     } catch (e) {
       console.error(e);
-      rostroValidado = false; rostroFallido = true;
+      rostroValidado = false;
+      rostroFallido = true;
       btnIngresar && (btnIngresar.disabled = true);
       btnIngresarPin && (btnIngresarPin.disabled = false);
       pinContainer?.classList.remove("hidden");
@@ -432,7 +553,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
       localStorage.setItem("agente", JSON.stringify(usuario));
       showStatus("Ingreso correcto. Redirigiendo...", "success");
-      setTimeout(() => (window.location.href = "../html/dashboard-age.html"), 400);
+      setTimeout(
+        () => (window.location.href = "../html/dashboard-age.html"),
+        400
+      );
     } catch (e) {
       console.error(e);
       showStatus("❌ Error al verificar usuario.", "error");
@@ -444,8 +568,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const dni = $("#dni")?.value.trim();
     const pin = $("#pin")?.value.trim();
     if (!/^\d{8}$/.test(dni)) return showStatus("DNI inválido.", "error");
-    if (!rostroFallido) return showStatus("El PIN solo se usa si falló el rostro.", "warn");
-    if (!/^\d{4}$/.test(pin)) return showStatus("PIN inválido (4 dígitos).", "error");
+    if (!rostroFallido)
+      return showStatus("El PIN solo se usa si falló el rostro.", "warn");
+    if (!/^\d{4}$/.test(pin))
+      return showStatus("PIN inválido (4 dígitos).", "error");
     if (pin !== dni.slice(-4)) return showStatus("PIN incorrecto.", "error");
 
     try {
@@ -459,10 +585,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
       localStorage.setItem("agente", JSON.stringify(usuario));
       showStatus("Acceso concedido. Redirigiendo...", "success");
-      setTimeout(() => (window.location.href = "../html/dashboard-age.html"), 400);
+      setTimeout(
+        () => (window.location.href = "../html/dashboard-age.html"),
+        400
+      );
     } catch (e) {
       console.error(e);
       showStatus("❌ Error al verificar usuario.", "error");
     }
   });
 });
+// FIN login-agente.js
+// ---------- FIN DE ARCHIVO ----------
