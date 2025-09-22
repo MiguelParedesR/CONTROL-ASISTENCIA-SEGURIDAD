@@ -2,11 +2,19 @@
 // Loader robusto para face-api: UMD local -> ESM local -> CDN (ESM/UMD).
 // Modelos por defecto en /libs/faceapi/models (tu estructura actual).
 // Soporta tinyFaceDetector y fallback a SSD Mobilenet, con timeouts duros.
+// Se añadió fallback de MODELOS a CDN si baseUrl no existe o no carga a tiempo.
 
 let _ready = false;
 let _loading = null;
 let faceapi = null;
 let _detector = "tiny"; // "tiny" o "ssd"
+
+// CDN de modelos (coincide con face-api@0.22.2)
+const CDN_MODELS = "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights";
+
+function isMobile() {
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+}
 
 function withTimeout(promise, ms, label = "operación") {
   return new Promise((resolve, reject) => {
@@ -50,7 +58,7 @@ async function loadFaceApiLibrary(timeoutMs) {
   try {
     const mod = await withTimeout(
       import("/libs/faceapi/face-api.esm.js"),
-      Math.max(2000, timeoutMs || 4000),
+      Math.max(2500, timeoutMs || 4000),
       "carga face-api ESM local"
     );
     faceapi = mod;
@@ -61,7 +69,7 @@ async function loadFaceApiLibrary(timeoutMs) {
   try {
     await withTimeout(
       createScript("/libs/faceapi/face-api.min.js"),
-      Math.max(1500, timeoutMs || 3000),
+      Math.max(2000, timeoutMs || 3500),
       "carga face-api UMD local"
     );
     if (window.faceapi) {
@@ -76,7 +84,7 @@ async function loadFaceApiLibrary(timeoutMs) {
       import(
         "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.esm.js"
       ),
-      Math.max(2500, timeoutMs || 4000),
+      Math.max(3000, timeoutMs || 4500),
       "carga face-api ESM CDN"
     );
     faceapi = mod;
@@ -89,7 +97,7 @@ async function loadFaceApiLibrary(timeoutMs) {
       createScript(
         "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"
       ),
-      Math.max(2000, timeoutMs || 3500),
+      Math.max(2500, timeoutMs || 4000),
       "carga face-api UMD CDN"
     );
     if (window.faceapi) {
@@ -101,10 +109,9 @@ async function loadFaceApiLibrary(timeoutMs) {
   throw new Error("UNAVAILABLE");
 }
 
-async function loadModels(baseUrl, timeoutMs) {
-  const ms = Math.max(1500, timeoutMs || 4000);
+async function tryLoadModels(baseUrl, timeoutMs) {
+  const ms = Math.max(isMobile() ? 6000 : 3500, timeoutMs || 4000);
 
-  // Reconocimiento + landmarks (requeridos)
   await withTimeout(
     faceapi.nets.faceLandmark68Net.loadFromUri(baseUrl),
     ms,
@@ -116,7 +123,6 @@ async function loadModels(baseUrl, timeoutMs) {
     "modelo faceRecognition"
   );
 
-  // Detector: primero tiny, si falla probamos SSD
   try {
     await withTimeout(
       faceapi.nets.tinyFaceDetector.loadFromUri(baseUrl),
@@ -131,40 +137,40 @@ async function loadModels(baseUrl, timeoutMs) {
     );
     await withTimeout(
       faceapi.nets.ssdMobilenetv1.loadFromUri(baseUrl),
-      ms,
+      ms + 1500,
       "modelo ssdMobilenetv1"
     );
     _detector = "ssd";
   }
 }
 
+async function loadModels(baseUrl, timeoutMs) {
+  // 1) Intento con baseUrl local
+  try {
+    await tryLoadModels(baseUrl, timeoutMs);
+    return;
+  } catch (eLocal) {
+    console.warn(
+      "[FaceAPI] Modelos locales fallaron:",
+      eLocal?.message || eLocal
+    );
+  }
+  // 2) Fallback a CDN de pesos
+  console.warn("[FaceAPI] Conmutando a modelos desde CDN:", CDN_MODELS);
+  await tryLoadModels(CDN_MODELS, timeoutMs);
+}
+
 export async function ensureFaceApi(options = {}) {
   if (_ready) return true;
   if (_loading) return _loading;
 
-  const { timeoutMs = 4000, baseUrl = "/libs/faceapi/models" } = options;
+  const { timeoutMs = 4500, baseUrl = "/libs/faceapi/models" } = options;
 
   _loading = (async () => {
-    try {
-      await loadFaceApiLibrary(timeoutMs);
-      try {
-        await loadModels(baseUrl, timeoutMs);
-        _ready = true;
-        return true;
-      } catch (eModels) {
-        console.warn(
-          "[FaceAPI] Modelos no disponibles:",
-          eModels?.message || eModels
-        );
-        throw new Error("UNAVAILABLE");
-      }
-    } catch (e) {
-      throw new Error(
-        e?.message === "UNAVAILABLE"
-          ? "UNAVAILABLE"
-          : `UNAVAILABLE: ${e?.message || e}`
-      );
-    }
+    await loadFaceApiLibrary(timeoutMs);
+    await loadModels(baseUrl, timeoutMs);
+    _ready = true;
+    return true;
   })();
 
   return _loading;
@@ -173,10 +179,11 @@ export async function ensureFaceApi(options = {}) {
 function tdOptions() {
   if (_detector === "ssd") {
     return new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 });
+    // SSD es más pesado pero robusto en móviles lentos o caras pequeñas
   }
   return new faceapi.TinyFaceDetectorOptions({
-    inputSize: 224,
-    scoreThreshold: 0.4,
+    inputSize: 256, // un poco mayor para detección más estable en móvil
+    scoreThreshold: 0.35,
   });
 }
 
@@ -208,24 +215,28 @@ function imgFromUrl(url) {
   });
 }
 
-async function descriptorFromHTMLImage(img, timeoutMs = 3000) {
+async function descriptorFromHTMLImage(img, timeoutMs = 3500) {
   const task = faceapi
     .detectSingleFace(img, tdOptions())
     .withFaceLandmarks()
     .withFaceDescriptor();
-  const res = await withTimeout(task, timeoutMs, "detección face-api");
+  const res = await withTimeout(
+    task,
+    Math.max(isMobile() ? 6000 : 3500, timeoutMs),
+    "detección face-api"
+  );
   const desc = res?.descriptor;
   if (!desc || !desc.length) return null;
   return Array.from(desc);
 }
 
-export async function faceApiDescriptorFromBlob(blob, timeoutMs = 3000) {
+export async function faceApiDescriptorFromBlob(blob, timeoutMs = 3500) {
   await ensureFaceApi();
-  const img = await withTimeout(imgFromBlob(blob), 1500, "carga imagen (blob)");
+  const img = await withTimeout(imgFromBlob(blob), 2000, "carga imagen (blob)");
   return descriptorFromHTMLImage(img, timeoutMs);
 }
 
-export async function faceApiDescriptorFromUrl(url, timeoutMs = 3000) {
+export async function faceApiDescriptorFromUrl(url, timeoutMs = 3500) {
   await ensureFaceApi();
   const sameOrigin = (() => {
     try {
@@ -236,8 +247,8 @@ export async function faceApiDescriptorFromUrl(url, timeoutMs = 3000) {
       return false;
     }
   })();
-  if (!sameOrigin) timeoutMs = Math.min(timeoutMs, 2000);
-  const img = await withTimeout(imgFromUrl(url), 1500, "carga imagen (url)");
+  if (!sameOrigin) timeoutMs = Math.max(2500, Math.min(timeoutMs, 5000));
+  const img = await withTimeout(imgFromUrl(url), 2500, "carga imagen (url)");
   return descriptorFromHTMLImage(img, timeoutMs);
 }
 

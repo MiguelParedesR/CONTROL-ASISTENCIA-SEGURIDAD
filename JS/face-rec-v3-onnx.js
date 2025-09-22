@@ -3,13 +3,18 @@
 // - Modelos locales esperados en /libs/onnx/models:
 //     ultraface-320.onnx
 //     face_recognition_sface_2021dec.onnx
-// - ORT UMD en /libs/onnx/ort.min.js y .wasm en /libs/onnx (los 4: wasm, simd, threaded, simd-threaded)
+// - ORT UMD en /libs/onnx/ort.min.js y .wasm en /libs/onnx
+// Se añadió fallback a CDN de modelos si los locales no cargan a tiempo.
 
 let _ready = false;
 let _loading = null;
 let ort = null;
 let _sessDet = null; // UltraFace
 let _sessRec = null; // SFace
+
+function isMobile() {
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+}
 
 const CFG_V3 = {
   baseUrl: "/libs/onnx",
@@ -19,21 +24,29 @@ const CFG_V3 = {
   // UltraFace
   detInputW: 320,
   detInputH: 240,
-  scoreThresh: 0.75,
+  scoreThresh: 0.6, // antes 0.75; más permisivo en móvil para no perder caras
   nmsIou: 0.45,
   maxDet: 1,
 
   // Crop & rec
-  cropScale: 1.2,
-  recSize: 112, // SFace también funciona OK con 112x112
-  // Umbrales razonables para SFace (cosine muy alto, L2 bajo)
+  cropScale: 1.22,
+  recSize: 112,
+  // Aceptación informal (SFace), se usa sólo si llamas a onnxAccept
   acceptEucMax: 1.15,
   acceptCosMin: 0.4,
 
-  // Timeouts
-  loadTimeoutMs: 4000,
-  detTimeoutMs: 1600,
-  recTimeoutMs: 1600,
+  // Timeouts (más holgados en móvil)
+  loadTimeoutMs: isMobile() ? 7000 : 4500,
+  detTimeoutMs: isMobile() ? 2800 : 1600,
+  recTimeoutMs: isMobile() ? 2800 : 1600,
+};
+
+// CDN oficiales/fiables para modelos si los locales fallan
+const CDN_MODELS = {
+  det: "https://huggingface.co/onnx/models/resolve/main/ultraface/ultraface-320.onnx",
+  // Alternativas conocidas:
+  // det: "https://raw.githubusercontent.com/onnx/models/main/vision/object_detection_segmentation/ultraface/models/version-RFB-320.onnx"
+  rec: "https://huggingface.co/Xenova/arcface/resolve/main/sface_2021dec.onnx",
 };
 
 function withTimeout(p, ms, label = "operación") {
@@ -113,6 +126,27 @@ async function ensureOrt() {
   return ort;
 }
 
+async function createSessions(detModelUrl, recModelUrl) {
+  const eps = [];
+  if (navigator?.gpu) eps.push("webgpu");
+  if (typeof WebGLRenderingContext !== "undefined") eps.push("webgl");
+  eps.push("wasm");
+
+  const sessOpts = { executionProviders: eps, graphOptimizationLevel: "all" };
+
+  const detP = ort.InferenceSession.create(detModelUrl, sessOpts);
+  const recP = ort.InferenceSession.create(recModelUrl, sessOpts);
+
+  const [det, rec] = await withTimeout(
+    Promise.all([detP, recP]),
+    CFG_V3.loadTimeoutMs,
+    "carga modelos V3"
+  );
+
+  _sessDet = det;
+  _sessRec = rec;
+}
+
 async function ensureModels() {
   if (_ready) return true;
   if (_loading) return _loading;
@@ -120,24 +154,21 @@ async function ensureModels() {
   _loading = (async () => {
     await ensureOrt();
 
-    const eps = [];
-    if (navigator?.gpu) eps.push("webgpu");
-    if (typeof WebGLRenderingContext !== "undefined") eps.push("webgl");
-    eps.push("wasm");
+    // 1) Intento local
+    try {
+      await createSessions(CFG_V3.detModel, CFG_V3.recModel);
+      _ready = true;
+      console.info("[V3] ONNX listo con modelos LOCALES");
+      return true;
+    } catch (eLocal) {
+      console.warn("[V3] Modelos locales fallaron:", eLocal?.message || eLocal);
+    }
 
-    const sessOpts = { executionProviders: eps, graphOptimizationLevel: "all" };
-
-    const detP = ort.InferenceSession.create(CFG_V3.detModel, sessOpts);
-    const recP = ort.InferenceSession.create(CFG_V3.recModel, sessOpts);
-
-    [_sessDet, _sessRec] = await withTimeout(
-      Promise.all([detP, recP]),
-      CFG_V3.loadTimeoutMs,
-      "carga modelos V3"
-    );
-
+    // 2) Fallback a CDN
+    console.warn("[V3] Conmutando a modelos desde CDN…");
+    await createSessions(CDN_MODELS.det, CDN_MODELS.rec);
     _ready = true;
-    console.info("[V3] ONNX listo (EPs:", eps.join(","), ")");
+    console.info("[V3] ONNX listo con modelos CDN");
     return true;
   })();
 
@@ -237,8 +268,7 @@ function nms(boxes, scores, iouThresh, topK = 200) {
   return selected;
 }
 
-// Algunas versiones de UltraFace devuelven [1,N,2]/[1,N,4] y otras [1,1,N,2]/[1,1,N,4].
-// Normalizo a [N,2] y [N,4].
+// Normaliza UltraFace outputs a [N,2] y [N,4]
 function normalizeUltraFaceOutputs(outputs, sess) {
   const outT = sess.outputNames.map((n) => outputs[n]);
   let scoresT = null,
@@ -254,12 +284,10 @@ function normalizeUltraFaceOutputs(outputs, sess) {
     const d = t.dims;
     const data = t.data;
     if (d.length === 3) {
-      // [1,N,2] => [N,2]
       const N = d[1],
         K = d[2];
       return { data, N, K };
     } else if (d.length === 4) {
-      // [1,1,N,2] => [N,2]
       const N = d[2],
         K = d[3];
       return { data, N, K };
@@ -270,12 +298,10 @@ function normalizeUltraFaceOutputs(outputs, sess) {
     const d = t.dims;
     const data = t.data;
     if (d.length === 3) {
-      // [1,N,4]
       const N = d[1],
         K = d[2];
       return { data, N, K };
     } else if (d.length === 4) {
-      // [1,1,N,4]
       const N = d[2],
         K = d[3];
       return { data, N, K };
@@ -317,7 +343,7 @@ async function detectFace(img, timeoutMs) {
   const keepScores = [];
 
   for (let i = 0; i < N; i++) {
-    const conf = scores[i * 2 + 1]; // cara
+    const conf = scores[i * 2 + 1]; // prob cara
     if (conf < CFG_V3.scoreThresh) continue;
 
     const pb = priors[i];
@@ -432,16 +458,16 @@ async function descriptorFromImage(img, timeoutMs) {
   return desc;
 }
 
-export async function onnxDescriptorFromBlob(blob, timeoutMs = 1400) {
+export async function onnxDescriptorFromBlob(blob, timeoutMs = 2200) {
   const img = await withTimeout(
     loadImageFromBlob(blob),
-    1200,
+    Math.max(isMobile() ? 3500 : 1500, 2000),
     "carga imagen (blob)"
   );
   return descriptorFromImage(img, timeoutMs);
 }
 
-export async function onnxDescriptorFromUrl(url, timeoutMs = 1400) {
+export async function onnxDescriptorFromUrl(url, timeoutMs = 2200) {
   const sameOrigin = (() => {
     try {
       return new URL(url, location.href).origin === location.origin;
@@ -449,10 +475,10 @@ export async function onnxDescriptorFromUrl(url, timeoutMs = 1400) {
       return false;
     }
   })();
-  if (!sameOrigin) timeoutMs = Math.min(timeoutMs, 1200);
+  if (!sameOrigin) timeoutMs = Math.max(2200, Math.min(timeoutMs, 4000));
   const img = await withTimeout(
     loadImageFromUrl(url),
-    1200,
+    Math.max(isMobile() ? 3500 : 1500, 2200),
     "carga imagen (url)"
   );
   return descriptorFromImage(img, timeoutMs);
@@ -487,3 +513,5 @@ export function onnxAccept(loginVec, refVec) {
   return d <= CFG_V3.acceptEucMax && c >= CFG_V3.acceptCosMin;
 }
 // Fin /js/face-rec-v3-onnx.js
+// ---------- FIN DE ARCHIVO ----------
+  
