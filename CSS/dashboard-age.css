@@ -3,14 +3,14 @@
 /* =========
    Variables
 =========== */
-:root{
+:root {
   --bg-grad-a: #0056b3;
   --bg-grad-b: #00b3ff;
   --card-bg: #ffffff;
   --text: #1f2937;
   --muted: #6b7280;
   --border: #e5e7eb;
-  --ring: rgba(0,123,255,.18);
+  --ring: rgba(0, 123, 255, .18);
 
   --primary: #0056b3;
   --primary-dark: #00489a;
@@ -18,15 +18,21 @@
   --danger-dark: #c74134;
 
   --radius: 14px;
-  --shadow-sm: 0 6px 16px rgba(0,0,0,0.12);
-  --shadow-md: 0 10px 28px rgba(0,0,0,0.16);
+  --shadow-sm: 0 6px 16px rgba(0, 0, 0, 0.12);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.16);
 }
 
 /* =========
    Base
 =========== */
-*{ box-sizing: border-box; }
-html, body{ height: 100%; }
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
 
 body {
   margin: 0;
@@ -50,8 +56,10 @@ body {
 }
 
 /* En pantallas medianas+, más aire interno */
-@media (min-width: 540px){
-  .container { padding: 1.75rem; }
+@media (min-width: 540px) {
+  .container {
+    padding: 1.75rem;
+  }
 }
 
 /* =========
@@ -81,7 +89,7 @@ header h1 {
 /* =========
    Sub-card visual (sección de formulario)
 =========== */
-.card{
+.card {
   margin-top: .75rem;
   background: #fbfcff;
   border: 1px solid var(--border);
@@ -106,7 +114,9 @@ label {
   color: #374151;
 }
 
-input, select, textarea {
+input,
+select,
+textarea {
   width: 100%;
   padding: .75rem .85rem;
   border-radius: 10px;
@@ -116,17 +126,22 @@ input, select, textarea {
   transition: border-color .15s ease, box-shadow .15s ease, transform .02s ease;
 }
 
-input::placeholder, textarea::placeholder{
+input::placeholder,
+textarea::placeholder {
   color: #9aa3ad;
 }
 
-input:focus, select:focus, textarea:focus {
+input:focus,
+select:focus,
+textarea:focus {
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 6px var(--ring);
 }
 
-input:disabled, select:disabled, textarea:disabled{
+input:disabled,
+select:disabled,
+textarea:disabled {
   background: #f3f4f6;
   color: #6b7280;
   cursor: not-allowed;
@@ -137,9 +152,9 @@ textarea {
   min-height: 70px;
 }
 
-.hint{
-  display:block;
-  margin-top:.35rem;
+.hint {
+  display: block;
+  margin-top: .35rem;
   color: var(--muted);
   font-size: .85rem;
 }
@@ -155,15 +170,16 @@ textarea {
 }
 
 /* En pantallas más anchas, botones lado a lado */
-@media (min-width: 460px){
+@media (min-width: 460px) {
+
   .actions,
-  .buttons{
+  .buttons {
     grid-template-columns: 1fr 1fr;
   }
 }
 
 button,
-.btn{
+.btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -183,17 +199,17 @@ button,
 }
 
 button:hover,
-.btn:hover{
+.btn:hover {
   opacity: .96;
 }
 
 button:active:not(:disabled),
-.btn:active:not(:disabled){
+.btn:active:not(:disabled) {
   transform: translateY(1px);
 }
 
 button:disabled,
-.btn:disabled{
+.btn:disabled {
   background: #d6dbe3;
   color: #8b95a5;
   cursor: not-allowed;
@@ -201,24 +217,36 @@ button:disabled,
 }
 
 /* variantes */
-.btn-primary{ background-color: var(--primary); }
-.btn-primary:hover{ background-color: var(--primary-dark); }
+.btn-primary {
+  background-color: var(--primary);
+}
 
-.btn-danger{ background-color: var(--danger); }
-.btn-danger:hover{ background-color: var(--danger-dark); }
+.btn-primary:hover {
+  background-color: var(--primary-dark);
+}
 
-.btn-ghost{
+.btn-danger {
+  background-color: var(--danger);
+}
+
+.btn-danger:hover {
+  background-color: var(--danger-dark);
+}
+
+.btn-ghost {
   background: #eef2f7;
   color: #1f2937;
 }
-.btn-ghost:hover{
+
+.btn-ghost:hover {
   background: #e6ebf3;
 }
 
 /* Compatibilidad con el estilo previo de .buttons */
 .buttons button {
   flex: 1;
-  margin: 0; /* el grid ya maneja el gap */
+  margin: 0;
+  /* el grid ya maneja el gap */
 }
 
 /* =========
@@ -259,10 +287,10 @@ button:disabled,
   max-width: 460px;
   width: min(92vw, 460px);
   text-align: left;
-  box-shadow: 0 20px 50px rgba(0,0,0,0.22);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
 }
 
-.modal-content h3{
+.modal-content h3 {
   margin: 0 0 .6rem 0;
   font-size: 1.15rem;
   color: #0f172a;
@@ -290,7 +318,8 @@ button:disabled,
   display: flex;
   flex-direction: column;
   gap: 10px;
-  pointer-events: none; /* no bloquear clicks del formulario */
+  pointer-events: none;
+  /* no bloquear clicks del formulario */
 }
 
 /* Centrado opcional: agrega la clase .toast-center al contenedor */
@@ -314,36 +343,68 @@ button:disabled,
   color: #fff;
   min-width: 260px;
   max-width: 360px;
-  box-shadow: 0 10px 24px rgba(0,0,0,0.18);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
   backdrop-filter: saturate(140%) blur(6px);
   will-change: transform, opacity;
   animation: toastIn .28s ease-out, toastOut .4s ease-in 3s forwards;
 }
 
-.toast.success { background: rgba(46, 204, 113, 0.95); } /* Verde */
-.toast.error   { background: rgba(231, 76, 60, 0.95); }  /* Rojo  */
-.toast.warning { background: rgba(243, 156, 18, 0.95); } /* Amarillo */
-.toast.info    { background: rgba(52, 152, 219, 0.95); } /* Azul */
+.toast.success {
+  background: rgba(46, 204, 113, 0.95);
+}
+
+/* Verde */
+.toast.error {
+  background: rgba(231, 76, 60, 0.95);
+}
+
+/* Rojo  */
+.toast.warning {
+  background: rgba(243, 156, 18, 0.95);
+}
+
+/* Amarillo */
+.toast.info {
+  background: rgba(52, 152, 219, 0.95);
+}
+
+/* Azul */
 
 /* Animaciones */
 @keyframes toastIn {
-  from { opacity: 0; transform: translate3d(14px, -10px, 0) scale(.98); }
-  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  from {
+    opacity: 0;
+    transform: translate3d(14px, -10px, 0) scale(.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 @keyframes toastOut {
-  0%   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-  100% { opacity: 0; transform: translate3d(0, -10px, 0) scale(.98); }
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(.98);
+  }
 }
 
 /* Responsivo toasts */
 @media (max-width: 480px) {
+
   #toastContainer,
   .toast-container {
     top: 12px;
     right: 12px;
     gap: 8px;
   }
+
   .toast {
     min-width: 220px;
     max-width: 88vw;
