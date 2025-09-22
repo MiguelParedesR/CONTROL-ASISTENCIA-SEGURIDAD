@@ -37,7 +37,7 @@ import {
 // ================= Umbrales “premium” =================
 const V3_COS_MIN = 0.62; // coseno (más alto = mejor)
 const V1_L2_DEFAULT = 0.28;
-const V1_COS_MIN = 0.92; // histórico tuyo
+const V1_COS_MIN = 0.92; // histórico
 const V2_L2_MAX = 0.58; // face-api L2
 
 const CAPTURE_MAX_MS = 48000;
@@ -261,7 +261,8 @@ function openCameraModalLogin() {
       const blob = await new Promise((res) =>
         canvas.toBlob(res, "image/jpeg", 0.75)
       );
-      // Si logramos descriptor V1, asumimos rostro detectado (centro aprox por guía)
+
+      // Si logramos descriptor V1, asumimos rostro detectado (aprox centrado por guía)
       const desc = await raceTimeout(mpDescriptorFromBlob(blob), 800);
 
       const ok = Array.isArray(desc) && desc.length > 0;
