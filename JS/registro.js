@@ -1,4 +1,4 @@
-// /js/registro.js — COMPLETO (carga <select id="empresa"> corregida con id,nombre)
+// /js/registro.js — versión completa actualizada (sin recortes)
 import { CFG, supabase } from "../config.js";
 import {
   ensureFaceModels,
@@ -49,62 +49,6 @@ async function buscarUsuarioPorDni(dni) {
   return data || null;
 }
 
-// ======= Carga de empresas para el <select id="empresa"> (solo columnas reales) =======
-async function fetchEmpresas() {
-  // Pide SOLO columnas existentes en tu tabla:
-  const { data, error } = await supabase
-    .from("empresas")
-    .select("id, nombre")
-    .order("nombre", { ascending: true });
-
-  if (error) throw error;
-  return Array.isArray(data) ? data : [];
-}
-
-function renderEmpresasEnSelect(empresas = []) {
-  const sel = document.getElementById("empresa");
-  if (!sel) return;
-
-  sel.innerHTML = `<option value="">Seleccione...</option>`;
-
-  if (!empresas.length) {
-    const opt = document.createElement("option");
-    opt.value = "";
-    opt.textContent = "No hay empresas disponibles";
-    opt.disabled = true;
-    sel.appendChild(opt);
-    return;
-  }
-
-  for (const e of empresas) {
-    const nombre =
-      (e?.nombre ?? "").toString().trim() || `Empresa #${e?.id ?? ""}`;
-    const opt = document.createElement("option");
-    opt.value = String(e.id);
-    opt.textContent = nombre;
-    sel.appendChild(opt);
-  }
-}
-
-async function cargarEmpresasEnUI() {
-  const sel = document.getElementById("empresa");
-  if (sel) sel.innerHTML = `<option value="">Cargando...</option>`;
-  try {
-    const empresas = await fetchEmpresas();
-    renderEmpresasEnSelect(empresas);
-  } catch (err) {
-    console.error("Error cargando empresas:", err);
-    if (sel) {
-      sel.innerHTML = `<option value="">Seleccione...</option>`;
-      const opt = document.createElement("option");
-      opt.value = "";
-      opt.textContent = "Error al cargar empresas";
-      opt.disabled = true;
-      sel.appendChild(opt);
-    }
-  }
-}
-
 // =================== UI ===================
 const $ = (s) => document.querySelector(s);
 function setFaceStatus(msg, kind = "info") {
@@ -114,6 +58,8 @@ function setFaceStatus(msg, kind = "info") {
   el.className = "";
   el.classList.add(kind); // .ok .warn .err en tu CSS
 }
+
+// ---------- MODAL: Usuario ya existe ----------
 function showExistingUserModal(usuario) {
   let root = document.getElementById("alert-modal-root");
   if (!root) {
@@ -132,9 +78,7 @@ function showExistingUserModal(usuario) {
         <div style="display:flex;align-items:center;gap:.75rem;justify-content:center;margin:.25rem 0 .5rem;">
           ${fotoHtml}
           <div>
-            <div style="font-weight:700">${
-              usuario?.nombre || "(sin nombre)"
-            }</div>
+            <div style="font-weight:700">${usuario?.nombre || "(sin nombre)"}</div>
             <div style="font-size:.95rem;color:#555">DNI: ${usuario?.dni}</div>
           </div>
         </div>
@@ -151,11 +95,10 @@ function showExistingUserModal(usuario) {
     if (e.target.classList.contains("cm-backdrop")) close();
   });
   $("#cancelDup").onclick = close;
-  $("#goLogin").onclick = () => {
-    window.location.href = "login-agente.html";
-  };
+  $("#goLogin").onclick = () => { window.location.href = "login-agente.html"; };
 }
 
+// ---------- MODAL: Bienvenida + redirección ----------
 function showWelcomeAndRedirect(nombre, fotoUrl, delayMs = 1500) {
   let root = document.getElementById("alert-modal-root");
   if (!root) {
@@ -178,10 +121,34 @@ function showWelcomeAndRedirect(nombre, fotoUrl, delayMs = 1500) {
         <p style="font-size:.9rem;color:#666">Redirigiendo al login…</p>
       </div>
     </div>`;
-  setTimeout(() => {
-    root.innerHTML = "";
-    window.location.href = "login-agente.html";
-  }, Math.max(600, Math.min(2000, delayMs)));
+  setTimeout(() => { root.innerHTML = ""; window.location.href = "login-agente.html"; }, Math.max(600, Math.min(2000, delayMs)));
+}
+
+// =================== CARGA DE EMPRESAS (fix columnas) ===================
+async function cargarEmpresasEnUI() {
+  const sel = $("#empresa");
+  if (!sel) return;
+  sel.innerHTML = `<option value="">Cargando...</option>`;
+  try {
+    // En tu BBDD, empresas solo tiene id y nombre (no existen razon_social ni nombre_comercial)
+    // por eso la petición anterior 400. Consultamos solo columnas válidas y ordenamos por nombre.
+    const { data, error } = await supabase
+      .from("empresas")
+      .select("id,nombre")
+      .order("nombre", { ascending: true });
+    if (error) throw error;
+
+    const opts =
+      `<option value="">Seleccione...</option>` +
+      (data || [])
+        .map((e) => `<option value="${e.id}">${e.nombre}</option>`)
+        .join("");
+
+    sel.innerHTML = opts || `<option value="">(sin empresas)</option>`;
+  } catch (e) {
+    console.error("Error cargando empresas:", e);
+    sel.innerHTML = `<option value="">❌ Error al cargar</option>`;
+  }
 }
 
 // =================== MODAL CÁMARA ===================
@@ -213,79 +180,43 @@ function openCameraModal() {
 
   async function start() {
     state.stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: "user",
-        width: { ideal: 640 },
-        height: { ideal: 480 },
-      },
+      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
     });
     video.srcObject = state.stream;
   }
-  function stop() {
-    if (state.stream) state.stream.getTracks().forEach((t) => t.stop());
-  }
+  function stop() { if (state.stream) state.stream.getTracks().forEach((t) => t.stop()); }
   async function snap() {
-    await new Promise((res) => {
-      if (video.readyState >= 2) return res();
-      video.onloadedmetadata = () => res();
-    });
-    const w = video.videoWidth || 640,
-      h = video.videoHeight || 480;
-    canvas.width = w;
-    canvas.height = h;
+    await new Promise((res) => { if (video.readyState >= 2) return res(); video.onloadedmetadata = () => res(); });
+    const w = video.videoWidth || 640, h = video.videoHeight || 480;
+    canvas.width = w; canvas.height = h;
     canvas.getContext("2d").drawImage(video, 0, 0, w, h);
-    const blob = await new Promise((res) =>
-      canvas.toBlob(res, "image/jpeg", 0.9)
-    );
+    const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.9));
     state.blobs.push(blob);
     if (!lastFaceBlob) lastFaceBlob = blob;
     $("#cmCounter").textContent = `${state.blobs.length} / ${state.max}`;
     const img = document.createElement("img");
-    img.src = URL.createObjectURL(blob);
-    img.width = 80;
-    img.height = 80;
-    img.style.objectFit = "cover";
-    img.style.borderRadius = "8px";
+    img.src = URL.createObjectURL(blob); img.width = 80; img.height = 80;
+    img.style.objectFit = "cover"; img.style.borderRadius = "8px";
     $("#cmPreview").appendChild(img);
-    if (state.blobs.length >= state.max) {
-      $("#btnSnap").disabled = true;
-      $("#btnFinish").disabled = false;
-    }
+    if (state.blobs.length >= state.max) { $("#btnSnap").disabled = true; $("#btnFinish").disabled = false; }
   }
 
   $("#btnSnap").onclick = snap;
   $("#btnFinish").onclick = () => {
-    window.dispatchEvent(
-      new CustomEvent("camera:done", { detail: { blobs: state.blobs } })
-    );
-    stop();
-    root.innerHTML = "";
+    window.dispatchEvent(new CustomEvent("camera:done", { detail: { blobs: state.blobs } }));
+    stop(); root.innerHTML = "";
   };
-  $("#btnCancel").onclick = () => {
-    stop();
-    root.innerHTML = "";
-  };
-  root.addEventListener("click", (e) => {
-    if (e.target.classList.contains("cm-backdrop")) {
-      stop();
-      root.innerHTML = "";
-    }
-  });
+  $("#btnCancel").onclick = () => { stop(); root.innerHTML = ""; };
+  root.addEventListener("click", (e) => { if (e.target.classList.contains("cm-backdrop")) { stop(); root.innerHTML = ""; } });
 
-  start().catch((err) => {
-    console.error(err);
-    setFaceStatus("No se pudo abrir la cámara.", "err");
-  });
+  start().catch((err) => { console.error(err); setFaceStatus("No se pudo abrir la cámara.", "err"); });
 }
 
 // =================== PRECARGA ===================
-const MODELS_READY = ensureFaceModels().catch((e) =>
-  console.error("Precarga modelos V1 falló:", e)
-);
+const MODELS_READY = ensureFaceModels().catch((e) => console.error("Precarga modelos V1 falló:", e));
 document.addEventListener("DOMContentLoaded", () => {
-  ensureFaceApi({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" }).catch(
-    () => {}
-  );
+  // precalienta V2 y V3 sin bloquear
+  ensureFaceApi({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" }).catch(() => {});
   ensureOnnxV3({ loadTimeoutMs: 2500 }).catch(() => {});
 });
 
@@ -295,10 +226,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const dniInput = $("#dni");
   const fotoUrlInput = $("#fotoUrl");
 
-  // CARGA DE EMPRESAS EN EL SELECT (apenas carga el DOM)
+  // 1) Cargar empresas en el combo (FIX)
   cargarEmpresasEnUI();
 
-  // DNI duplicado
+  // 2) DNI duplicado (debounced)
   dniInput?.addEventListener("input", () => {
     const dni = dniInput.value.replace(/\D/g, "").slice(0, 8);
     if (dniInput.value !== dni) dniInput.value = dni;
@@ -308,33 +239,26 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
           const existente = await buscarUsuarioPorDni(dni);
           if (existente) showExistingUserModal(existente);
-        } catch (e) {
-          console.error("Error buscando DNI:", e);
-        }
+        } catch (e) { console.error("Error buscando DNI:", e); }
       }, 350);
     }
   });
 
+  // 3) Abrir cámara
   $("#btnCapturar").addEventListener("click", async () => {
     const dni = $("#dni").value.trim();
-    if (!/^\d{8}$/.test(dni)) {
-      setFaceStatus("Primero ingresa un DNI válido (8 dígitos).", "warn");
-      return;
-    }
+    if (!/^\d{8}$/.test(dni)) { setFaceStatus("Primero ingresa un DNI válido (8 dígitos).", "warn"); return; }
     try {
       setFaceStatus("Cargando modelos de rostro...", "info");
       await MODELS_READY;
       openCameraModal();
     } catch (e) {
       console.error(e);
-      setFaceStatus(
-        `No se pudieron cargar los modelos de rostro. ${e.message || e}`,
-        "err"
-      );
+      setFaceStatus(`No se pudieron cargar los modelos de rostro. ${e.message || e}`, "err");
     }
   });
 
-  // Recibe las 3 fotos y calcula V1+V2+V3
+  // 4) Recibe 3 fotos, calcula V1+V2+V3 en paralelo y sube foto primera
   window.addEventListener("camera:done", async (ev) => {
     const { blobs } = ev.detail || {};
     const dni = $("#dni").value.trim();
@@ -344,58 +268,27 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       // V1
       const v1P = (async () => {
-        const rs = await Promise.allSettled(
-          blobs.map((b) => v1DescriptorFromBlob(b))
-        );
-        const vecs = rs
-          .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
-          .map((r) => r.value);
-        return vecs.length
-          ? vecs.length === 1
-            ? vecs[0]
-            : avgVectors(vecs)
-          : null;
+        const rs = await Promise.allSettled(blobs.map((b) => v1DescriptorFromBlob(b)));
+        const vecs = rs.filter((r) => r.status === "fulfilled" && Array.isArray(r.value)).map((r) => r.value);
+        return vecs.length ? (vecs.length === 1 ? vecs[0] : avgVectors(vecs)) : null;
       })();
       // V2
       const v2P = (async () => {
         try {
-          await ensureFaceApi({
-            timeoutMs: 2500,
-            baseUrl: "/libs/faceapi/models",
-          });
-          const rs = await Promise.allSettled(
-            blobs.map((b) => v2DescriptorFromBlob(b, TIMEOUTS.v2DetectMs))
-          );
-          const vecs = rs
-            .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
-            .map((r) => r.value);
-          return vecs.length
-            ? vecs.length === 1
-              ? vecs[0]
-              : avgVectors(vecs)
-            : null;
-        } catch {
-          return null;
-        }
+          await ensureFaceApi({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" });
+          const rs = await Promise.allSettled(blobs.map((b) => v2DescriptorFromBlob(b, TIMEOUTS.v2DetectMs)));
+          const vecs = rs.filter((r) => r.status === "fulfilled" && Array.isArray(r.value)).map((r) => r.value);
+          return vecs.length ? (vecs.length === 1 ? vecs[0] : avgVectors(vecs)) : null;
+        } catch { return null; }
       })();
       // V3
       const v3P = (async () => {
         try {
           await ensureOnnxV3({ loadTimeoutMs: 2500 });
-          const rs = await Promise.allSettled(
-            blobs.map((b) => v3DescriptorFromBlob(b, TIMEOUTS.v3DetectMs))
-          );
-          const vecs = rs
-            .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
-            .map((r) => r.value);
-          return vecs.length
-            ? vecs.length === 1
-              ? vecs[0]
-              : avgVectors(vecs)
-            : null;
-        } catch {
-          return null;
-        }
+          const rs = await Promise.allSettled(blobs.map((b) => v3DescriptorFromBlob(b, TIMEOUTS.v3DetectMs)));
+          const vecs = rs.filter((r) => r.status === "fulfilled" && Array.isArray(r.value)).map((r) => r.value);
+          return vecs.length ? (vecs.length === 1 ? vecs[0] : avgVectors(vecs)) : null;
+        } catch { return null; }
       })();
 
       const [v1, v2, v3] = await Promise.all([v1P, v2P, v3P]);
@@ -407,10 +300,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const gotV2 = faceDescriptorV2 ? " +V2" : "";
       const gotV3 = faceDescriptorV3 ? " +V3" : "";
-      setFaceStatus(
-        `✅ Rostro procesado correctamente (V1${gotV2}${gotV3})`,
-        "ok"
-      );
+      setFaceStatus(`✅ Rostro procesado correctamente (V1${gotV2}${gotV3})`, "ok");
       faceFlag.value = "1";
     } catch (e) {
       console.error(e);
@@ -424,15 +314,12 @@ document.addEventListener("DOMContentLoaded", () => {
         const url = await subirFotoYGetUrl(dni, lastFaceBlob);
         if (url) fotoUrlInput.value = url;
       } catch (upErr) {
-        console.warn(
-          "No se pudo subir la foto a Storage:",
-          upErr?.message || upErr
-        );
+        console.warn("No se pudo subir la foto a Storage:", upErr?.message || upErr);
       }
     }
   });
 
-  // Guardar
+  // 5) Guardar registro
   $("#formRegistro").addEventListener("submit", async (e) => {
     e.preventDefault();
     const dni = $("#dni").value.trim();
@@ -442,10 +329,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!/^\d{8}$/.test(dni)) return alert("DNI inválido");
     if (!nombre) return alert("Ingrese el nombre");
     if (!empresa_id) return alert("Seleccione empresa");
-    if ($("#faceEnrolled").value !== "1")
-      return alert("Primero registra el rostro (3 fotos).");
-    if (!faceDescriptorV1)
-      return alert("No hay descriptor facial calculado. Repite la captura.");
+    if ($("#faceEnrolled").value !== "1") return alert("Primero registra el rostro (3 fotos).");
+    if (!faceDescriptorV1) return alert("No hay descriptor facial calculado. Repite la captura.");
 
     let foto_url = $("#fotoUrl").value || null;
     if (!foto_url && lastFaceBlob) {
@@ -453,10 +338,7 @@ document.addEventListener("DOMContentLoaded", () => {
         foto_url = await subirFotoYGetUrl(dni, lastFaceBlob);
         $("#fotoUrl").value = foto_url || "";
       } catch (upErr) {
-        console.warn(
-          "Fallback: no se pudo subir la foto en submit:",
-          upErr?.message || upErr
-        );
+        console.warn("Fallback: no se pudo subir la foto en submit:", upErr?.message || upErr);
       }
     }
 
