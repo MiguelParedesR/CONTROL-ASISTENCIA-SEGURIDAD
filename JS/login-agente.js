@@ -1,18 +1,19 @@
 // /js/login-agente.js
 // ============================================================
 // Login de agente con múltiples motores y timeouts controlados:
-//  - V3 (PRIORIDAD): ONNX (UltraFace + SFace/MobileFaceNet) usando vector V3 de BD
-//        si existe; si falta, usa foto_url como referencia y guarda V3 si coincide.
-//  - V1: MediaPipe Landmarker (rápido) contra face_descriptor (DB) si existe.
-//  - V2: face-api.js (fallback) usando vector V2 de BD si existe o foto_url.
-// Objetivo: rápida verificación local, evitando “saturada”; PIN solo como último recurso.
+//  - V3 (PRIORIDAD): ONNX (SFace/MobileFaceNet) comparando con V3 de BD;
+//        si falta, usa foto_url y guarda V3 si coincide.
+//  - V1: MediaPipe (rápido) contra face_descriptor (DB) si existe.
+//  - V2: face-api.js (fallback) con V2 de BD o foto_url.
+// Mantiene FLASH y añade AUTOCAPTURA con anillo que se pone VERDE
+// cuando el rostro está estable/centrado. Botón "Tomar foto" queda.
 // ============================================================
 
 import { CFG, supabase } from "../config.js";
 
 import {
   ensureFaceModels,
-  descriptorFromBlob as mpDescriptorFromBlob, // V1 (MediaPipe, NO V3)
+  descriptorFromBlob as mpDescriptorFromBlob, // V1 (MediaPipe)
   euclidean,
   cosineSim,
   DEFAULTS,
@@ -33,18 +34,12 @@ import {
   onnxCosine as onnxCosineSim,
 } from "./face-rec-v3-onnx.js";
 
-// ================= Umbrales “finos” (ajustables) =================
-// V3 (SFace/MobileFaceNet) — similitud coseno (más alto = mejor); típicamente 0.60–0.70
-const V3_COS_MIN = 0.62;
-
-// V1 (tu vector antiguo): se usaba L2 (más bajo = mejor). Si no hay per-user threshold:
+// ================= Umbrales “premium” =================
+const V3_COS_MIN = 0.62; // coseno (más alto = mejor)
 const V1_L2_DEFAULT = 0.28;
-const V1_COS_MIN = 0.92; // tu histórico
+const V1_COS_MIN = 0.92; // histórico tuyo
+const V2_L2_MAX = 0.58; // face-api L2
 
-// V2 (face-api) — distancia L2 (más bajo = mejor); típico ~0.58–0.60
-const V2_L2_MAX = 0.58;
-
-// Tiempo de cámara + procesamiento (no mover salvo necesidad)
 const CAPTURE_MAX_MS = 48000;
 
 // ================= Precargas (mejor UX) =================
@@ -82,7 +77,7 @@ function showStatus(text = "", type = "info") {
   el.style.background = bg;
 }
 
-// ---- Beep (opcional, lo dejamos intacto) ----
+// ---- Beep (dejado intacto) ----
 let __audioCtx = null;
 async function playBeep(freq = 880, dur = 0.15, vol = 0.2) {
   try {
@@ -113,7 +108,6 @@ function raceTimeout(promise, ms) {
     new Promise((res) => setTimeout(() => res("__TIMEOUT__"), ms)),
   ]);
 }
-
 function parseVec(maybe) {
   if (!maybe) return null;
   if (Array.isArray(maybe)) return maybe.map(Number);
@@ -139,7 +133,6 @@ function parseVec(maybe) {
   } catch (_) {}
   return null;
 }
-
 async function updateFaceDescriptorV3(userId, vec) {
   try {
     await supabase
@@ -151,7 +144,7 @@ async function updateFaceDescriptorV3(userId, vec) {
   }
 }
 
-// ================= Modal de cámara (con FLASH) =================
+// ================= Modal de cámara (FLASH + AUTOCAPTURA) =================
 function openCameraModalLogin() {
   let root = document.getElementById("camera-modal-root");
   if (!root) {
@@ -188,13 +181,30 @@ function openCameraModalLogin() {
     stream: null,
     rafId: null,
     pollTimer: null,
+    stableHits: 0, // cuantos frames consecutivos con rostro OK
+    needAuto: true, // autocaptura habilitada
+    counting: false,
+    countdown: 3,
   };
+
   const video = $("#camVideoLogin");
   const canvas = $("#camCanvasLogin");
-  const screenFlash = $("#screenFlash");
+  const faceGuide = root.querySelector(".face-guide");
+  const countdownBubble = $("#countdownBubble");
   const btnCancel = $("#btnCancelLogin");
   const btnShot = $("#btnShotLogin");
+  const screenFlash = $("#screenFlash");
 
+  function setGuideActive(active) {
+    if (!faceGuide) return;
+    if (active) {
+      faceGuide.style.border = "3px solid rgba(46,204,113,0.95)";
+      faceGuide.style.boxShadow = "0 0 18px 2px rgba(46,204,113,0.65)";
+    } else {
+      faceGuide.style.border = "2px dashed rgba(255,255,255,0.95)";
+      faceGuide.style.boxShadow = "0 0 0 0 rgba(46,204,113,0)";
+    }
+  }
   function doFlash() {
     if (!screenFlash) return;
     screenFlash.style.opacity = "0.95";
@@ -221,13 +231,13 @@ function openCameraModalLogin() {
       canvas.height = h;
       canvas.getContext("2d").drawImage(video, 0, 0, w, h);
       doFlash();
-      // eslint-disable-next-line no-await-in-loop
+      /* eslint-disable no-await-in-loop */
       const blob = await new Promise((res) =>
         canvas.toBlob(res, "image/jpeg", 0.92)
       );
       blobs.push(blob);
-      // eslint-disable-next-line no-await-in-loop
       await new Promise((r) => setTimeout(r, 140));
+      /* eslint-enable no-await-in-loop */
     }
     cleanup();
     window.dispatchEvent(
@@ -235,8 +245,73 @@ function openCameraModalLogin() {
     );
   }
 
+  // -------- Autocaptura estilo RENIEC (estable + centrado) --------
+  async function pollFaceStability() {
+    try {
+      if (!state.needAuto || state.counting) return;
+      if (!video || video.readyState < 2) return;
+
+      // Captura ligera del frame para detección rápida V1
+      const w = Math.max(320, Math.min(480, video.videoWidth || 480));
+      const h = Math.max(240, Math.min(360, video.videoHeight || 360));
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext("2d").drawImage(video, 0, 0, w, h);
+
+      const blob = await new Promise((res) =>
+        canvas.toBlob(res, "image/jpeg", 0.75)
+      );
+      // Si logramos descriptor V1, asumimos rostro detectado (centro aprox por guía)
+      const desc = await raceTimeout(mpDescriptorFromBlob(blob), 800);
+
+      const ok = Array.isArray(desc) && desc.length > 0;
+      if (ok) {
+        state.stableHits++;
+        setGuideActive(true);
+      } else {
+        state.stableHits = 0;
+        setGuideActive(false);
+      }
+
+      // Tras varios "hits" sostenidos, arrancamos el countdown y autocapturamos
+      if (state.stableHits >= 4 && !state.counting) {
+        state.counting = true;
+        countdownBubble.style.display = "block";
+        state.countdown = 3;
+        countdownBubble.textContent = String(state.countdown);
+        const tick = () => {
+          if (!state.counting) return;
+          if (state.countdown <= 1) {
+            countdownBubble.style.display = "none";
+            state.needAuto = false;
+            shotThreeFramesAndClose();
+            return;
+          }
+          state.countdown -= 1;
+          countdownBubble.textContent = String(state.countdown);
+          state.pollTimer = setTimeout(tick, 700);
+        };
+        state.pollTimer = setTimeout(tick, 700);
+      }
+    } catch {
+      // ignoramos fallas puntuales
+    }
+  }
+
+  function loop() {
+    state.rafId = requestAnimationFrame(loop);
+    // Cada ~300ms pasamos a verificar estabilidad (sin bloquear UI)
+    if (!state.pollTimer) {
+      state.pollTimer = setTimeout(() => {
+        state.pollTimer = null;
+        pollFaceStability();
+      }, 300);
+    }
+  }
+
   btnCancel.onclick = () => cleanup();
   btnShot.onclick = () => {
+    state.needAuto = false;
     shotThreeFramesAndClose().catch(() => cleanup());
   };
 
@@ -251,6 +326,7 @@ function openCameraModalLogin() {
       });
       video.srcObject = state.stream;
       await video.play();
+      loop();
     } catch (err) {
       console.error(err);
       showStatus("No se pudo abrir la cámara. Revisa permisos.", "error");
@@ -263,7 +339,7 @@ function openCameraModalLogin() {
 let rostroValidado = false;
 let rostroFallido = false;
 
-// Ahora también traemos face_descriptor_v3 y face_descriptor_v2
+// Trae todo lo necesario (V1, V2, V3, foto_url)
 async function fetchUsuario(dni) {
   const { data, error } = await supabase
     .from("usuarios")
@@ -277,8 +353,6 @@ async function fetchUsuario(dni) {
 }
 
 // ================= Lógica de verificación =================
-
-// V3: calcula un vector promedio a partir de 3 blobs (rápido)
 async function loginV3FromBlobs(blobs) {
   await ensureOnnxV3({ loadTimeoutMs: 3000 }).catch(() => null);
   const rs = await Promise.allSettled(
@@ -290,8 +364,6 @@ async function loginV3FromBlobs(blobs) {
   if (!vecs.length) return null;
   return vecs.length === 1 ? vecs[0] : avgVectors(vecs);
 }
-
-// V2: igual pero con face-api (fallback)
 async function loginV2FromBlobs(blobs) {
   await ensureFaceApi({
     timeoutMs: 2500,
@@ -306,10 +378,7 @@ async function loginV2FromBlobs(blobs) {
   if (!vecs.length) return null;
   return vecs.length === 1 ? vecs[0] : avgVectors(vecs);
 }
-
-// V1: embeddings con MediaPipe (LEGADO, si el usuario tiene vector en BD)
 async function loginV1FromBlobs(blobs) {
-  // Solo invocamos MediaPipe si realmente necesitamos V1
   const rs = await Promise.allSettled(
     blobs.map((b) => mpDescriptorFromBlob(b))
   );
@@ -353,7 +422,7 @@ document.addEventListener("DOMContentLoaded", () => {
     );
   });
 
-  // ------- Validar rostro (botón principal) -------
+  // ------- Validar rostro (principal) -------
   btnValidar?.addEventListener("click", async () => {
     const dni = dniInput?.value.trim();
     if (!/^\d{8}$/.test(dni)) {
@@ -365,7 +434,7 @@ document.addEventListener("DOMContentLoaded", () => {
       showStatus("Abriendo cámara...", "info");
       openCameraModalLogin();
 
-      // Captura 3 fotos (una sola vez)
+      // Captura 3 fotos (evento del modal)
       const { blobs } = await new Promise((resolve, reject) => {
         const onShot = (ev) => {
           window.removeEventListener("camera:shot:login", onShot);
@@ -393,9 +462,10 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      // ==================== V3 PRIMERO (directo contra BD) ====================
+      // ==================== V3 PRIMERO (directo con BD; si falta, foto_url) ====================
       const descLoginV3 = await loginV3FromBlobs(blobs);
       if (Array.isArray(descLoginV3)) {
+        // V3 contra BD
         const v3db = parseVec(usuario.face_descriptor_v3);
         if (Array.isArray(v3db) && v3db.length === descLoginV3.length) {
           const simV3 = onnxCosineSim(descLoginV3, v3db);
@@ -412,15 +482,13 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
           }
         }
-
-        // ==================== V3 contra foto_url (y guardado si coincide) ====================
+        // V3 usando foto_url (y guardamos V3 para próximos logins)
         if (usuario.foto_url) {
           try {
             const refV3 = await onnxDescriptorFromUrl(usuario.foto_url, 1400);
             if (Array.isArray(refV3) && refV3.length === descLoginV3.length) {
               const simV3f = onnxCosineSim(descLoginV3, refV3);
               if (simV3f >= V3_COS_MIN) {
-                // Guardamos para que la próxima vez sea directo
                 updateFaceDescriptorV3(usuario.id, refV3);
                 rostroValidado = true;
                 rostroFallido = false;
@@ -441,10 +509,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       // ==================== V1 (LEGADO) SOLO SI EL USUARIO TIENE VECTOR EN BD ====================
-      if (
-        Array.isArray(usuario.face_descriptor) ||
-        typeof usuario.face_descriptor === "string"
-      ) {
+      if (usuario.face_descriptor) {
         const descV1 = await loginV1FromBlobs(blobs);
         if (Array.isArray(descV1)) {
           const refV1 = parseVec(usuario.face_descriptor);
@@ -472,11 +537,10 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
 
-      // ==================== V2 (face-api) como último intento rápido ====================
+      // ==================== V2 (face-api) como último intento ====================
       try {
         const descLoginV2 = await loginV2FromBlobs(blobs);
         if (Array.isArray(descLoginV2)) {
-          // Prioridad: vector V2 en BD, luego foto_url
           let okV2 = false;
           const refV2db = parseVec(usuario.face_descriptor_v2);
           if (Array.isArray(refV2db) && refV2db.length === descLoginV2.length) {
