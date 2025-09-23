@@ -500,23 +500,42 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   verificarIngreso();
 
-  // ⏰ Validar puntualidad vs 07:00 y 19:00 con tolerancia 15’
+  // ⏰ Validar puntualidad según la nueva regla:
+  // - Puntual DIA: 06:45:00–07:00:00
+  // - Tarde   DIA: desde 07:00:01 hasta 18:44:59
+  // - Puntual NOCHE: 18:45:00–19:00:00
+  // - Tarde   NOCHE: desde 19:00:01 hasta 23:59:59
+  // - Madrugada 00:00:00–06:44:59 => permitido, NO tardanza (se asume noche en curso)
   function validarHorario(hora) {
-    const [h, m] = hora.split(":").map(Number);
-    const minutos = h * 60 + m;
-    const ingresoDia = 7 * 60; // 07:00
-    const ingresoNoche = 19 * 60; // 19:00
-    const tolerancia = 15;
+    // hora esperado "HH:MM" o "HH:MM:SS"
+    if (!hora || hora.length < 5) return "puntual";
+    const [hh, mm, ssRaw] = hora.split(":");
+    const h = Number(hh) || 0;
+    const m = Number(mm) || 0;
+    const s = Number(ssRaw || 0) || 0;
+    const secs = h * 3600 + m * 60 + s;
 
-    if (minutos >= ingresoDia && minutos <= ingresoDia + tolerancia)
-      return "puntual";
-    if (minutos > ingresoDia + tolerancia && minutos < ingresoNoche)
-      return "tardanza";
-    if (minutos >= ingresoNoche && minutos <= ingresoNoche + tolerancia)
-      return "puntual";
-    if (minutos > ingresoNoche + tolerancia || minutos < ingresoDia)
-      return "tardanza";
+    const DAY_OPEN = 6 * 3600 + 45 * 60;     // 06:45:00 => 24300
+    const DAY_CUT = 7 * 3600;               // 07:00:00 => 25200
+    const NIGHT_OPEN = 18 * 3600 + 45 * 60;  // 18:45:00 => 67500
+    const NIGHT_CUT = 19 * 3600;            // 19:00:00 => 68400
 
+    // Madrugada: 00:00:00–06:44:59 → permitido / no tardanza
+    if (secs < DAY_OPEN) return "puntual";
+
+    // Puntual mañana 06:45:00–07:00:00
+    if (secs >= DAY_OPEN && secs <= DAY_CUT) return "puntual";
+
+    // Tardanza después de 07:00:01 hasta 18:44:59
+    if (secs > DAY_CUT && secs < NIGHT_OPEN) return "tardanza";
+
+    // Puntual noche 18:45:00–19:00:00
+    if (secs >= NIGHT_OPEN && secs <= NIGHT_CUT) return "puntual";
+
+    // Tardanza después de 19:00:01 hasta 23:59:59
+    if (secs > NIGHT_CUT) return "tardanza";
+
+    // Fallback
     return "puntual";
   }
 
@@ -581,7 +600,7 @@ document.addEventListener("DOMContentLoaded", () => {
           (a) =>
             a.puesto === puestoInput.value &&
             turnoCodigoPorHora((a.hora_ingreso || "").slice(0, 5)) ===
-              turnoActual
+            turnoActual
         );
 
         if (ocupadoMismoTurno) {
@@ -627,13 +646,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
       estado_ingreso === "puntual"
         ? showToast(
-            "✅ Marcación registrada, gracias por tu puntualidad",
-            "success"
-          )
+          "✅ Marcación registrada, gracias por tu puntualidad",
+          "success"
+        )
         : showToast(
-            "⚠️ Marcación registrada, usted está ingresando tarde",
-            "warning"
-          );
+          "⚠️ Marcación registrada, usted está ingresando tarde",
+          "warning"
+        );
 
       // Bloquear UI inmediatamente (y permanecer bloqueado tras recarga)
       lockedByOpenAsistencia = true;
