@@ -36,49 +36,83 @@
 
     <section class="content-section">
       <h2>📊 Exportar Asistencias a Excel</h2>
+
       <div class="filters">
-        <label>Agente:</label>
-        <input type="text" id="filterAgente" placeholder="Nombre o DNI">
+        <div class="filter-group">
+          <label for="filterAgente">Agente (Nombre o DNI)</label>
+          <input type="text" id="filterAgente" placeholder="Ej: Miguel / 75300118">
+        </div>
 
-        <label>Mes:</label>
-        <input type="month" id="filterMes">
+        <div class="filter-group">
+          <label for="filterLocal">Local</label>
+          <select id="filterLocal">
+            <option value="">Todos</option>
+            <option value="TPP1">TPP1</option>
+            <option value="TPP2">TPP2</option>
+            <option value="TPP3">TPP3</option>
+            <option value="TPP4">TPP4</option>
+            <option value="ANEXO">ANEXO</option>
+          </select>
+        </div>
 
-        <label>Día:</label>
-        <input type="date" id="filterDia">
+        <div class="filter-group">
+          <label>Clasificación</label>
+          <div class="segmented">
+            <input type="radio" id="clasifTodos" name="clasif" value="" checked>
+            <label for="clasifTodos">Todos</label>
+            <input type="radio" id="clasifPuntual" name="clasif" value="puntual">
+            <label for="clasifPuntual">Puntualidad</label>
+            <input type="radio" id="clasifTardanza" name="clasif" value="tardanza">
+            <label for="clasifTardanza">Tardanza</label>
+          </div>
+        </div>
 
-        <label>Local:</label>
-        <select id="filterLocal">
-          <option value="">Todos</option>
-          <option value="TPP1">TPP1</option>
-          <option value="TPP2">TPP2</option>
-          <option value="TPP3">TPP3</option>
-          <option value="TPP4">TPP4</option>
-        </select>
+        <div class="filter-group">
+          <label>Rango de Fechas</label>
+          <div class="range">
+            <input type="date" id="filterDesde">
+            <span class="to">a</span>
+            <input type="date" id="filterHasta">
+          </div>
+          <small class="hint">Si se define un rango, tendrá prioridad sobre “Día” y “Mes”.</small>
+        </div>
 
-        <label>Rango de Fechas:</label>
-        <input type="date" id="filterDesde"> a
-        <input type="date" id="filterHasta">
+        <div class="filter-group">
+          <label for="filterDia">Día</label>
+          <input type="date" id="filterDia">
+        </div>
 
-        <button id="btnBuscar">🔍 Buscar</button>
-        <button id="btnExportar">⬇ Exportar Excel</button>
+        <div class="filter-group">
+          <label for="filterMes">Mes</label>
+          <input type="month" id="filterMes">
+        </div>
+
+        <div class="filter-actions">
+          <button id="btnBuscar">🔍 Buscar</button>
+          <button id="btnLimpiar" class="ghost">↺ Limpiar</button>
+          <button id="btnExportar">⬇ Exportar Excel</button>
+        </div>
       </div>
 
-      <table id="tablaExcel">
-        <thead>
-          <tr>
-            <th>Nombre</th>
-            <th>DNI</th>
-            <th>Empresa</th>
-            <th>Local</th>
-            <th>Puesto</th>
-            <th>Fecha Ingreso</th>
-            <th>Hora Entrada</th>
-            <th>Hora Salida</th>
-            <th>Estado</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
+      <div class="table-wrapper">
+        <table id="tablaExcel">
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>DNI</th>
+              <th>Empresa</th>
+              <th>Local</th>
+              <th>Puesto</th>
+              <th>Fecha</th>
+              <th>Hora Entrada</th>
+              <th>Hora Salida</th>
+              <th>Clasificación</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
     </section>
   </div>
 
