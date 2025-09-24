@@ -37,13 +37,14 @@
     <section class="content-section">
       <h2>📊 Exportar Asistencias a Excel</h2>
 
+      <!-- Filtros -->
       <div class="filters">
-        <div class="filter-group">
+        <div class="filter-item">
           <label for="filterAgente">Agente (Nombre o DNI)</label>
-          <input type="text" id="filterAgente" placeholder="Ej: Miguel / 75300118">
+          <input type="text" id="filterAgente" placeholder="Ej: 75300118 o Miguel">
         </div>
 
-        <div class="filter-group">
+        <div class="filter-item">
           <label for="filterLocal">Local</label>
           <select id="filterLocal">
             <option value="">Todos</option>
@@ -55,46 +56,56 @@
           </select>
         </div>
 
-        <div class="filter-group">
-          <label>Clasificación</label>
-          <div class="segmented">
-            <input type="radio" id="clasifTodos" name="clasif" value="" checked>
-            <label for="clasifTodos">Todos</label>
-            <input type="radio" id="clasifPuntual" name="clasif" value="puntual">
-            <label for="clasifPuntual">Puntualidad</label>
-            <input type="radio" id="clasifTardanza" name="clasif" value="tardanza">
-            <label for="clasifTardanza">Tardanza</label>
-          </div>
+        <div class="filter-item">
+          <label for="filterEstado">Puntualidad</label>
+          <select id="filterEstado">
+            <option value="">Todos</option>
+            <option value="puntual">Puntualidad</option>
+            <option value="tardanza">Tardanza</option>
+          </select>
         </div>
 
-        <div class="filter-group">
-          <label>Rango de Fechas</label>
-          <div class="range">
-            <input type="date" id="filterDesde">
-            <span class="to">a</span>
-            <input type="date" id="filterHasta">
-          </div>
-          <small class="hint">Si se define un rango, tendrá prioridad sobre “Día” y “Mes”.</small>
+        <div class="filter-item">
+          <label for="filterDesde">Desde</label>
+          <input type="date" id="filterDesde">
         </div>
 
-        <div class="filter-group">
-          <label for="filterDia">Día</label>
-          <input type="date" id="filterDia">
-        </div>
-
-        <div class="filter-group">
-          <label for="filterMes">Mes</label>
-          <input type="month" id="filterMes">
+        <div class="filter-item">
+          <label for="filterHasta">Hasta</label>
+          <input type="date" id="filterHasta">
         </div>
 
         <div class="filter-actions">
-          <button id="btnBuscar">🔍 Buscar</button>
-          <button id="btnLimpiar" class="ghost">↺ Limpiar</button>
-          <button id="btnExportar">⬇ Exportar Excel</button>
+          <div class="preset-group">
+            <button id="presetHoy" class="btn btn-ghost">Hoy</button>
+            <button id="preset7" class="btn btn-ghost">Últimos 7 días</button>
+            <button id="presetMes" class="btn btn-ghost">Mes actual</button>
+          </div>
+          <div class="action-group">
+            <button id="btnBuscar" class="btn primary">🔍 Buscar</button>
+            <button id="btnExportar" class="btn success">⬇ Exportar Excel</button>
+          </div>
         </div>
       </div>
 
-      <div class="table-wrapper">
+      <!-- Contadores -->
+      <div class="stats">
+        <div class="stat-card">
+          <div class="stat-label">Total registros</div>
+          <div class="stat-value" id="statTotal">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Puntuales</div>
+          <div class="stat-value" id="statPuntual">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Tardanzas</div>
+          <div class="stat-value stat-danger" id="statTarde">0</div>
+        </div>
+      </div>
+
+      <!-- Tabla -->
+      <div class="table-wrap">
         <table id="tablaExcel">
           <thead>
             <tr>
@@ -103,16 +114,15 @@
               <th>Empresa</th>
               <th>Local</th>
               <th>Puesto</th>
-              <th>Fecha</th>
+              <th>Fecha Ingreso</th>
               <th>Hora Entrada</th>
               <th>Hora Salida</th>
-              <th>Clasificación</th>
+              <th>Puntualidad</th>
             </tr>
           </thead>
           <tbody></tbody>
         </table>
       </div>
-
     </section>
   </div>
 

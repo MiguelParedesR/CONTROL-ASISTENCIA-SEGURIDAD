@@ -1,246 +1,189 @@
-/* Importar estilos base */
+/* Importa la base del dashboard para mantener el tono */
 @import url("dashboard-adm.css");
-/* EXCEL.CSS */
 
-/* Layout */
-.main-content {
-  display: grid;
-  grid-template-rows: auto 1fr;
-  min-height: 100vh;
-}
-
-/* Contenedor principal de sección */
+/* ====== Layout de la sección ====== */
 .content-section {
-  max-width: 1200px;
-  margin: 1.5rem auto;
-  padding: 0 1rem 2rem 1rem;
+  padding: 1rem;
 }
 
-.content-section h2 {
-  font-size: 1.4rem;
-  margin: 0 0 1rem 0;
-  color: #1f2937;
+.content-section > h2 {
+  margin: .25rem 0 1rem 0;
+  font-size: 1.25rem;
   font-weight: 800;
+  color: #1f2937;
 }
 
-/* Filtros */
+/* ====== Filtros ====== */
 .filters {
   display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  gap: 1rem;
-  margin-bottom: 1.25rem;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: .75rem;
   background: #f9fafb;
-  padding: 1rem;
+  border: 1px solid #e5e7eb;
   border-radius: 12px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+  padding: .9rem;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.04);
 }
 
-.filter-group {
-  display: flex;
-  flex-direction: column;
-  gap: .4rem;
-  grid-column: span 4;
-  min-width: 180px;
+/* Items responsivos (se acomodan a 12 columnas) */
+.filter-item {
+  grid-column: span 12;
+  display: grid;
+  gap: .35rem;
+}
+.filter-item label {
+  font-size: .85rem;
+  font-weight: 700;
+  color: #374151;
+}
+.filter-item input,
+.filter-item select {
+  appearance: none;
+  width: 100%;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: .65rem .75rem;
+  font-size: .95rem;
+  background: #fff;
+  transition: box-shadow .15s ease, border-color .15s ease;
+}
+.filter-item input:focus,
+.filter-item select:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 4px rgba(59,130,246,.15);
 }
 
-.filter-group .range {
+/* Agrupadores de acciones */
+.filter-actions {
+  grid-column: span 12;
   display: flex;
+  flex-wrap: wrap;
   gap: .5rem;
   align-items: center;
+  justify-content: space-between;
+  margin-top: .25rem;
+}
+.preset-group, .action-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
 }
 
-.filter-group .to {
-  color: #6b7280;
-}
-
-.filters label {
-  font-weight: 700;
-  color: #374151;
-  font-size: .92rem;
-}
-
-.filters input,
-.filters select {
-  padding: 0.65rem 0.75rem;
+/* Botones */
+.btn {
+  border: none;
   border-radius: 10px;
-  border: 1px solid #d1d5db;
-  background: #fff;
-  min-width: 160px;
-  transition: box-shadow .15s ease, border .2s ease;
-  font-size: .95rem;
-}
-
-.filters input:focus,
-.filters select:focus {
-  border-color: #4a90e2;
-  outline: none;
-  box-shadow: 0 0 0 4px rgba(74, 144, 226, .12);
-}
-
-.hint {
-  color: #6b7280;
-  font-size: .8rem;
-}
-
-.segmented {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  background: #e5e7eb;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid #d1d5db;
-}
-
-.segmented input[type="radio"] {
-  display: none;
-}
-
-.segmented label {
-  text-align: center;
-  padding: .55rem .75rem;
-  font-weight: 700;
+  padding: .7rem .95rem;
+  font-weight: 800;
   cursor: pointer;
-  color: #374151;
+  transition: transform .06s ease, opacity .2s ease, box-shadow .2s ease;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.06);
 }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: #3b82f6; color: #fff; }
+.btn.primary:hover { opacity: .95; }
+.btn.success { background: #10b981; color: #fff; }
+.btn.success:hover { opacity: .95; }
+.btn.btn-ghost {
+  background: #eef2ff;
+  color: #1e293b;
+  border: 1px solid #e5e7eb;
+}
+.btn.btn-ghost:hover { background: #e5e7eb; }
 
-.segmented input:checked+label {
+/* ====== Stats ====== */
+.stats {
+  margin-top: 1rem;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: .75rem;
+}
+.stat-card {
+  grid-column: span 12;
   background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: .9rem;
+  display: grid;
+  gap: .25rem;
+  box-shadow: 0 6px 14px rgba(0,0,0,0.06);
+}
+.stat-label {
+  font-size: .85rem;
+  color: #6b7280;
+  font-weight: 700;
+}
+.stat-value {
+  font-size: 1.4rem;
+  font-weight: 900;
   color: #111827;
 }
+.stat-danger { color: #dc2626; }
 
-.filter-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  gap: .5rem;
-  justify-content: flex-end;
-  align-items: end;
+/* En pantallas medianas/grandes, 3 columnas */
+@media (min-width: 860px) {
+  .filter-item { grid-column: span 3; }
+  .stats .stat-card { grid-column: span 4; }
 }
 
-.filters button {
-  padding: 0.7rem 1rem;
-  border-radius: 10px;
-  border: none;
-  cursor: pointer;
-  font-weight: 800;
-  transition: all 0.2s;
-  font-size: .95rem;
-}
-
-#btnBuscar {
-  background: #4a90e2;
-  color: #fff;
-}
-
-#btnBuscar:hover {
-  background: #357ab7;
-}
-
-#btnExportar {
-  background: #27ae60;
-  color: #fff;
-}
-
-#btnExportar:hover {
-  background: #1e8449;
-}
-
-.filters button.ghost {
-  background: #eef2f7;
-  color: #374151;
-}
-
-.filters button.ghost:hover {
-  background: #e3e8f1;
-}
-
-/* Tabla */
-.table-wrapper {
-  background: #fff;
+/* ====== Tabla ====== */
+.table-wrap {
+  margin-top: 1rem;
+  border: 1px solid #e5e7eb;
   border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  background: #fff;
+  box-shadow: 0 6px 14px rgba(0,0,0,0.06);
   overflow: hidden;
+  /* Scroll horizontal si se achica la pantalla */
+  overflow-x: auto;
 }
 
 #tablaExcel {
   width: 100%;
+  min-width: 920px;
   border-collapse: collapse;
 }
 
-#tablaExcel th,
-#tablaExcel td {
-  border-bottom: 1px solid #f1f5f9;
-  padding: 12px;
+#tablaExcel th, #tablaExcel td {
+  border-bottom: 1px solid #eef2f7;
+  padding: 12px 10px;
   text-align: center;
   font-size: 0.95rem;
-  color: #111827;
+  white-space: nowrap;
 }
 
 #tablaExcel thead th {
-  background: #4a90e2;
-  color: white;
+  background: #2563eb;
+  color: #fff;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: .4px;
+  letter-spacing: .2px;
 }
 
-#tablaExcel tbody tr:nth-child(even) {
-  background: #f9fafb;
-}
+#tablaExcel tbody tr:nth-child(even) { background: #f9fafb; }
+#tablaExcel tbody tr:hover { background: #eef6fd; }
 
-#tablaExcel tbody tr:hover {
-  background: #eef6fd;
-}
-
-/* Pills de estado */
+/* Pills de puntualidad */
 .pill {
   display: inline-block;
-  padding: .35rem .6rem;
+  padding: .25rem .6rem;
   border-radius: 999px;
   font-size: .85rem;
   font-weight: 800;
+  letter-spacing: .2px;
 }
-
-.pill-puntual {
-  background: #e7f8ec;
-  color: #166534;
-  border: 1px solid #c8f0d5;
+.pill.green {
+  background: #e7f7ef;
+  color: #0f5132;
+  border: 1px solid #b7ebd1;
 }
-
-.pill-tardanza {
+.pill.red {
   background: #fee2e2;
   color: #991b1b;
   border: 1px solid #fecaca;
 }
 
-/* Para celdas de clasificación por si se usa texto directo */
-td.tardanza {
-  color: #b91c1c;
-  font-weight: 700;
-}
-
-td.puntual {
-  color: #166534;
-  font-weight: 700;
-}
-
-/* Responsive */
-@media (max-width: 920px) {
-  .filter-group {
-    grid-column: span 6;
-  }
-}
-
-@media (max-width: 640px) {
-  .filter-group {
-    grid-column: span 12;
-  }
-
-  .filter-actions {
-    justify-content: stretch;
-    flex-wrap: wrap;
-  }
-
-  .filters button {
-    flex: 1;
-  }
-}
+/* ====== Sidebar defaults (por si faltaran en la hoja base) ====== */
+.sidebar { z-index: 10; }
+.topbar { z-index: 9; }
