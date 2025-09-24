@@ -4,13 +4,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Exportar Asistencias - Excel</title>
-  <link rel="stylesheet" href="../../CSS/dashboard-admin/excel.css">
+  <title>Reportes de Asistencias</title>
+
+  <!-- Estilos -->
+  <link rel="stylesheet" href="../../CSS/dashboard-admin/excel.css" />
 
   <!-- Fingerprint + ruta de bloqueo + guard -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
   <script>window.__DEVICE_BLOCK_URL__ = "../device-block.html";</script>
   <script type="module" src="../../js/guards/device-guard.js"></script>
+
+  <!-- Librerías export -->
+  <script src="https://cdn.jsdelivr.net/npm/exceljs/dist/exceljs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 </head>
 
 <body>
@@ -37,11 +43,11 @@
     <section class="content-section">
       <h2>📊 Exportar Asistencias a Excel</h2>
 
-      <!-- Filtros -->
-      <div class="filters">
+      <!-- Filtros en una sola fila -->
+      <div class="filters filters--row">
         <div class="filter-item">
-          <label for="filterAgente">Agente (Nombre o DNI)</label>
-          <input type="text" id="filterAgente" placeholder="Ej: 75300118 o Miguel">
+          <label for="filterAgente">Agente</label>
+          <input type="text" id="filterAgente" placeholder="Nombre o DNI" />
         </div>
 
         <div class="filter-item">
@@ -57,77 +63,49 @@
         </div>
 
         <div class="filter-item">
-          <label for="filterEstado">Puntualidad</label>
-          <select id="filterEstado">
+          <label for="filterTipo">Puntualidad</label>
+          <select id="filterTipo">
             <option value="">Todos</option>
-            <option value="puntual">Puntualidad</option>
+            <option value="puntual">Puntual</option>
             <option value="tardanza">Tardanza</option>
           </select>
         </div>
 
-        <div class="filter-item">
-          <label for="filterDesde">Desde</label>
-          <input type="date" id="filterDesde">
-        </div>
-
-        <div class="filter-item">
-          <label for="filterHasta">Hasta</label>
-          <input type="date" id="filterHasta">
+        <div class="filter-item filter-range">
+          <label>Rango</label>
+          <div class="range-inline">
+            <input type="date" id="filterDesde" />
+            <span class="range-sep">→</span>
+            <input type="date" id="filterHasta" />
+          </div>
         </div>
 
         <div class="filter-actions">
-          <div class="preset-group">
-            <button id="presetHoy" class="btn btn-ghost">Hoy</button>
-            <button id="preset7" class="btn btn-ghost">Últimos 7 días</button>
-            <button id="presetMes" class="btn btn-ghost">Mes actual</button>
-          </div>
-          <div class="action-group">
-            <button id="btnBuscar" class="btn primary">🔍 Buscar</button>
-            <button id="btnExportar" class="btn success">⬇ Exportar Excel</button>
-          </div>
+          <button id="btnBuscar" class="btn btn-primary btn-compact">🔍 Buscar</button>
+          <button id="btnExportar" class="btn btn-success btn-compact">⬇ Exportar Excel</button>
         </div>
       </div>
 
-      <!-- Contadores -->
-      <div class="stats">
-        <div class="stat-card">
-          <div class="stat-label">Total registros</div>
-          <div class="stat-value" id="statTotal">0</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Puntuales</div>
-          <div class="stat-value" id="statPuntual">0</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Tardanzas</div>
-          <div class="stat-value stat-danger" id="statTarde">0</div>
-        </div>
-      </div>
-
-      <!-- Tabla -->
-      <div class="table-wrap">
-        <table id="tablaExcel">
-          <thead>
-            <tr>
-              <th>Nombre</th>
-              <th>DNI</th>
-              <th>Empresa</th>
-              <th>Local</th>
-              <th>Puesto</th>
-              <th>Fecha Ingreso</th>
-              <th>Hora Entrada</th>
-              <th>Hora Salida</th>
-              <th>Puntualidad</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
+      <table id="tablaExcel">
+        <thead>
+          <tr>
+            <th>Nombre</th>
+            <th>DNI</th>
+            <th>Empresa</th>
+            <th>Local</th>
+            <th>Puesto</th>
+            <th>Fecha</th>
+            <th>Hora Entrada</th>
+            <th>Hora Salida</th>
+            <th>Puntualidad</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
     </section>
   </div>
 
   <script type="module" src="../../JS/dashboard-admin/excel.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
 </body>
 
 </html>

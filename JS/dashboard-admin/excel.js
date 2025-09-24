@@ -1,5 +1,12 @@
-/* global XLSX */
+/* global ExcelJS, saveAs */
 import { supabase } from "../../config.js";
+
+// Util: obtener tbody
+function getTbody() {
+  return document.querySelector("#tablaExcel tbody");
+}
+
+let registrosActuales = [];
 
 /* ===========================
    Sidebar toggle (mobile / desktop)
@@ -22,7 +29,6 @@ function setActiveSidebarLink() {
   if (!links || links.length === 0) return;
 
   const current = location.pathname.split("/").pop() || "excel.html";
-
   links.forEach((a) => {
     const href = (a.getAttribute("href") || "").split("/").pop();
     if (href === current) a.classList.add("active");
@@ -31,76 +37,36 @@ function setActiveSidebarLink() {
 }
 
 /* ===========================
-   Helpers de fechas (Lima)
-=========================== */
-function nowLima() {
-  return new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
-}
-function toISODate(d) {
-  return d.toISOString().split("T")[0];
-}
-function firstDayOfMonth(d) {
-  const x = new Date(d);
-  x.setDate(1);
-  x.setHours(0, 0, 0, 0);
-  return x;
-}
-function addDays(d, n) {
-  const x = new Date(d);
-  x.setDate(x.getDate() + n);
-  return x;
-}
-
-/* ===========================
-   UI refs
-=========================== */
-const tbody = () => document.querySelector("#tablaExcel tbody");
-const statTotal = () => document.getElementById("statTotal");
-const statPuntual = () => document.getElementById("statPuntual");
-const statTarde = () => document.getElementById("statTarde");
-
-let registrosActuales = [];
-
-/* ===========================
    Buscar asistencias según filtros
 =========================== */
-export async function buscarAsistencias({ agente, local, desde, hasta, estado }) {
-  const tb = tbody();
+export async function buscarAsistencias({ agente, local, tipo, desde, hasta }) {
+  const tbody = getTbody();
   try {
-    let query = supabase
-      .from("asistencias")
-      .select(`
-        id,
-        fecha_ingreso,
-        hora_ingreso,
-        hora_salida,
-        local,
-        puesto,
-        estado_ingreso,
-        usuarios!asistencias_usuario_id_fkey (
-          nombre,
-          dni,
-          empresa_id
-        )
-      `);
+    let query = supabase.from("asistencias").select(`
+      id,
+      fecha_ingreso,
+      hora_ingreso,
+      hora_salida,
+      local,
+      puesto,
+      estado_ingreso,
+      usuarios!asistencias_usuario_id_fkey (
+        nombre,
+        dni,
+        empresa_id
+      )
+    `);
 
-    // Fechas
-    if (desde) query = query.gte("fecha_ingreso", desde);
-    if (hasta) query = query.lte("fecha_ingreso", hasta);
-
-    // Local
     if (local) query = query.eq("local", local);
+    if (tipo) query = query.eq("estado_ingreso", tipo);
+    if (desde && hasta) query = query.gte("fecha_ingreso", desde).lte("fecha_ingreso", hasta);
 
-    // Puntualidad
-    if (estado === "puntual" || estado === "tardanza") {
-      query = query.eq("estado_ingreso", estado);
-    }
-
-    const { data: asistencias, error } = await query.order("fecha_ingreso", { ascending: true }).order("hora_ingreso", { ascending: true });
+    const { data: asistencias, error } = await query;
     if (error) throw error;
 
-    // Catálogo de empresas
-    const { data: empresas, error: errorEmpresas } = await supabase.from("empresas").select("id, nombre");
+    const { data: empresas, error: errorEmpresas } = await supabase
+      .from("empresas")
+      .select("id, nombre");
     if (errorEmpresas) throw errorEmpresas;
 
     const empresasDict = {};
@@ -108,8 +74,11 @@ export async function buscarAsistencias({ agente, local, desde, hasta, estado })
 
     let registros = (asistencias || []).map((a) => {
       const usuario = a.usuarios;
-      const empresaNombre = usuario?.empresa_id ? empresasDict[usuario.empresa_id] || "Sin empresa asignada" : "Sin empresa asignada";
-      const punt = (a.estado_ingreso || "").toLowerCase() === "tardanza" ? "Tardanza" : "Puntual";
+      const empresaNombre = usuario?.empresa_id
+        ? empresasDict[usuario.empresa_id] || "Sin empresa asignada"
+        : "Sin empresa asignada";
+
+      const puntualidad = a.estado_ingreso === "tardanza" ? "Tardanza" : "Puntual";
 
       return {
         Nombre: usuario?.nombre || "Desconocido",
@@ -117,57 +86,57 @@ export async function buscarAsistencias({ agente, local, desde, hasta, estado })
         Empresa: empresaNombre,
         Local: a.local || "-",
         Puesto: a.puesto || "-",
-        "Fecha Ingreso": a.fecha_ingreso || "-",
+        Fecha: a.fecha_ingreso || "-",
         "Hora Entrada": a.hora_ingreso || "-",
         "Hora Salida": a.hora_salida || "-",
-        Puntualidad: punt
+        Puntualidad: puntualidad
       };
     });
 
-    // Búsqueda por agente (nombre O DNI)
+    // Filtro por agente (nombre o DNI)
     if (agente) {
-      const texto = (agente || "").toLowerCase();
+      const texto = agente.toLowerCase();
       registros = registros.filter(
-        (r) => r.Nombre.toLowerCase().includes(texto) || r.DNI.includes(texto)
+        (r) => r.Nombre.toLowerCase().includes(texto) || (r.DNI || "").includes(texto)
       );
     }
 
-    // Orden estable: fecha/hora/local
+    // Orden consistente (fecha/hora/local)
     registros.sort((a, b) => {
-      const aKey = `${a["Fecha Ingreso"]} ${a["Hora Entrada"]} ${a.Local}`;
-      const bKey = `${b["Fecha Ingreso"]} ${b["Hora Entrada"]} ${b.Local}`;
-      return aKey.localeCompare(bKey);
+      const fa = String(a.Fecha), fb = String(b.Fecha);
+      if (fa !== fb) return fa.localeCompare(fb);
+      const ha = String(a["Hora Entrada"]), hb = String(b["Hora Entrada"]);
+      if (ha !== hb) return ha.localeCompare(hb);
+      return String(a.Local).localeCompare(String(b.Local));
     });
 
     registrosActuales = registros;
     llenarTabla(registros);
-    actualizarStats(registros);
-
     return registros;
   } catch (err) {
     console.error("❌ Error al buscar asistencias:", err);
-    if (tb) tb.innerHTML = `<tr><td colspan="9">Error cargando registros</td></tr>`;
-    actualizarStats([]);
+    if (tbody) tbody.innerHTML = `<tr><td colspan="9">Error cargando registros</td></tr>`;
     return [];
   }
 }
 
 /* ===========================
-   Llenar tabla en HTML
+   Pintar tabla con badges de puntualidad
 =========================== */
 function llenarTabla(registros) {
-  const tb = tbody();
-  if (!tb) return;
+  const tbody = getTbody();
+  if (!tbody) return;
+  tbody.innerHTML = "";
 
-  tb.innerHTML = "";
   if (!registros || registros.length === 0) {
-    tb.innerHTML = `<tr><td colspan="9">No hay registros</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9">No hay registros</td></tr>`;
     return;
   }
 
   registros.forEach((r) => {
     const fila = document.createElement("tr");
-    const isTarde = (r.Puntualidad || "").toLowerCase() === "tardanza";
+    const claseEstado =
+      r.Puntualidad === "Tardanza" ? "estado-tardanza" : "estado-puntual";
 
     fila.innerHTML = `
       <td>${r.Nombre}</td>
@@ -175,61 +144,102 @@ function llenarTabla(registros) {
       <td>${r.Empresa}</td>
       <td>${r.Local}</td>
       <td>${r.Puesto}</td>
-      <td>${r["Fecha Ingreso"]}</td>
+      <td>${r.Fecha}</td>
       <td>${r["Hora Entrada"]}</td>
       <td>${r["Hora Salida"]}</td>
-      <td>
-        <span class="pill ${isTarde ? "red" : "green"}">${r.Puntualidad}</span>
-      </td>
+      <td><span class="badge ${claseEstado}">${r.Puntualidad}</span></td>
     `;
-    tb.appendChild(fila);
+    tbody.appendChild(fila);
   });
 }
 
 /* ===========================
-   Stats pequeñas
+   Exportar Excel con estilos (ExcelJS)
 =========================== */
-function actualizarStats(registros) {
-  const total = registros.length || 0;
-  const punt = registros.filter((r) => (r.Puntualidad || "").toLowerCase() === "puntual").length;
-  const tarde = registros.filter((r) => (r.Puntualidad || "").toLowerCase() === "tardanza").length;
-
-  if (statTotal()) statTotal().textContent = String(total);
-  if (statPuntual()) statPuntual().textContent = String(punt);
-  if (statTarde()) statTarde().textContent = String(tarde);
-}
-
-/* ===========================
-   Exportar Excel
-=========================== */
-export function exportarExcel(registros) {
+export async function exportarExcel(registros, filtroTipo) {
   if (!registros || registros.length === 0) return;
 
-  const wb = XLSX.utils.book_new();
-  const headers = Object.keys(registros[0]);
-  const ws_data = [
-    [],
-    ["REPORTE ASISTENCIA"],
-    [],
-    headers,
-    ...registros.map((r) => headers.map((h) => r[h])),
+  // Si se pide puntuales/tardanzas específicas, filtramos para exportación
+  let data = registros;
+  if (filtroTipo === "puntual") data = registros.filter((r) => r.Puntualidad === "Puntual");
+  if (filtroTipo === "tardanza") data = registros.filter((r) => r.Puntualidad === "Tardanza");
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Asistencias");
+
+  // Título
+  ws.mergeCells("A1:I1");
+  const titleCell = ws.getCell("A1");
+  titleCell.value = "REPORTE ASISTENCIA";
+  titleCell.alignment = { horizontal: "center", vertical: "middle" };
+  titleCell.font = { size: 14, bold: true };
+
+  // Encabezados
+  const headers = [
+    "Nombre", "DNI", "Empresa", "Local", "Puesto", "Fecha", "Hora Entrada", "Hora Salida", "Puntualidad"
   ];
+  ws.addRow([]); // fila 2 vacía
+  ws.addRow(headers);
 
-  const ws = XLSX.utils.aoa_to_sheet(ws_data);
+  // Estilo encabezados
+  ws.getRow(3).font = { bold: true, color: { argb: "FFFFFFFF" } };
+  ws.getRow(3).alignment = { horizontal: "center" };
+  ws.getRow(3).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF4A90E2" } };
 
-  // Anchos
-  ws["!cols"] = headers.map((h) => {
-    const base = h.length + 4;
-    return { wch: Math.max(12, base) };
+  // Datos + color por puntualidad
+  data.forEach((r) => {
+    const row = ws.addRow([
+      r.Nombre,
+      r.DNI,
+      r.Empresa,
+      r.Local,
+      r.Puesto,
+      r.Fecha,
+      r["Hora Entrada"],
+      r["Hora Salida"],
+      r.Puntualidad
+    ]);
+
+    // Estilo base
+    row.alignment = { horizontal: "center", vertical: "middle" };
+
+    // Pintar la celda de Puntualidad
+    const estadoCell = row.getCell(9);
+    if (r.Puntualidad === "Tardanza") {
+      estadoCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFCDD2" } }; // rojo claro
+      estadoCell.font = { bold: true, color: { argb: "FFB71C1C" } }; // rojo texto
+    } else {
+      estadoCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFC8E6C9" } }; // verde claro
+      estadoCell.font = { bold: true, color: { argb: "FF1B5E20" } }; // verde texto
+    }
   });
 
-  // Título merged
-  ws["!merges"] = [{ s: { r: 1, c: 0 }, e: { r: 1, c: headers.length - 1 } }];
+  // Anchos de columna
+  const widths = [22, 12, 22, 10, 18, 12, 14, 14, 14];
+  ws.columns = widths.map((w) => ({ width: w }));
 
-  XLSX.utils.book_append_sheet(wb, ws, "Asistencias");
+  // Bordes ligeros
+  const totalRows = ws.rowCount;
+  for (let r = 3; r <= totalRows; r++) {
+    for (let c = 1; c <= 9; c++) {
+      ws.getRow(r).getCell(c).border = {
+        top: { style: "thin", color: { argb: "FFE0E0E0" } },
+        left: { style: "thin", color: { argb: "FFE0E0E0" } },
+        bottom: { style: "thin", color: { argb: "FFE0E0E0" } },
+        right: { style: "thin", color: { argb: "FFE0E0E0" } },
+      };
+    }
+  }
 
-  const día = toISODate(nowLima());
-  XLSX.writeFile(wb, `REPORTE_ASISTENCIA_${día}.xlsx`);
+  // Descargar
+  const now = new Date().toISOString().split("T")[0];
+  const sufijo =
+    filtroTipo === "puntual" ? "_PUNTUALIDAD" :
+      filtroTipo === "tardanza" ? "_TARDANZA" : "";
+  const fileName = `REPORTE_ASISTENCIA${sufijo}_${now}.xlsx`;
+
+  const buffer = await wb.xlsx.writeBuffer();
+  saveAs(new Blob([buffer], { type: "application/octet-stream" }), fileName);
 }
 
 /* ===========================
@@ -242,50 +252,22 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnBuscar = document.getElementById("btnBuscar");
   const btnExportar = document.getElementById("btnExportar");
 
-  const inpAgente = document.getElementById("filterAgente");
-  const selLocal = document.getElementById("filterLocal");
-  const selEstado = document.getElementById("filterEstado");
-  const inpDesde = document.getElementById("filterDesde");
-  const inpHasta = document.getElementById("filterHasta");
-
-  // Presets
-  document.getElementById("presetHoy")?.addEventListener("click", () => {
-    const n = nowLima();
-    const iso = toISODate(n);
-    inpDesde.value = iso;
-    inpHasta.value = iso;
-  });
-  document.getElementById("preset7")?.addEventListener("click", () => {
-    const n = nowLima();
-    inpHasta.value = toISODate(n);
-    inpDesde.value = toISODate(addDays(n, -6)); // incluye hoy
-  });
-  document.getElementById("presetMes")?.addEventListener("click", () => {
-    const n = nowLima();
-    const f1 = firstDayOfMonth(n);
-    inpDesde.value = toISODate(f1);
-    inpHasta.value = toISODate(n);
-  });
-
-  // Buscar
   if (btnBuscar) {
     btnBuscar.addEventListener("click", () => {
-      const agente = inpAgente?.value || "";
-      const local = selLocal?.value || "";
-      const estado = selEstado?.value || "";
-      const desde = inpDesde?.value || "";
-      const hasta = inpHasta?.value || "";
+      const agente = document.getElementById("filterAgente")?.value || "";
+      const local = document.getElementById("filterLocal")?.value || "";
+      const tipo = document.getElementById("filterTipo")?.value || "";
+      const desde = document.getElementById("filterDesde")?.value || "";
+      const hasta = document.getElementById("filterHasta")?.value || "";
 
-      buscarAsistencias({ agente, local, desde, hasta, estado });
+      buscarAsistencias({ agente, local, tipo, desde, hasta });
     });
   }
 
-  // Exportar
   if (btnExportar) {
-    btnExportar.addEventListener("click", () => exportarExcel(registrosActuales));
+    btnExportar.addEventListener("click", () => {
+      const tipo = document.getElementById("filterTipo")?.value || "";
+      exportarExcel(registrosActuales, tipo);
+    });
   }
-
-  // Carga inicial (por defecto: mes actual hasta hoy)
-  document.getElementById("presetMes")?.click();
-  btnBuscar?.click();
 });
