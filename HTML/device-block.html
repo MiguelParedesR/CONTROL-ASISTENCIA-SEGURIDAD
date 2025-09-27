@@ -1,50 +1,65 @@
-<!-- device-block.html -->
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Acceso restringido</title>
-  <link rel="stylesheet" href="../css/device-block.css" />
+  <!-- Ajuste de ruta/caso del CSS -->
+  <link rel="stylesheet" href="../CSS/device-block.css" />
   <meta name="theme-color" content="#0ea5e9" />
 </head>
+
 <body>
   <main class="card" role="main" aria-labelledby="t">
     <h1 id="t">Dispositivo no autorizado</h1>
     <p>Este equipo no tiene permisos para acceder a la plataforma.</p>
-    <span id="devId" class="pill">ID: —</span>
+
+    <!-- Mostramos el ID obtenido por querystring (o lo generamos si no vino) -->
+    <div class="pill-wrap">
+      <span class="label">ID DISPOSITIVO:</span>
+      <span id="deviceIdSlot" class="pill">—</span>
+    </div>
 
     <div class="actions">
       <button class="btn" id="btnReintentar">Reintentar validación</button>
     </div>
-    <p class="muted">Si crees que esto es un error, comparte tu <b>ID de dispositivo</b> con el administrador para autorizarlo (DB: <code>usuarios.device_id</code> o tabla de dispositivos).</p>
+
+    <p class="muted">
+      Si crees que esto es un error, comparte tu <b>ID de dispositivo</b> con el administrador para autorizarlo
+      (DB: <code>dispositivos_autorizados</code> o el campo <code>usuarios.device_id</code> si usas single-device).
+    </p>
   </main>
 
   <!-- Fingerprint (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js"></script>
 
-  <!-- Config / supabase client (ajusta la ruta si tu config está en otro lugar) -->
-  <script type="module">
-    import { supabase } from "../js/config.js"; // ⬅️ AJUSTA si tu config está en otra carpeta
-    // Utilidad rápida: obtener deviceId y pintar en UI
-    async function getDeviceId(){
-      const fp = await window.FingerprintJS.load();
-      const r = await fp.get();
-      return r.visitorId;
-    }
-    (async () => {
-      try{
-        const id = await getDeviceId();
-        document.getElementById('devId').textContent = 'ID: ' + id;
-        localStorage.setItem('device_id', id);
-      }catch(e){}
+  <script>
+    // Mostrar el did si vino por querystring; si no, generarlo
+    (async function () {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const qs = params.get("did");
+        const slot = document.getElementById("deviceIdSlot");
+        if (qs) {
+          slot.textContent = qs;
+        } else if (window.FingerprintJS) {
+          const fp = await window.FingerprintJS.load();
+          const { visitorId } = await fp.get();
+          slot.textContent = visitorId;
+        }
+      } catch (e) {
+        console.warn("No se pudo mostrar el Device ID:", e);
+      }
     })();
 
-    // Reintentar → vuelve a la home para que el guard revalide
-    document.getElementById('btnReintentar').addEventListener('click', () => {
-      // Si tu página de entrada es otra ruta, cámbiala aquí:
+    // Reintentar → volver a la home del nivel /HTML (desde aquí estamos en /HTML/)
+    document.getElementById('btnReintentar')?.addEventListener('click', () => {
       window.location.href = "login.html";
     });
   </script>
 </body>
+
 </html>
+<!-- device-block.html -->
+<!-- Fin device-block.html -->

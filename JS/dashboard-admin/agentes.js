@@ -11,7 +11,9 @@ let autoRefresher = null;
 =========================== */
 function getNowLima() {
   // "Ahora" en la zona horaria de Lima
-  return new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
+  return new Date(
+    new Date().toLocaleString("en-US", { timeZone: "America/Lima" })
+  );
 }
 
 // Construye epoch desde fecha (YYYY-MM-DD) y hora (HH:MM[:SS]) en Lima
@@ -82,9 +84,52 @@ function computeStartEpochLima(r) {
 }
 
 /* ===========================
+   Reglas nuevas PUNTUAL/TARDE
+=========================== */
+function hhmmss(s) {
+  if (!s) return "00:00:00";
+  const t = String(s);
+  return t.length === 5 ? `${t}:00` : t;
+}
+function cmp(a, b) {
+  // compare HH:MM:SS lexicográficamente (misma TZ)
+  const A = hhmmss(a);
+  const B = hhmmss(b);
+  if (A === B) return 0;
+  return A < B ? -1 : 1;
+}
+function turnoFromHora(hora) {
+  const H = hhmmss(hora);
+  // DIA: 06:45:00 <= H < 19:00:00
+  if (cmp(H, "06:45:00") >= 0 && cmp(H, "19:00:00") < 0) return "DIA";
+  // NOCHE: H >= 18:45:00  OR  H < 07:00:00
+  if (cmp(H, "18:45:00") >= 0 || cmp(H, "07:00:00") < 0) return "NOCHE";
+  return null;
+}
+function esTardanzaPolitica(horaEntrada) {
+  const H = hhmmss(horaEntrada);
+  const turno = turnoFromHora(H);
+  if (turno === "DIA") {
+    // Tarde si H > 07:00:00  (i.e., desde 07:00:01)
+    return cmp(H, "07:00:00") > 0;
+  }
+  if (turno === "NOCHE") {
+    // Noche empieza 19:00:00. Tarde si H > 19:00:00 o H < 07:00:00
+    // (si marcó 18:45–18:59 es puntual; 19:00:00 exacto también es puntual)
+    return cmp(H, "19:00:00") > 0 || cmp(H, "07:00:00") < 0;
+  }
+  // Si no determinamos turno (raro), conservador: no marcar tardanza
+  return false;
+}
+
+/* ===========================
    Cargar tabla desde la vista
 =========================== */
-async function cargarBusquedaAgentes({ agente = "", local = "", estado = "" } = {}) {
+async function cargarBusquedaAgentes({
+  agente = "",
+  local = "",
+  estado = "",
+} = {}) {
   try {
     const { data, error } = await supabase
       .from("asistencias_dashboard_hoy")
@@ -100,10 +145,12 @@ async function cargarBusquedaAgentes({ agente = "", local = "", estado = "" } = 
     let filtrados = registrosCache;
     if (agente) {
       const q = agente.trim().toLowerCase();
-      filtrados = filtrados.filter(r => (r.agente || "").toLowerCase().includes(q));
+      filtrados = filtrados.filter((r) =>
+        (r.agente || "").toLowerCase().includes(q)
+      );
     }
-    if (local) filtrados = filtrados.filter(r => r.local === local);
-    if (estado) filtrados = filtrados.filter(r => r.estado === estado);
+    if (local) filtrados = filtrados.filter((r) => r.local === local);
+    if (estado) filtrados = filtrados.filter((r) => r.estado === estado);
 
     renderTabla(filtrados);
   } catch (err) {
@@ -121,7 +168,10 @@ function renderTabla(registros) {
   tbody.innerHTML = "";
 
   // corta timers previos para no duplicar
-  if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+  if (liveTimer) {
+    clearInterval(liveTimer);
+    liveTimer = null;
+  }
 
   if (!registros || registros.length === 0) {
     tbody.innerHTML = `<tr><td colspan="12">No hay registros para mostrar</td></tr>`;
@@ -135,10 +185,14 @@ function renderTabla(registros) {
     const empresa = r.empresa ?? r.empresa_nombre ?? "Sin empresa asignada";
 
     const clsEstado =
-      r.estado === "Activado" ? "badge badge-estado-activo" : "badge badge-estado-desactivado";
+      r.estado === "Activado"
+        ? "badge badge-estado-activo"
+        : "badge badge-estado-desactivado";
 
-    const obsTxt = (r.observacion || "").toLowerCase() === "tardanza" ? "Tardanza" : "Puntual";
-    const clsObs = obsTxt === "Tardanza" ? "badge badge-tardanza" : "badge badge-puntual";
+    // ⚠️ Ignoramos r.observacion de la vista y recalculamos según NUEVA REGLA:
+    const obsTxt = esTardanzaPolitica(r.hora_entrada) ? "Tardanza" : "Puntual";
+    const clsObs =
+      obsTxt === "Tardanza" ? "badge badge-tardanza" : "badge badge-puntual";
 
     const tr = document.createElement("tr");
 
@@ -181,17 +235,19 @@ function renderTabla(registros) {
 
 function tickLiveTimes() {
   const now = getNowLima().getTime();
-  document.querySelectorAll(".tiempo-trabajado[data-inicio-ms]").forEach(span => {
-    const start = Number(span.getAttribute("data-inicio-ms"));
-    if (!Number.isFinite(start)) return;
+  document
+    .querySelectorAll(".tiempo-trabajado[data-inicio-ms]")
+    .forEach((span) => {
+      const start = Number(span.getAttribute("data-inicio-ms"));
+      if (!Number.isFinite(start)) return;
 
-    let diff = now - start;
-    // Seguridad extra: si por algún motivo quedó futuro pero dentro de 26h, ajustamos aquí también
-    if (diff < 0 && diff > -26 * 3600 * 1000) {
-      diff += 24 * 3600 * 1000;
-    }
-    span.textContent = msToHMS(diff);
-  });
+      let diff = now - start;
+      // Seguridad extra: si por algún motivo quedó futuro pero dentro de 26h, ajustamos aquí también
+      if (diff < 0 && diff > -26 * 3600 * 1000) {
+        diff += 24 * 3600 * 1000;
+      }
+      span.textContent = msToHMS(diff);
+    });
 }
 
 /* ===========================
@@ -199,10 +255,15 @@ function tickLiveTimes() {
 =========================== */
 const channel = supabase
   .channel("asistencias-cambios-agentes")
-  .on("postgres_changes",
+  .on(
+    "postgres_changes",
     { event: "*", schema: "public", table: "asistencias" },
     (payload) => {
-      console.log("🔔 Cambio en asistencias:", payload?.eventType, payload?.new || payload?.old);
+      console.log(
+        "🔔 Cambio en asistencias:",
+        payload?.eventType,
+        payload?.new || payload?.old
+      );
       const agente = document.getElementById("filtroAgente")?.value || "";
       const local = document.getElementById("filtroLocal")?.value || "";
       const estado = document.getElementById("filtroEstado")?.value || "";
@@ -240,7 +301,7 @@ function wireFiltros() {
       cargarBusquedaAgentes({
         agente: inpAgente.value,
         local: selLocal?.value || "",
-        estado: selEstado?.value || ""
+        estado: selEstado?.value || "",
       });
     }, 300);
   });
@@ -249,7 +310,7 @@ function wireFiltros() {
     cargarBusquedaAgentes({
       agente: inpAgente?.value || "",
       local: selLocal?.value || "",
-      estado: selEstado?.value || ""
+      estado: selEstado?.value || "",
     });
   });
 }

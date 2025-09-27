@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Config. Servicio (Puestos / Reglas / Dotación)</title>
   <link rel="stylesheet" href="../../CSS/dashboard-admin/config-servicio.css">
   <script type="module" src="../../config.js"></script>
@@ -12,6 +13,7 @@
   <script>window.__DEVICE_BLOCK_URL__ = "../device-block.html";</script>
   <script type="module" src="../../js/guards/device-guard.js"></script>
 </head>
+
 <body>
   <!-- Sidebar (opcional, igual que otros módulos) -->
   <aside class="sidebar" id="sidebar">
@@ -68,7 +70,9 @@
               </tr>
             </thead>
             <tbody id="tbodyPuestos">
-              <tr><td colspan="4">Cargando...</td></tr>
+              <tr>
+                <td colspan="4">Cargando...</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -109,7 +113,9 @@
               </tr>
             </thead>
             <tbody id="tbodyReglas">
-              <tr><td colspan="7">Cargando...</td></tr>
+              <tr>
+                <td colspan="7">Cargando...</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -148,7 +154,9 @@
               </tr>
             </thead>
             <tbody id="tbodyDotacion">
-              <tr><td colspan="5">Cargando...</td></tr>
+              <tr>
+                <td colspan="5">Cargando...</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -255,4 +263,5 @@
     document.getElementById("closeSidebar").addEventListener("click", () => sidebar.classList.remove("active"));
   </script>
 </body>
+
 </html>

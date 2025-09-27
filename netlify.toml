@@ -1,0 +1,8 @@
+[build]
+  publish = "."   # publica la RAÍZ; así servimos /css y /js
+
+# Redirige la raíz "/" a tu página de inicio real:
+[[redirects]]
+  from = "/"
+  to = "/.html"
+  status = 301

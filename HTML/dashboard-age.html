@@ -1,13 +1,14 @@
-<!-- dashboard-age.html -->
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Marcación de Asistencia</title>
   <link rel="stylesheet" href="../CSS/dashboard-age.css">
   <script type="module" src="../config.js"></script>
 </head>
+
 <body>
   <div id="toastContainer" class="toast-container"></div>
 
@@ -23,16 +24,14 @@
         <label>Operador de turno (Centro de Control)</label>
         <div id="operadorTurnoBadge" class="hint">
           <button id="btnElegirOperador" class="btn btn-secondary" type="button">Seleccionar operador</button>
-          <!--  <small class="hint">Se solicitará al elegir local si aún no lo seleccionaste.</small> -->
         </div>
       </div>
 
-<hr />
-        
+      <hr />
+
       <!-- Local -->
       <div class="field">
         <label for="local">Local</label>
-        <!-- Se llena dinámicamente desde la tabla locales -->
         <select id="local">
           <option value="" disabled selected>Selecciona un local</option>
         </select>
@@ -40,11 +39,9 @@
 
       <div class="field">
         <label for="puesto">Puesto</label>
-        <!-- Select dependiente del local -->
         <select id="puesto" disabled>
           <option value="" disabled selected>Selecciona un local primero</option>
         </select>
-       <!--  <small class="hint">Los puestos se cargarán según el local seleccionado.</small> -->
       </div>
 
       <div class="field">
@@ -66,7 +63,6 @@
           <label for="operadorTurnoSelect">Operador de control</label>
           <select id="operadorTurnoSelect">
             <option value="" disabled selected>Selecciona un operador</option>
-            <!-- opciones por JS -->
             <option value="Otro">Agregar otro operador</option>
           </select>
         </div>
@@ -89,7 +85,6 @@
           <label for="operadorControl">Operador de control</label>
           <select id="operadorControl">
             <option value="" disabled selected>Selecciona un operador</option>
-            <!-- opciones por JS -->
             <option value="Otro">Agregar otro operador</option>
           </select>
         </div>
@@ -108,11 +103,13 @@
       </div>
     </div>
   </main>
-<!-- Fingerprint primero (para que el guard lo use) -->
-<script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
 
-<!-- Guard: AJUSTA RUTA según tu estructura. -->
-<script type="module" src="../js/guards/device-guard.js"></script>
+  <!-- Fingerprint primero (para que el guard lo use) -->
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+  <!-- Guard (nivel /HTML) -->
+  <script type="module" src="../js/guards/device-guard.js"></script>
+  <!-- Tu JS -->
   <script type="module" src="../JS/dashboard-age.js"></script>
 </body>
+
 </html>

@@ -1,6 +1,6 @@
-<!-- LOGIN-ADM.HTML -->
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,6 +8,7 @@
   <meta name="theme-color" content="#0056b3" />
   <link rel="stylesheet" href="../css/login-adm.css" />
 </head>
+
 <body>
   <div class="login-container" role="main" aria-labelledby="titulo-admin">
     <h2 id="titulo-admin">Panel Administrador</h2>
@@ -34,17 +35,19 @@
   </div>
 
   <script>
-    // Año dinámico del footer (no interfiere con tu JS)
-    (function(){ try{
-      document.getElementById('y').textContent = new Date().getFullYear();
-    }catch(e){} })();
+    (function () {
+      try {
+        document.getElementById('y').textContent = new Date().getFullYear();
+      } catch (e) { }
+    })();
   </script>
-<!-- Fingerprint primero (para que el guard lo use) -->
-<script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
-
-<!-- Guard: AJUSTA RUTA según tu estructura. -->
-<script type="module" src="../js/guards/device-guard.js"></script>
-<script type="module" src="../js/login-adm.js" defer></script>
+  <!-- Fingerprint primero -->
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+  <!-- Guard (nivel /HTML) -->
+  <script type="module" src="../js/guards/device-guard.js"></script>
+  <!-- Tu JS -->
+  <script type="module" src="../js/login-adm.js" defer></script>
 </body>
+
 </html>
 <!-- login-adm.html -->

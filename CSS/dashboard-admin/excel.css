@@ -1,100 +1,135 @@
-/* Importar estilos base */
 @import url("dashboard-adm.css");
-/* EXCEL.CSS */
 
-/* Contenedor principal */
-.container {
-  max-width: 1200px;
-  margin: 2rem auto;
-  background: #fff;
-  padding: 2rem;
-  border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-}
+/* Mantén layout del proyecto: usamos .content-section tal cual,
+   sin centrar toda la página ni forzar contenedor fijo. */
 
-/* Título */
-.container h1 {
-  font-size: 1.8rem;
-  margin-bottom: 1.5rem;
+/* Título sección */
+.content-section h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
   color: #2c3e50;
-  font-weight: 600;
-  text-align: center;
+  margin: 0 0 0.75rem 0;
 }
 
-/* Filtros */
+/* ===== Filtros en una sola fila ===== */
 .filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
+  display: grid;
+  gap: 0.75rem;
   background: #f9fafb;
-  padding: 1rem;
+  padding: 0.75rem;
   border-radius: 10px;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
 }
 
-.filters label {
+.filters--row {
+  grid-template-columns: 1.2fr 0.8fr 0.8fr 1.3fr auto;
+  align-items: end;
+}
+
+@media (max-width: 1100px) {
+  .filters--row {
+    grid-template-columns: 1fr 1fr 1fr 1fr 1fr;
+  }
+}
+
+@media (max-width: 800px) {
+  .filters--row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.filter-item label {
+  display: block;
+  font-size: 0.85rem;
   font-weight: 600;
   color: #34495e;
+  margin-bottom: 0.35rem;
 }
 
-.filters input, 
-.filters select {
-  padding: 0.6rem;
+.filter-item input,
+.filter-item select {
+  width: 100%;
+  padding: 0.5rem 0.6rem;
   border-radius: 8px;
-  border: 1px solid #ccc;
+  border: 1px solid #dfe3e8;
   background: #fff;
-  min-width: 160px;
+  min-width: 120px;
   transition: border 0.2s;
+  font-size: 0.95rem;
 }
 
-.filters input:focus, 
-.filters select:focus {
+.filter-item input:focus,
+.filter-item select:focus {
   border-color: #4a90e2;
   outline: none;
 }
 
-/* Botones */
-.filters button {
-  padding: 0.6rem 1rem;
+.filter-range .range-inline {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.range-sep {
+  opacity: 0.6;
+}
+
+/* Acciones (compacto) */
+.filter-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.btn {
+  padding: 0.5rem 0.8rem;
+  /* más compacto */
   border-radius: 8px;
   border: none;
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 700;
   transition: all 0.2s;
+  font-size: 0.95rem;
 }
 
-#btnBuscar {
+.btn-compact {
+  padding: 0.45rem 0.7rem;
+}
+
+.btn-primary {
   background: #4a90e2;
   color: #fff;
 }
 
-#btnBuscar:hover {
+.btn-primary:hover {
   background: #357ab7;
 }
 
-#btnExportar {
+.btn-success {
   background: #27ae60;
   color: #fff;
 }
 
-#btnExportar:hover {
+.btn-success:hover {
   background: #1e8449;
 }
 
-/* Tabla Excel */
+/* ===== Tabla ===== */
 #tablaExcel {
   width: 100%;
   border-collapse: collapse;
-  margin-top: 1rem;
+  margin-top: 0.75rem;
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 }
 
-#tablaExcel th, #tablaExcel td {
-  border: 1px solid #eee;
-  padding: 12px;
+#tablaExcel th,
+#tablaExcel td {
+  border: 1px solid #eef2f7;
+  padding: 11px 10px;
   text-align: center;
   font-size: 0.95rem;
 }
@@ -102,7 +137,7 @@
 #tablaExcel th {
   background: #4a90e2;
   color: white;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
 }
 
@@ -113,4 +148,24 @@
 #tablaExcel tr:hover {
   background: #eef6fd;
 }
-/* EXCEL.CSS */
+
+/* Badges estado */
+.badge {
+  display: inline-block;
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.estado-puntual {
+  background: #e6f4ea;
+  color: #1b5e20;
+  border: 1px solid #c8e6c9;
+}
+
+.estado-tardanza {
+  background: #fdecea;
+  color: #b71c1c;
+  border: 1px solid #ffcccb;
+}

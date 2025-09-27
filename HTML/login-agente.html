@@ -1,45 +1,62 @@
-<!-- login-agente.html -->
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8">
   <title>Login Agente</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="stylesheet" href="../css/login-agente.css">
+  <meta name="theme-color" content="#2c77f4" />
+
+  <!-- Optimiza acceso a CDN (opcionales) -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+
+  <!-- (Eliminado) Preload del modelo/WASM -->
 </head>
+
 <body>
   <div class="login-container">
     <h2>Acceso Agente</h2>
 
-    <!-- DNI -->
     <label for="dni">DNI</label>
     <input type="text" id="dni" maxlength="8" placeholder="Ingrese su DNI">
 
-    <!-- Botones -->
     <div class="buttons">
       <button type="button" id="btnValidar">Validar Rostro</button>
       <button type="button" id="btnIngresar" disabled>Ingresar</button>
     </div>
 
-    <!-- PIN de respaldo -->
     <div id="pin-container" class="hidden">
       <label for="pin">PIN de respaldo</label>
       <input type="password" id="pin" maxlength="4" placeholder="Ingrese su PIN">
       <button type="button" id="btnIngresarPin">Ingresar con PIN</button>
     </div>
 
-    <!-- Texto de registro -->
     <p class="registro-link">
       ¿Nuevo aquí? <a href="registro.html">Registrar nuevo agente</a>
     </p>
 
-    <!-- Botón Volver -->
     <button type="button" id="btnVolver" class="btn-volver">Volver</button>
   </div>
-<!-- Fingerprint primero (para que el guard lo use) -->
-<script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
 
-<!-- Guard: AJUSTA RUTA según tu estructura. -->
-<script type="module" src="../js/guards/device-guard.js"></script>
-  <script type="module" src="../js/login-agente.js" defer></script>
+  <div id="camera-modal-root" aria-hidden="true"></div>
+  <script src="/libs/onnx/ort.min.js" defer></script>
+
+  <script src="/libs/faceapi/face-api.min.js" defer></script>
+
+  <!-- Opcional: precargar tfjs para que el fallback V2 esté listo más rápido -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js" defer></script>
+
+  <!-- Fingerprint -->
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+  <!-- Guard -->
+  <script type="module" src="../js/guards/device-guard.js"></script>
+  <!-- Tu JS -->
+  <script type="module" src="../js/login-agente.js"></script>
+
+  <noscript>Para validar el rostro, habilita JavaScript en tu navegador.</noscript>
 </body>
+
 </html>
+<!-- login-agente.html -->

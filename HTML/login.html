@@ -1,6 +1,6 @@
-<!-- login.html -->
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="../css/login.css">
   <meta name="theme-color" content="#2c5364">
 </head>
+
 <body>
   <div class="login-container">
     <h1 class="titulo">CONTROL DE ASISTENCIA</h1>
@@ -19,18 +20,13 @@
     </div>
   </div>
 
-<!-- Fingerprint primero (para que el guard lo use) -->
-<script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
-
-<!-- Guard: AJUSTA RUTA según tu estructura. 
-     Si login.html está en /HTML, y tu config está en /js/config.js, entonces: -->
-<script type="module" src="../js/guards/device-guard.js"></script>
-
-<!-- Tu JS de la página -->
-<script type="module" src="../js/login.js"></script>
-
+  <!-- Fingerprint primero -->
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+  <!-- Guard (nivel /HTML) -->
+  <script type="module" src="../js/guards/device-guard.js"></script>
+  <!-- Tu JS -->
+  <script type="module" src="../js/login.js"></script>
 </body>
-
 </html>
 
 
@@ -47,3 +43,6 @@
 
 
 
+=======
+</html>
+>>>>>>> b75e410f10d0871cdc5a10d2755f4f2f940ca68e
