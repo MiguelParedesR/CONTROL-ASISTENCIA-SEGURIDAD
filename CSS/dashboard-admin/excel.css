@@ -133,6 +133,7 @@
   font-weight: 600;
   color: #34495e;
   user-select: none;
+  width: 100%;
 }
 
 .selectlike-arrow {
@@ -159,7 +160,8 @@
 }
 
 .selectlike-option {
-  display: flex;
+  display: grid;
+  grid-template-columns: 18px 1fr;
   align-items: center;
   gap: .5rem;
   padding: 0.35rem 0.25rem;
@@ -167,6 +169,10 @@
   cursor: pointer;
   font-weight: 600;
   color: #34495e;
+}
+
+.selectlike-option input {
+  margin: 0;
 }
 
 .selectlike-option:hover {
@@ -227,14 +233,14 @@
   border: 1px solid #ffcccb;
 }
 
-/* Fila FALTO (UI) por si se usa: */
+/* Fila FALTO (UI) */
 .row-falto {
   background: #fdecea !important;
-  color: #b71c1c;
-  font-weight: 800;
 }
 
 .row-falto .faltotxt {
   text-align: left;
   padding-left: 12px;
+  font-weight: 800;
+  color: #b71c1c;
 }
