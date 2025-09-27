@@ -677,9 +677,10 @@ document.addEventListener("DOMContentLoaded", () => {
             local: localSelect.value,
             puesto: puestoInput.value,
             fecha_ingreso,
-            hora_ingreso: hora_ingreso_hhmm, // guardamos HH:MM (DB puede redondear a time)
-            estado_ingreso: estado_ingreso_calc, // client-side, pero puede ser recalculado por trigger
-            operador_control: operadorTurno, // ← operador de turno seleccionado
+            // 👇 **GUARDAR CON SEGUNDOS** para que los triggers calculen bien la tardanza
+            hora_ingreso: hora_ingreso_full, // HH:MM:SS exacto
+            estado_ingreso: estado_ingreso_calc, // client-side, pero triggers pueden recalcular
+            operador_control: operadorTurno,
             observacion_entrada: observacionInput?.value || null,
           },
         ])
