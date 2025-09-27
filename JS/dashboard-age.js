@@ -254,11 +254,68 @@ document.addEventListener("DOMContentLoaded", () => {
   populateOperadores(operadorSelect); // solo se usa si salida anticipada
   populateOperadores(operadorTurnoSelect); // se usa antes del ingreso
 
-  // Determinar turno por hora ingreso
+  // =========================
+  // Helpers de tiempo / turno
+  // =========================
   function turnoCodigoPorHora(hora) {
     if (!hora || hora.length < 5) return "DIA";
     const h = hora.slice(0, 5);
     return h >= "19:00" || h < "07:00" ? "NOCHE" : "DIA";
+  }
+
+  function hmsToSecs(hhmmOrHHMMSS) {
+    if (!hhmmOrHHMMSS || hhmmOrHHMMSS.length < 5) return 0;
+    const [HH, MM, SS] = hhmmOrHHMMSS.split(":");
+    const h = Number(HH) || 0;
+    const m = Number(MM) || 0;
+    const s = Number(SS || 0) || 0;
+    return h * 3600 + m * 60 + s;
+  }
+
+  function addDaysISO(isoDate, delta) {
+    const [y, m, d] = isoDate.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    dt.setUTCDate(dt.getUTCDate() + delta);
+    const y2 = dt.getUTCFullYear();
+    const m2 = String(dt.getUTCMonth() + 1).padStart(2, "0");
+    const d2 = String(dt.getUTCDate()).padStart(2, "0");
+    return `${y2}-${m2}-${d2}`;
+  }
+
+  /**
+   * Clave de turno robusta (fronteras 07:00 / 19:00)
+   * Regla:
+   *  - >=19:00  → NOCHE del mismo día (keyDate = fecha)
+   *  - 18:45–18:59 → NOCHE pre-ventana del mismo día (keyDate = fecha)
+   *  - 07:00–18:44 → DIA del mismo día (keyDate = fecha)
+   *  - 06:45–06:59 → DIA pre-ventana del mismo día (keyDate = fecha)
+   *  - 00:00–06:44 → NOCHE del día anterior (keyDate = fecha - 1)
+   */
+  function buildTurnoKey(fechaISO, horaHHMM) {
+    const s = hmsToSecs(horaHHMM);
+    const DAY_OPEN = 6 * 3600 + 45 * 60; // 06:45:00
+    const DAY_CUT = 7 * 3600; // 07:00:00
+    const NIGHT_OPEN = 18 * 3600 + 45 * 60; // 18:45:00
+    const NIGHT_CUT = 19 * 3600; // 19:00:00
+
+    // 19:00:00 o más => NOCHE del mismo día
+    if (s >= NIGHT_CUT) return `NOCHE-${fechaISO}`;
+    // 18:45:00–18:59:59 => NOCHE (pre-ventana) del mismo día
+    if (s >= NIGHT_OPEN && s < NIGHT_CUT) return `NOCHE-${fechaISO}`;
+    // 07:00:00–18:44:59 => DIA del mismo día
+    if (s >= DAY_CUT && s < NIGHT_OPEN) return `DIA-${fechaISO}`;
+    // 06:45:00–06:59:59 => DIA (pre-ventana) del mismo día
+    if (s >= DAY_OPEN && s < DAY_CUT) return `DIA-${fechaISO}`;
+    // 00:00:00–06:44:59 => NOCHE del día anterior
+    const prev = addDaysISO(fechaISO, -1);
+    return `NOCHE-${prev}`;
+  }
+
+  function currentTurnoKeyNow() {
+    const now = nowLima();
+    const fecha = now.toISOString().split("T")[0];
+    const hora = now.toTimeString().slice(0, 5);
+    return buildTurnoKey(fecha, hora);
   }
 
   // Resolver IDs de catálogo
@@ -320,7 +377,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // =============================
-  // 🔽 Cargar puestos por LOCAL (dinámico + bloqueo por turno)
+  // 🔽 Cargar puestos por LOCAL (dinámico + bloqueo solo por "mismo turno key")
   // =============================
   async function cargarPuestosPorLocal(localCodigo) {
     if (!puestoInput) return;
@@ -358,27 +415,27 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      // Traer TODOS los abiertos de ese local (sin importar fecha), incluimos hora_ingreso p/ calcular turno
+      // Traer TODOS los abiertos de ese local (sin importar fecha) con fecha/hora para armar turnoKey
       const { data: abiertos, error: errOpen } = await supabase
         .from("asistencias")
-        .select("puesto, hora_ingreso")
+        .select("puesto, fecha_ingreso, hora_ingreso")
         .eq("local", localCodigo)
         .is("hora_salida", null);
 
       if (errOpen) throw errOpen;
 
-      // Turno actual (en Lima) y turno de cada abierto por su hora_ingreso
-      const turnoActual = turnoCodigoPorHora(
-        nowLima().toTimeString().slice(0, 5)
-      );
+      // Turno KEY actual
+      const turnoKeyActual = currentTurnoKeyNow();
 
+      // Solo ocupados si el abierto pertenece al MISMO turnoKey
       const ocupadasMismoTurno = new Set(
         (abiertos || [])
-          .filter(
-            (a) =>
-              turnoCodigoPorHora((a.hora_ingreso || "").slice(0, 5)) ===
-              turnoActual
-          )
+          .filter((a) => {
+            const fecha = a.fecha_ingreso || hoyISO_Lima();
+            const hora = (a.hora_ingreso || "").slice(0, 5);
+            const key = buildTurnoKey(fecha, hora);
+            return key === turnoKeyActual;
+          })
           .map((a) => a.puesto)
       );
 
@@ -394,7 +451,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const ocupado = ocupadasMismoTurno.has(p.nombre);
         opt.value = p.nombre; // seguimos guardando el nombre en asistencias.puesto
         opt.textContent = ocupado ? `${p.nombre} (OCUPADO)` : p.nombre;
-        if (ocupado) opt.disabled = true; // bloquear ocupados del mismo turno
+        if (ocupado) opt.disabled = true; // bloquear ocupados del mismo turno KEY
         puestoInput.appendChild(opt);
       });
 
@@ -500,40 +557,35 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   verificarIngreso();
 
-  // ⏰ Validar puntualidad según la nueva regla:
+  // ⏰ Validar puntualidad según la regla final:
   // - Puntual DIA: 06:45:00–07:00:00
   // - Tarde   DIA: desde 07:00:01 hasta 18:44:59
   // - Puntual NOCHE: 18:45:00–19:00:00
   // - Tarde   NOCHE: desde 19:00:01 hasta 23:59:59
-  // - Madrugada 00:00:00–06:44:59 => permitido, NO tardanza (se asume noche en curso)
+  // - Madrugada 00:00:00–06:44:59 => permitido (turno noche en curso), no tardanza
   function validarHorario(hora) {
-    // hora esperado "HH:MM" o "HH:MM:SS"
     if (!hora || hora.length < 5) return "puntual";
-    const [hh, mm, ssRaw] = hora.split(":");
-    const h = Number(hh) || 0;
-    const m = Number(mm) || 0;
-    const s = Number(ssRaw || 0) || 0;
-    const secs = h * 3600 + m * 60 + s;
+    const s = hmsToSecs(hora);
 
-    const DAY_OPEN = 6 * 3600 + 45 * 60;     // 06:45:00 => 24300
-    const DAY_CUT = 7 * 3600;               // 07:00:00 => 25200
-    const NIGHT_OPEN = 18 * 3600 + 45 * 60;  // 18:45:00 => 67500
-    const NIGHT_CUT = 19 * 3600;            // 19:00:00 => 68400
+    const DAY_OPEN = 6 * 3600 + 45 * 60; // 06:45:00
+    const DAY_CUT = 7 * 3600; // 07:00:00
+    const NIGHT_OPEN = 18 * 3600 + 45 * 60; // 18:45:00
+    const NIGHT_CUT = 19 * 3600; // 19:00:00
 
-    // Madrugada: 00:00:00–06:44:59 → permitido / no tardanza
-    if (secs < DAY_OPEN) return "puntual";
+    // Madrugada: 00:00–06:44 → parte del turno noche (no tardanza)
+    if (s < DAY_OPEN) return "puntual";
 
-    // Puntual mañana 06:45:00–07:00:00
-    if (secs >= DAY_OPEN && secs <= DAY_CUT) return "puntual";
+    // Puntual mañana 06:45–07:00
+    if (s >= DAY_OPEN && s <= DAY_CUT) return "puntual";
 
     // Tardanza después de 07:00:01 hasta 18:44:59
-    if (secs > DAY_CUT && secs < NIGHT_OPEN) return "tardanza";
+    if (s > DAY_CUT && s < NIGHT_OPEN) return "tardanza";
 
-    // Puntual noche 18:45:00–19:00:00
-    if (secs >= NIGHT_OPEN && secs <= NIGHT_CUT) return "puntual";
+    // Puntual noche 18:45–19:00
+    if (s >= NIGHT_OPEN && s <= NIGHT_CUT) return "puntual";
 
     // Tardanza después de 19:00:01 hasta 23:59:59
-    if (secs > NIGHT_CUT) return "tardanza";
+    if (s > NIGHT_CUT) return "tardanza";
 
     // Fallback
     return "puntual";
@@ -583,11 +635,11 @@ document.addEventListener("DOMContentLoaded", () => {
       const fecha_ingreso = now.toISOString().split("T")[0];
       const estado_ingreso = validarHorario(hora_ingreso);
 
-      // PRE-CHEQUEO 2: ocupación por turno
+      // PRE-CHEQUEO 2: ocupación por turno (con turnoKey)
       {
         const { data: abiertos, error: errCheck } = await supabase
           .from("asistencias")
-          .select("puesto, hora_ingreso")
+          .select("puesto, fecha_ingreso, hora_ingreso")
           .eq("local", localSelect.value)
           .is("hora_salida", null);
 
@@ -595,13 +647,13 @@ document.addEventListener("DOMContentLoaded", () => {
           throw errCheck;
         }
 
-        const turnoActual = turnoCodigoPorHora(hora_ingreso);
-        const ocupadoMismoTurno = (abiertos || []).some(
-          (a) =>
-            a.puesto === puestoInput.value &&
-            turnoCodigoPorHora((a.hora_ingreso || "").slice(0, 5)) ===
-            turnoActual
-        );
+        const keyActual = buildTurnoKey(fecha_ingreso, hora_ingreso);
+        const ocupadoMismoTurno = (abiertos || []).some((a) => {
+          const fecha = a.fecha_ingreso || fecha_ingreso;
+          const hora = (a.hora_ingreso || "").slice(0, 5);
+          const key = buildTurnoKey(fecha, hora);
+          return a.puesto === puestoInput.value && key === keyActual;
+        });
 
         if (ocupadoMismoTurno) {
           showToast(
@@ -646,13 +698,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
       estado_ingreso === "puntual"
         ? showToast(
-          "✅ Marcación registrada, gracias por tu puntualidad",
-          "success"
-        )
+            "✅ Marcación registrada, gracias por tu puntualidad",
+            "success"
+          )
         : showToast(
-          "⚠️ Marcación registrada, usted está ingresando tarde",
-          "warning"
-        );
+            "⚠️ Marcación registrada, usted está ingresando tarde",
+            "warning"
+          );
 
       // Bloquear UI inmediatamente (y permanecer bloqueado tras recarga)
       lockedByOpenAsistencia = true;
