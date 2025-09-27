@@ -557,23 +557,22 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   verificarIngreso();
 
-  // ⏰ Validar puntualidad según la regla final:
-  // - Puntual DIA: 06:45:00–07:00:00
-  // - Tarde   DIA: desde 07:00:01 hasta 18:44:59
-  // - Puntual NOCHE: 18:45:00–19:00:00
-  // - Tarde   NOCHE: desde 19:00:01 hasta 23:59:59
-  // - Madrugada 00:00:00–06:44:59 => permitido (turno noche en curso), no tardanza
+  // ⏰ Validar puntualidad según la regla FINAL (alineada a BBDD):
+  // - Puntual DÍA:    06:45:00–07:00:00
+  // - Tardanza DÍA:   07:00:01–18:44:59
+  // - Puntual NOCHE:  18:45:00–19:00:00
+  // - Tardanza NOCHE: 19:00:01–23:59:59 y 00:00:00–06:44:59 (MADRUGADA = TARDANZA)
   function validarHorario(hora) {
-    if (!hora || hora.length < 5) return "puntual";
+    if (!hora || hora.length < 5) return "tardanza"; // conservador
     const s = hmsToSecs(hora);
 
     const DAY_OPEN = 6 * 3600 + 45 * 60; // 06:45:00
-    const DAY_CUT = 7 * 3600; // 07:00:00
+    const DAY_CUT = 7 * 3600;            // 07:00:00
     const NIGHT_OPEN = 18 * 3600 + 45 * 60; // 18:45:00
-    const NIGHT_CUT = 19 * 3600; // 19:00:00
+    const NIGHT_CUT = 19 * 3600;            // 19:00:00
 
-    // Madrugada: 00:00–06:44 → parte del turno noche (no tardanza)
-    if (s < DAY_OPEN) return "puntual";
+    // MADRUGADA: 00:00–06:44 → TARDANZA (parte del turno noche pero fuera de ventana)
+    if (s < DAY_OPEN) return "tardanza";
 
     // Puntual mañana 06:45–07:00
     if (s >= DAY_OPEN && s <= DAY_CUT) return "puntual";
@@ -588,7 +587,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (s > NIGHT_CUT) return "tardanza";
 
     // Fallback
-    return "puntual";
+    return "tardanza";
   }
 
   // 🟢 Registrar ingreso (con pre-chequeos: usuario, ocupación por turno y operador turno)
@@ -634,7 +633,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const hora_ingreso_full = now.toTimeString().split(" ")[0]; // HH:MM:SS (preciso)
       const hora_ingreso_hhmm = hora_ingreso_full.slice(0, 5);
       const fecha_ingreso = now.toISOString().split("T")[0];
-      // Se calcula localmente por robustez visual, pero el toast usará lo que devuelva la DB:
+      // Se calcula localmente por robustez visual, pero el toast usará lo que devuelva la DB (si viene):
       const estado_ingreso_calc = validarHorario(hora_ingreso_full);
 
       // PRE-CHEQUEO 2: ocupación por turno (con turnoKey)
@@ -679,7 +678,7 @@ document.addEventListener("DOMContentLoaded", () => {
             fecha_ingreso,
             // 👇 **GUARDAR CON SEGUNDOS** para que los triggers calculen bien la tardanza
             hora_ingreso: hora_ingreso_full, // HH:MM:SS exacto
-            estado_ingreso: estado_ingreso_calc, // client-side, pero triggers pueden recalcular
+            estado_ingreso: estado_ingreso_calc, // client-side, pero triggers recalculan
             operador_control: operadorTurno,
             observacion_entrada: observacionInput?.value || null,
           },
@@ -994,5 +993,7 @@ document.addEventListener("DOMContentLoaded", () => {
       ?.addEventListener("click", () => openOperadorTurnoModal());
   }
 });
+
+ 
 
 // fin de dashboard-age.js
