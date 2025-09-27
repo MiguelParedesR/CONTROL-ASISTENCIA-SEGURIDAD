@@ -631,9 +631,11 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       const now = nowLima();
-      const hora_ingreso = now.toTimeString().split(" ")[0].slice(0, 5); // hh:mm
+      const hora_ingreso_full = now.toTimeString().split(" ")[0]; // HH:MM:SS (preciso)
+      const hora_ingreso_hhmm = hora_ingreso_full.slice(0, 5);
       const fecha_ingreso = now.toISOString().split("T")[0];
-      const estado_ingreso = validarHorario(hora_ingreso);
+      // Se calcula localmente por robustez visual, pero el toast usará lo que devuelva la DB:
+      const estado_ingreso_calc = validarHorario(hora_ingreso_full);
 
       // PRE-CHEQUEO 2: ocupación por turno (con turnoKey)
       {
@@ -647,7 +649,7 @@ document.addEventListener("DOMContentLoaded", () => {
           throw errCheck;
         }
 
-        const keyActual = buildTurnoKey(fecha_ingreso, hora_ingreso);
+        const keyActual = buildTurnoKey(fecha_ingreso, hora_ingreso_hhmm);
         const ocupadoMismoTurno = (abiertos || []).some((a) => {
           const fecha = a.fecha_ingreso || fecha_ingreso;
           const hora = (a.hora_ingreso || "").slice(0, 5);
@@ -666,19 +668,23 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
 
-      // Inserción (guardamos operador_control desde el ingreso)
-      const { error } = await supabase.from("asistencias").insert([
-        {
-          usuario_id: usuario.id,
-          local: localSelect.value,
-          puesto: puestoInput.value,
-          fecha_ingreso,
-          hora_ingreso,
-          estado_ingreso,
-          operador_control: operadorTurno, // ← operador de turno seleccionado
-          observacion_entrada: observacionInput?.value || null,
-        },
-      ]);
+      // Inserción con retorno del estado_ingreso REAL de la BBDD
+      const { data: inserted, error } = await supabase
+        .from("asistencias")
+        .insert([
+          {
+            usuario_id: usuario.id,
+            local: localSelect.value,
+            puesto: puestoInput.value,
+            fecha_ingreso,
+            hora_ingreso: hora_ingreso_hhmm, // guardamos HH:MM (DB puede redondear a time)
+            estado_ingreso: estado_ingreso_calc, // client-side, pero puede ser recalculado por trigger
+            operador_control: operadorTurno, // ← operador de turno seleccionado
+            observacion_entrada: observacionInput?.value || null,
+          },
+        ])
+        .select("estado_ingreso")
+        .single();
 
       // Conflicto (si tienes unique en DB)
       if (
@@ -696,15 +702,12 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       if (error) throw error;
 
-      estado_ingreso === "puntual"
-        ? showToast(
-            "✅ Marcación registrada, gracias por tu puntualidad",
-            "success"
-          )
-        : showToast(
-            "⚠️ Marcación registrada, usted está ingresando tarde",
-            "warning"
-          );
+      const estadoFinal = inserted?.estado_ingreso || estado_ingreso_calc;
+      if (estadoFinal === "puntual") {
+        showToast("✅ Marcación registrada, gracias por tu puntualidad", "success");
+      } else {
+        showToast("⚠️ Marcación registrada, usted está ingresando tarde", "warning");
+      }
 
       // Bloquear UI inmediatamente (y permanecer bloqueado tras recarga)
       lockedByOpenAsistencia = true;
