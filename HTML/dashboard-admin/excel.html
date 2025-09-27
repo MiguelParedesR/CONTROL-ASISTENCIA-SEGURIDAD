@@ -62,12 +62,28 @@
           </select>
         </div>
 
+        <!-- Dropdown select-like para Puntualidad -->
         <div class="filter-item">
           <label>Puntualidad</label>
-          <div class="checks-group" id="filterTipos">
-            <label><input type="checkbox" value="puntual" checked> Puntual</label>
-            <label><input type="checkbox" value="tardanza" checked> Tardanza</label>
-            <label><input type="checkbox" value="faltos" checked> Faltos</label>
+          <div class="selectlike" id="tipoSelectlike" tabindex="0">
+            <button type="button" class="selectlike-toggle" id="tipoToggle">
+              <span id="tipoSummary">Todos</span>
+              <span class="selectlike-arrow">▾</span>
+            </button>
+            <div class="selectlike-panel" id="tipoPanel">
+              <div class="selectlike-option">
+                <input type="radio" name="tipoRad" id="tipoTodos" value="" checked>
+                <label for="tipoTodos">Todos</label>
+              </div>
+              <div class="selectlike-option">
+                <input type="radio" name="tipoRad" id="tipoPuntual" value="puntual">
+                <label for="tipoPuntual">Puntual</label>
+              </div>
+              <div class="selectlike-option">
+                <input type="radio" name="tipoRad" id="tipoTardanza" value="tardanza">
+                <label for="tipoTardanza">Tardanza</label>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -93,6 +109,7 @@
             <th>DNI</th>
             <th>Empresa</th>
             <th>Local</th>
+            <th>Turno</th>
             <th>Puesto</th>
             <th>Fecha</th>
             <th>Hora Entrada</th>
