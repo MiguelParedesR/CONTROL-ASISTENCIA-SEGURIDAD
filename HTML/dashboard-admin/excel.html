@@ -1,13 +1,12 @@
 <!DOCTYPE html>
 <html lang="es">
-
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Reportes de Asistencias</title>
 
   <!-- Estilos -->
-  <link rel="stylesheet" href="../../CSS/dashboard-admin/excel.css" />
+  <link rel="stylesheet" href="../../CSS/dashboard-admin/excel.css"/>
 
   <!-- Fingerprint + ruta de bloqueo + guard -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
@@ -18,7 +17,6 @@
   <script src="https://cdn.jsdelivr.net/npm/exceljs/dist/exceljs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 </head>
-
 <body>
   <!-- Sidebar -->
   <aside class="sidebar" id="sidebar">
@@ -47,7 +45,7 @@
       <div class="filters filters--row">
         <div class="filter-item">
           <label for="filterAgente">Agente</label>
-          <input type="text" id="filterAgente" placeholder="Nombre o DNI" />
+          <input type="text" id="filterAgente" placeholder="Nombre o DNI"/>
         </div>
 
         <div class="filter-item">
@@ -62,21 +60,41 @@
           </select>
         </div>
 
+        <!-- Dropdown select-like para Puntualidad -->
         <div class="filter-item">
-          <label for="filterTipo">Puntualidad</label>
-          <select id="filterTipo">
-            <option value="">Todos</option>
-            <option value="puntual">Puntual</option>
-            <option value="tardanza">Tardanza</option>
-          </select>
+          <label>Puntualidad</label>
+          <div class="selectlike" id="tipoSelectlike" tabindex="0">
+            <button type="button" class="selectlike-toggle" id="tipoToggle">
+              <span id="tipoSummary">Todos</span>
+              <span class="selectlike-arrow">▾</span>
+            </button>
+            <div class="selectlike-panel" id="tipoPanel">
+              <div class="selectlike-option">
+                <input type="radio" name="tipoRad" id="tipoTodos" value="" checked>
+                <label for="tipoTodos">Todos</label>
+              </div>
+              <div class="selectlike-option">
+                <input type="radio" name="tipoRad" id="tipoPuntual" value="puntual">
+                <label for="tipoPuntual">Puntual</label>
+              </div>
+              <div class="selectlike-option">
+                <input type="radio" name="tipoRad" id="tipoTardanza" value="tardanza">
+                <label for="tipoTardanza">Tardanza</label>
+              </div>
+              <div class="selectlike-option">
+                <input type="radio" name="tipoRad" id="tipoFaltos" value="faltos">
+                <label for="tipoFaltos">Faltos</label>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="filter-item filter-range">
           <label>Rango</label>
           <div class="range-inline">
-            <input type="date" id="filterDesde" />
+            <input type="date" id="filterDesde"/>
             <span class="range-sep">→</span>
-            <input type="date" id="filterHasta" />
+            <input type="date" id="filterHasta"/>
           </div>
         </div>
 
@@ -93,6 +111,7 @@
             <th>DNI</th>
             <th>Empresa</th>
             <th>Local</th>
+            <th>Turno</th>
             <th>Puesto</th>
             <th>Fecha</th>
             <th>Hora Entrada</th>
@@ -107,5 +126,4 @@
 
   <script type="module" src="../../JS/dashboard-admin/excel.js" defer></script>
 </body>
-
 </html>

@@ -1,7 +1,6 @@
 @import url("dashboard-adm.css");
 
-/* Mantén layout del proyecto: usamos .content-section tal cual,
-   sin centrar toda la página ni forzar contenedor fijo. */
+/* Mantén layout del proyecto: usamos .content-section tal cual */
 
 /* Título sección */
 .content-section h2 {
@@ -11,7 +10,7 @@
   margin: 0 0 0.75rem 0;
 }
 
-/* ===== Filtros en una sola fila ===== */
+/* ===== Filtros en una sola fila (compacto y responsive) ===== */
 .filters {
   display: grid;
   gap: 0.75rem;
@@ -22,17 +21,18 @@
 }
 
 .filters--row {
-  grid-template-columns: 1.2fr 0.8fr 0.8fr 1.3fr auto;
+  /* Agente | Local | Puntualidad (dropdown) | Rango (desde-hasta) | Botones */
+  grid-template-columns: 1.2fr 0.8fr 1.1fr 1.3fr auto;
   align-items: end;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
   .filters--row {
     grid-template-columns: 1fr 1fr 1fr 1fr 1fr;
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 860px) {
   .filters--row {
     grid-template-columns: 1fr 1fr;
   }
@@ -47,7 +47,8 @@
 }
 
 .filter-item input,
-.filter-item select {
+.filter-item select,
+.selectlike-toggle {
   width: 100%;
   padding: 0.5rem 0.6rem;
   border-radius: 8px;
@@ -59,11 +60,13 @@
 }
 
 .filter-item input:focus,
-.filter-item select:focus {
+.filter-item select:focus,
+.selectlike-toggle:focus {
   border-color: #4a90e2;
   outline: none;
 }
 
+/* Rango */
 .filter-range .range-inline {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -85,7 +88,7 @@
 
 .btn {
   padding: 0.5rem 0.8rem;
-  /* más compacto */
+  /* compacto */
   border-radius: 8px;
   border: none;
   cursor: pointer;
@@ -114,6 +117,66 @@
 
 .btn-success:hover {
   background: #1e8449;
+}
+
+/* ===== Dropdown multi-select "select-like" (estética de select) ===== */
+.selectlike {
+  position: relative;
+}
+
+.selectlike-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  cursor: pointer;
+  font-weight: 600;
+  color: #34495e;
+  user-select: none;
+  width: 100%;
+}
+
+.selectlike-arrow {
+  font-size: .85rem;
+  opacity: .8;
+}
+
+.selectlike-panel {
+  position: absolute;
+  z-index: 15;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: #fff;
+  border: 1px solid #dfe3e8;
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .08);
+  padding: 0.5rem;
+  display: none;
+}
+
+.selectlike.open .selectlike-panel {
+  display: block;
+}
+
+.selectlike-option {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  align-items: center;
+  gap: .5rem;
+  padding: 0.35rem 0.25rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  color: #34495e;
+}
+
+.selectlike-option input {
+  margin: 0;
+}
+
+.selectlike-option:hover {
+  background: #f5f8ff;
 }
 
 /* ===== Tabla ===== */
@@ -168,4 +231,16 @@
   background: #fdecea;
   color: #b71c1c;
   border: 1px solid #ffcccb;
+}
+
+/* Fila FALTO (UI) */
+.row-falto {
+  background: #fdecea !important;
+}
+
+.row-falto .faltotxt {
+  text-align: left;
+  padding-left: 12px;
+  font-weight: 800;
+  color: #b71c1c;
 }
