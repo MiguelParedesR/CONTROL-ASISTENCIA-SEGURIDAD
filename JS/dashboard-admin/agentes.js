@@ -10,17 +10,14 @@ let autoRefresher = null;
    Helpers de tiempo (Lima)
 =========================== */
 function getNowLima() {
-  // "Ahora" en la zona horaria de Lima
   return new Date(
     new Date().toLocaleString("en-US", { timeZone: "America/Lima" })
   );
 }
 
-// Construye epoch desde fecha (YYYY-MM-DD) y hora (HH:MM[:SS]) en Lima
 function toMillisLima(fechaISO_YYYYMMDD, hora_HHMMSS) {
   if (!fechaISO_YYYYMMDD || !hora_HHMMSS) return null;
   const horaNorm = hora_HHMMSS.length === 5 ? `${hora_HHMMSS}:00` : hora_HHMMSS;
-  // Lima (sin DST) ≈ -05:00
   const s = `${fechaISO_YYYYMMDD}T${horaNorm}-05:00`;
   const ms = Date.parse(s);
   return Number.isNaN(ms) ? null : ms;
@@ -36,7 +33,6 @@ function msToHMS(msTotal) {
   return `${pad(h)}:${pad(m)}:${pad(s)}`;
 }
 
-// Para filas desactivadas: 12.75h -> "12:45:00"
 function horasDecimalesToHMS(horasDec) {
   const num = Number(horasDec);
   if (!Number.isFinite(num) || num < 0) return "00:00:00";
@@ -51,7 +47,6 @@ function horasDecimalesToHMS(horasDec) {
 function recortarHora(val) {
   if (!val) return "-";
   const s = String(val);
-  // admite "HH:MM:SS" o "HH:MM"
   return s.length >= 5 ? s.slice(0, 5) : s;
 }
 
@@ -59,13 +54,8 @@ function safe(v) {
   return v === null || v === undefined ? "" : String(v);
 }
 
-/**
- * Dado un registro de la vista, calcula el epoch de inicio considerando
- * posibles desfasajes de fecha (vista). Si fecha+hora dan un instante FUTURO
- * pero menor a 26h, asumimos que la fecha real es el día anterior.
- */
 function computeStartEpochLima(r) {
-  const fecha = r.fecha_ingreso || r.fecha; // preferimos fecha_ingreso si existiera en tu vista
+  const fecha = r.fecha_ingreso || r.fecha;
   const hora = r.hora_entrada;
   if (!fecha || !hora) return null;
 
@@ -75,8 +65,6 @@ function computeStartEpochLima(r) {
   const now = getNowLima().getTime();
   const diff = now - start0;
 
-  // Si el inicio está en el "futuro" pero cerca (por ej. +1 día por un bug de TZ de la vista),
-  // desplazamos 24h hacia atrás y usamos eso.
   if (diff < 0 && diff > -26 * 3600 * 1000) {
     return start0 - 24 * 3600 * 1000;
   }
@@ -92,33 +80,33 @@ function hhmmss(s) {
   return t.length === 5 ? `${t}:00` : t;
 }
 function cmp(a, b) {
-  // compare HH:MM:SS lexicográficamente (misma TZ)
   const A = hhmmss(a);
   const B = hhmmss(b);
   if (A === B) return 0;
   return A < B ? -1 : 1;
 }
+
+// ⬇️⬇️ CAMBIO CLAVE: determinación de turno
 function turnoFromHora(hora) {
   const H = hhmmss(hora);
-  // DIA: 06:45:00 <= H < 19:00:00
-  if (cmp(H, "06:45:00") >= 0 && cmp(H, "19:00:00") < 0) return "DIA";
-  // NOCHE: H >= 18:45:00  OR  H < 07:00:00
+  // NOCHE: desde 18:45:00 (ventana) y toda la madrugada (< 07:00:00)
   if (cmp(H, "18:45:00") >= 0 || cmp(H, "07:00:00") < 0) return "NOCHE";
-  return null;
+  // Resto => DÍA
+  return "DIA";
 }
+
 function esTardanzaPolitica(horaEntrada) {
   const H = hhmmss(horaEntrada);
   const turno = turnoFromHora(H);
   if (turno === "DIA") {
-    // Tarde si H > 07:00:00  (i.e., desde 07:00:01)
+    // Tarde si H > 07:00:00
     return cmp(H, "07:00:00") > 0;
   }
   if (turno === "NOCHE") {
-    // Noche empieza 19:00:00. Tarde si H > 19:00:00 o H < 07:00:00
-    // (si marcó 18:45–18:59 es puntual; 19:00:00 exacto también es puntual)
+    // Puntual si 18:45–19:00 (incluye exacto 19:00)
+    // Tarde si H > 19:00:00 o H < 07:00:00
     return cmp(H, "19:00:00") > 0 || cmp(H, "07:00:00") < 0;
   }
-  // Si no determinamos turno (raro), conservador: no marcar tardanza
   return false;
 }
 
@@ -167,7 +155,6 @@ function renderTabla(registros) {
   const tbody = document.querySelector("#tablaAgentes tbody");
   tbody.innerHTML = "";
 
-  // corta timers previos para no duplicar
   if (liveTimer) {
     clearInterval(liveTimer);
     liveTimer = null;
@@ -179,9 +166,7 @@ function renderTabla(registros) {
   }
 
   registros.forEach((r, idx) => {
-    // Campo puesto: la vista expone "puesto" (y en algunos entornos dejaron "puesto_servicio")
     const puesto = r.puesto ?? r.puesto_servicio ?? "-";
-    // Empresa: fallback si el alias varía (empresa/empresa_nombre)
     const empresa = r.empresa ?? r.empresa_nombre ?? "Sin empresa asignada";
 
     const clsEstado =
@@ -189,14 +174,13 @@ function renderTabla(registros) {
         ? "badge badge-estado-activo"
         : "badge badge-estado-desactivado";
 
-    // ⚠️ Ignoramos r.observacion de la vista y recalculamos según NUEVA REGLA:
+    // Usamos la nueva política local para mostrar el badge correctamente
     const obsTxt = esTardanzaPolitica(r.hora_entrada) ? "Tardanza" : "Puntual";
     const clsObs =
       obsTxt === "Tardanza" ? "badge badge-tardanza" : "badge badge-puntual";
 
     const tr = document.createElement("tr");
 
-    // Celda de horas trabajadas
     let horasTdHTML = "";
     if (r.estado === "Activado") {
       const startMs = computeStartEpochLima(r);
@@ -206,7 +190,6 @@ function renderTabla(registros) {
         horasTdHTML = "00:00:00";
       }
     } else {
-      // Desactivado: usar decimal -> HH:MM:SS
       horasTdHTML = horasDecimalesToHMS(r.horas_trabajadas);
     }
 
@@ -228,8 +211,7 @@ function renderTabla(registros) {
     tbody.appendChild(tr);
   });
 
-  // Arranca el contador cada segundo
-  tickLiveTimes(); // primer cálculo inmediato
+  tickLiveTimes();
   liveTimer = setInterval(tickLiveTimes, 1000);
 }
 
@@ -242,7 +224,6 @@ function tickLiveTimes() {
       if (!Number.isFinite(start)) return;
 
       let diff = now - start;
-      // Seguridad extra: si por algún motivo quedó futuro pero dentro de 26h, ajustamos aquí también
       if (diff < 0 && diff > -26 * 3600 * 1000) {
         diff += 24 * 3600 * 1000;
       }
@@ -274,7 +255,6 @@ const channel = supabase
     console.log("📡 Canal realtime asistencias:", status);
   });
 
-// Fallback: refresco cada 20s por si el realtime se corta
 function startAutoRefresh() {
   if (autoRefresher) clearInterval(autoRefresher);
   autoRefresher = setInterval(() => {
@@ -320,8 +300,8 @@ function wireFiltros() {
 =========================== */
 document.addEventListener("DOMContentLoaded", () => {
   wireFiltros();
-  startAutoRefresh(); // activa fallback
-  cargarBusquedaAgentes(); // primera carga
+  startAutoRefresh();
+  cargarBusquedaAgentes();
 });
 
 // final agentes.js

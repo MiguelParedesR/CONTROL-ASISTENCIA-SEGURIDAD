@@ -286,10 +286,10 @@ document.addEventListener("DOMContentLoaded", () => {
    * Clave de turno robusta (fronteras 07:00 / 19:00)
    * Regla:
    *  - >=19:00  → NOCHE del mismo día (keyDate = fecha)
-   *  - 18:45–18:59 → NOCHE pre-ventana del mismo día (keyDate = fecha)
-   *  - 07:00–18:44 → DIA del mismo día (keyDate = fecha)
-   *  - 06:45–06:59 → DIA pre-ventana del mismo día (keyDate = fecha)
-   *  - 00:00–06:44 → NOCHE del día anterior (keyDate = fecha - 1)
+   *  - 18:45–18:59 → NOCHE del mismo día (pre-ventana)
+   *  - 07:00–18:44 → DIA del mismo día
+   *  - 06:45–06:59 → DIA del mismo día (pre-ventana)
+   *  - 00:00–06:44 → NOCHE del día anterior
    */
   function buildTurnoKey(fechaISO, horaHHMM) {
     const s = hmsToSecs(horaHHMM);
@@ -298,16 +298,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const NIGHT_OPEN = 18 * 3600 + 45 * 60; // 18:45:00
     const NIGHT_CUT = 19 * 3600; // 19:00:00
 
-    // 19:00:00 o más => NOCHE del mismo día
-    if (s >= NIGHT_CUT) return `NOCHE-${fechaISO}`;
-    // 18:45:00–18:59:59 => NOCHE (pre-ventana) del mismo día
-    if (s >= NIGHT_OPEN && s < NIGHT_CUT) return `NOCHE-${fechaISO}`;
-    // 07:00:00–18:44:59 => DIA del mismo día
-    if (s >= DAY_CUT && s < NIGHT_OPEN) return `DIA-${fechaISO}`;
-    // 06:45:00–06:59:59 => DIA (pre-ventana) del mismo día
-    if (s >= DAY_OPEN && s < DAY_CUT) return `DIA-${fechaISO}`;
-    // 00:00:00–06:44:59 => NOCHE del día anterior
-    const prev = addDaysISO(fechaISO, -1);
+    if (s >= NIGHT_CUT) return `NOCHE-${fechaISO}`; // >=19:00
+    if (s >= NIGHT_OPEN && s < NIGHT_CUT) return `NOCHE-${fechaISO}`; // 18:45..18:59
+    if (s >= DAY_CUT && s < NIGHT_OPEN) return `DIA-${fechaISO}`; // 07:00..18:44
+    if (s >= DAY_OPEN && s < DAY_CUT) return `DIA-${fechaISO}`; // 06:45..06:59
+    const prev = addDaysISO(fechaISO, -1); // 00:00..06:44
     return `NOCHE-${prev}`;
   }
 
@@ -633,8 +628,6 @@ document.addEventListener("DOMContentLoaded", () => {
       const hora_ingreso_full = now.toTimeString().split(" ")[0]; // HH:MM:SS (preciso)
       const hora_ingreso_hhmm = hora_ingreso_full.slice(0, 5);
       const fecha_ingreso = now.toISOString().split("T")[0];
-      // Se calcula localmente por robustez visual, pero el toast usará lo que devuelva la DB (si viene):
-      const estado_ingreso_calc = validarHorario(hora_ingreso_full);
 
       // PRE-CHEQUEO 2: ocupación por turno (con turnoKey)
       {
@@ -667,7 +660,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
 
-      // Inserción con retorno del estado_ingreso REAL de la BBDD
+      // Inserción (dejamos que la BBDD calcule estado_ingreso vía trigger set_estado_ingreso_v2)
       const { data: inserted, error } = await supabase
         .from("asistencias")
         .insert([
@@ -676,9 +669,8 @@ document.addEventListener("DOMContentLoaded", () => {
             local: localSelect.value,
             puesto: puestoInput.value,
             fecha_ingreso,
-            // 👇 **GUARDAR CON SEGUNDOS** para que los triggers calculen bien la tardanza
-            hora_ingreso: hora_ingreso_full, // HH:MM:SS exacto
-            estado_ingreso: estado_ingreso_calc, // client-side, pero triggers recalculan
+            // Guardar con segundos para que el trigger clasifique exacto
+            hora_ingreso: hora_ingreso_full, // HH:MM:SS
             operador_control: operadorTurno,
             observacion_entrada: observacionInput?.value || null,
           },
@@ -702,7 +694,10 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       if (error) throw error;
 
-      const estadoFinal = inserted?.estado_ingreso || estado_ingreso_calc;
+      // Usar estado devuelto por DB; si no viene, calcular localmente como respaldo
+      const estadoFinal =
+        (inserted && inserted.estado_ingreso) || validarHorario(hora_ingreso_full);
+
       if (estadoFinal === "puntual") {
         showToast("✅ Marcación registrada, gracias por tu puntualidad", "success");
       } else {
@@ -993,7 +988,4 @@ document.addEventListener("DOMContentLoaded", () => {
       ?.addEventListener("click", () => openOperadorTurnoModal());
   }
 });
-
- 
-
 // fin de dashboard-age.js

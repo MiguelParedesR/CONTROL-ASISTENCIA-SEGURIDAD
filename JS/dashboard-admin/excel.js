@@ -67,8 +67,7 @@ function eachDateISO(desde, hasta) {
 function dowFromISO(iso) {
   const dt = toDateObj(iso);
   if (!dt) return 0;
-  // getUTCDay to avoid tz drift (0..6)
-  return dt.getUTCDay();
+  return dt.getUTCDay(); // 0..6
 }
 function turnoCodigoPorHora(hora) {
   if (!hora || hora.length < 5) return "DIA";
@@ -81,9 +80,9 @@ function fechaTurno(fechaISO, horaHHMM) {
 }
 
 /* ===========================
-   Catálogo reglas esperadas por día/turno
-   Estructura que necesitamos:
-   expected[localCodigo][dia_semana][turnoCodigo] = Set(puestoNombre)
+   Catálogo reglas esperadas por día/turno + horarios de turno
+   expected[localCodigo][dow][turnoCodigo] = Set(puestoNombre)
+   turnosTimes[turnoCodigo] = { hora_inicio, hora_fin }
 =========================== */
 async function cargarPuestosEsperadosPorDiaTurno(localFiltro = "") {
   // locales
@@ -92,13 +91,21 @@ async function cargarPuestosEsperadosPorDiaTurno(localFiltro = "") {
     .select("id, codigo");
   if (eLoc) throw eLoc;
 
-  // turnos_base
+  // turnos_base (traemos hora_inicio/fin)
   const { data: turnos, error: eTb } = await supabase
     .from("turnos_base")
-    .select("id, codigo");
+    .select("id, codigo, hora_inicio, hora_fin");
   if (eTb) throw eTb;
-  const turnoIdToCodigo = {};
-  (turnos || []).forEach(t => turnoIdToCodigo[t.id] = t.codigo);
+
+  const turnoIdTo = {};
+  const turnosTimes = {};
+  (turnos || []).forEach(t => {
+    turnoIdTo[t.id] = t.codigo;
+    turnosTimes[t.codigo] = {
+      hora_inicio: (t.hora_inicio || "").slice(0,5),
+      hora_fin: (t.hora_fin || "").slice(0,5)
+    };
+  });
 
   // puestos
   const { data: puestos, error: ePs } = await supabase
@@ -138,7 +145,7 @@ async function cargarPuestosEsperadosPorDiaTurno(localFiltro = "") {
 
   (reglas || []).forEach(r => {
     const p = puestoInfo[r.puesto_id];
-    const turnoCod = turnoIdToCodigo[r.turno_base_id];
+    const turnoCod = turnoIdTo[r.turno_base_id];
     if (!p || !turnoCod) return;
     if (!p.activo) return;
     // Filtrar por local si se pidió
@@ -147,7 +154,7 @@ async function cargarPuestosEsperadosPorDiaTurno(localFiltro = "") {
     set.add(p.nombre);
   });
 
-  return expected;
+  return { expected, turnosTimes };
 }
 
 /* ===========================
@@ -164,7 +171,7 @@ function mapAsistenciasToRegistros(asistencias, empresasDict) {
       : "Sin empresa asignada";
 
     const turno = a.turno_codigo || turnoCodigoPorHora(a.hora_ingreso || "");
-    const fTurno = fechaTurno(a.fecha_ingreso, (a.hora_ingreso || "").slice(0, 5));
+    const fTurno = fechaTurno(a.fecha_ingreso, (a.hora_ingreso || "").slice(0,5));
     const puntualidad = a.estado_ingreso === "tardanza" ? "Tardanza" : "Puntual";
 
     registros.push({
@@ -192,7 +199,7 @@ function mapAsistenciasToRegistros(asistencias, empresasDict) {
 /* ===========================
    Construir faltos en base a expected & cobertura
 =========================== */
-function construirFaltos({ expected, fechas, localSel, cobertura }) {
+function construirFaltos({ expected, turnosTimes, fechas, localSel, cobertura }) {
   const faltos = []; // registros UI con _tipo="falto"
 
   fechas.forEach(fecha => {
@@ -206,23 +213,26 @@ function construirFaltos({ expected, fechas, localSel, cobertura }) {
         const puestosSet = dowMap[turno];
         if (!puestosSet) return;
 
+        const hi = turnosTimes[turno]?.hora_inicio || "";
+        const hf = turnosTimes[turno]?.hora_fin || "";
+
         puestosSet.forEach(puestoNombre => {
           const key = `${fecha}|${turno}|${localCod}|${puestoNombre}`;
           if (!cobertura.has(key)) {
-            // No hubo cobertura → FALTO
+            // No hubo cobertura → FALTO (rellenar columnas)
             faltos.push({
               _tipo: "falto",
-              _fTurno: fecha,
-              Nombre: "",       // lo dejamos vacío para UI; en Excel se combinará
+              Nombre: "",
               DNI: "",
               Empresa: "",
               Local: localCod,
               Turno: turno,
               Puesto: puestoNombre,
               Fecha: fecha,
-              "Hora Entrada": "",
-              "Hora Salida": "",
-              Puntualidad: "Faltos"
+              "Hora Entrada": hi,
+              "Hora Salida": hf,
+              Puntualidad: "Falto",
+              _fTurno: fecha
             });
           }
         });
@@ -257,7 +267,7 @@ export async function buscarAsistencias({ agente, local, tipo, desde, hasta }) {
     `);
 
     if (local) query = query.eq("local", local);
-    if (tipo && tipo !== "faltos") query = query.eq("estado_ingreso", tipo);
+    if (tipo && tipo !== "falto") query = query.eq("estado_ingreso", tipo);
     if (desde && hasta) query = query.gte("fecha_ingreso", desde).lte("fecha_ingreso", hasta);
 
     const { data: asistencias, error } = await query;
@@ -275,8 +285,8 @@ export async function buscarAsistencias({ agente, local, tipo, desde, hasta }) {
     // 3) Map asistencias a registros y cobertura
     const { registros: registrosAsis, cobertura } = mapAsistenciasToRegistros(asistencias, empresasDict);
 
-    // 4) Expected por día/turno a partir de reglas
-    const expected = await cargarPuestosEsperadosPorDiaTurno(local || "");
+    // 4) Expected por día/turno + horarios
+    const { expected, turnosTimes } = await cargarPuestosEsperadosPorDiaTurno(local || "");
 
     // Fechas del rango (si no hay, deduzco de asistencias)
     let fechas = [];
@@ -287,12 +297,12 @@ export async function buscarAsistencias({ agente, local, tipo, desde, hasta }) {
       fechas = Array.from(fechasSet).sort();
     }
 
-    // 5) Construir faltos
-    const faltos = construirFaltos({ expected, fechas, localSel: local || "", cobertura });
+    // 5) Construir faltos (rellenando columnas y horas de turno)
+    const faltos = construirFaltos({ expected, turnosTimes, fechas, localSel: local || "", cobertura });
 
     // 6) Unir según filtro "tipo"
     let registros = [];
-    if (tipo === "faltos") {
+    if (tipo === "falto") {
       registros = faltos;
     } else if (tipo === "puntual") {
       registros = registrosAsis.filter(r => r.Puntualidad === "Puntual");
@@ -329,7 +339,7 @@ export async function buscarAsistencias({ agente, local, tipo, desde, hasta }) {
 }
 
 /* ===========================
-   Pintar tabla con badges y filas FALTO
+   Pintar tabla con badges y filas Falto completas por columna
 =========================== */
 function llenarTabla(registros) {
   const tbody = getTbody();
@@ -342,52 +352,43 @@ function llenarTabla(registros) {
   }
 
   registros.forEach((r) => {
-    if (r._tipo === "falto") {
-      const tr = document.createElement("tr");
-      tr.className = "row-falto";
-      tr.innerHTML = `
-        <td class="faltotxt" colspan="6">FALTO – ${r.Local} – ${r.Turno} – ${r.Puesto}</td>
-        <td>${r.Fecha}</td>
-        <td></td>
-        <td></td>
-        <td><span class="badge estado-tardanza">Faltos</span></td>
-      `;
-      tbody.appendChild(tr);
-      return;
-    }
-
+    const isFalto = r._tipo === "falto";
     const claseEstado =
-      r.Puntualidad === "Tardanza" ? "estado-tardanza" : "estado-puntual";
+      r.Puntualidad === "Tardanza" ? "estado-tardanza"
+      : r.Puntualidad === "Falto" ? "estado-tardanza"
+      : "estado-puntual";
 
-    const fila = document.createElement("tr");
-    fila.innerHTML = `
-      <td>${r.Nombre}</td>
-      <td>${r.DNI}</td>
-      <td>${r.Empresa}</td>
-      <td>${r.Local}</td>
-      <td>${r.Turno}</td>
-      <td>${r.Puesto}</td>
-      <td>${r.Fecha}</td>
-      <td>${r["Hora Entrada"]}</td>
-      <td>${r["Hora Salida"]}</td>
+    const tr = document.createElement("tr");
+    if (isFalto) tr.className = "row-falto";
+
+    tr.innerHTML = `
+      <td>${r.Nombre || ""}</td>
+      <td>${r.DNI || ""}</td>
+      <td>${r.Empresa || ""}</td>
+      <td>${r.Local || ""}</td>
+      <td>${r.Turno || ""}</td>
+      <td>${r.Puesto || ""}</td>
+      <td>${r.Fecha || ""}</td>
+      <td>${r["Hora Entrada"] || ""}</td>
+      <td>${r["Hora Salida"] || ""}</td>
       <td><span class="badge ${claseEstado}">${r.Puntualidad}</span></td>
     `;
-    tbody.appendChild(fila);
+    tbody.appendChild(tr);
   });
 }
 
 /* ===========================
    Exportar Excel con estilos (ExcelJS)
-   – incluye “FALTO + PUESTO” con celdas combinadas y rojo
+   – filas “Falto”: todas las columnas completas, fila en rojo
 =========================== */
 export async function exportarExcel(registros, filtroTipo) {
   if (!registros || registros.length === 0) return;
 
-  // Filtro (Todos / puntual / tardanza / faltos)
+  // Filtro (Todos / puntual / tardanza / falto)
   let data = registros;
   if (filtroTipo === "puntual") data = registros.filter((r) => r._tipo !== "falto" && r.Puntualidad === "Puntual");
   if (filtroTipo === "tardanza") data = registros.filter((r) => r._tipo !== "falto" && r.Puntualidad === "Tardanza");
-  if (filtroTipo === "faltos") data = registros.filter((r) => r._tipo === "falto");
+  if (filtroTipo === "falto")   data = registros.filter((r) => r._tipo === "falto");
 
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Asistencias", {
@@ -425,55 +426,47 @@ export async function exportarExcel(registros, filtroTipo) {
 
   // Datos
   data.forEach((r) => {
-    if (r._tipo === "falto") {
-      // Fila FALTO con celdas combinadas tipo “A..F”
-      const row = ws.addRow([
-        `FALTO – ${r.Local} – ${r.Turno} – ${r.Puesto}`,
-        "", "", "", "", "",
-        r.Fecha, "", "", "Faltos"
-      ]);
-      // Merge A..F
-      const idx = row.number;
-      ws.mergeCells(`A${idx}:F${idx}`);
-
-      // Estilos: rojo en toda la fila
-      for (let c = 1; c <= headers.length; c++) {
-        const cell = ws.getRow(idx).getCell(c);
-        cell.alignment = { horizontal: "center", vertical: "middle" };
-        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFE5E5" } };
-        cell.font = { bold: true, color: { argb: "FFB71C1C" } };
-        cell.border = { top: borderThin, left: borderThin, bottom: borderThin, right: borderThin };
-      }
-      return;
-    }
-
+    const isFalto = r._tipo === "falto";
     const row = ws.addRow([
-      r.Nombre, r.DNI, r.Empresa, r.Local, r.Turno,
-      r.Puesto, r.Fecha, r["Hora Entrada"], r["Hora Salida"], r.Puntualidad
+      r.Nombre || "",
+      r.DNI || "",
+      r.Empresa || "",
+      r.Local || "",
+      r.Turno || "",
+      r.Puesto || "",
+      r.Fecha || "",
+      r["Hora Entrada"] || "",
+      r["Hora Salida"] || "",
+      r.Puntualidad || ""
     ]);
     row.alignment = { horizontal: "center", vertical: "middle" };
 
-    // Pintar Puntualidad
-    const estadoCell = row.getCell(10);
-    if (r.Puntualidad === "Tardanza") {
-      estadoCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFCDD2" } }; // rojo claro
-      estadoCell.font = { bold: true, color: { argb: "FFB71C1C" } }; // rojo texto
-    } else {
-      estadoCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFC8E6C9" } }; // verde claro
-      estadoCell.font = { bold: true, color: { argb: "FF1B5E20" } }; // verde texto
-    }
-
-    // Bordes
+    // Estilo por fila
     const idx = row.number;
     for (let c = 1; c <= headers.length; c++) {
-      ws.getRow(idx).getCell(c).border = {
-        top: borderThin, left: borderThin, bottom: borderThin, right: borderThin
-      };
+      const cell = ws.getRow(idx).getCell(c);
+      cell.border = { top: borderThin, left: borderThin, bottom: borderThin, right: borderThin };
+      if (isFalto) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFE5E5" } };
+        cell.font = { bold: true, color: { argb: "FFB71C1C" } };
+      }
+    }
+
+    // Para asistencias normales, resaltar solo Puntualidad
+    if (!isFalto) {
+      const estadoCell = row.getCell(10);
+      if (r.Puntualidad === "Tardanza") {
+        estadoCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFCDD2" } };
+        estadoCell.font = { bold: true, color: { argb: "FFB71C1C" } };
+      } else {
+        estadoCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFC8E6C9" } };
+        estadoCell.font = { bold: true, color: { argb: "FF1B5E20" } };
+      }
     }
   });
 
-  // Anchos de columnas: afinados a la captura
-  const widths = [22, 12, 22, 10, 10, 18, 12, 14, 14, 14];
+  // Anchos de columnas
+  const widths = [22, 12, 22, 10, 10, 18, 12, 14, 14, 12];
   ws.columns = widths.map((w) => ({ width: w }));
 
   // Bordes de encabezado
@@ -488,7 +481,7 @@ export async function exportarExcel(registros, filtroTipo) {
   let sufijo = "";
   if (filtroTipo === "puntual") sufijo = "_PUNTUALIDAD";
   else if (filtroTipo === "tardanza") sufijo = "_TARDANZA";
-  else if (filtroTipo === "faltos") sufijo = "_FALTOS";
+  else if (filtroTipo === "falto") sufijo = "_FALTO";
 
   const fileName = `REPORTE_ASISTENCIA${sufijo}_${now}.xlsx`;
   const buffer = await wb.xlsx.writeBuffer();
@@ -555,6 +548,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function getTipoSeleccionado() {
     const checked = tipoPanel?.querySelector('input[name="tipoRad"]:checked');
     return checked ? checked.value : "";
+    // valores: "" | "puntual" | "tardanza" | "falto"
   }
 
   if (btnBuscar) {
