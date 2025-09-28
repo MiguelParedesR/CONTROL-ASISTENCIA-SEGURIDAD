@@ -1,10 +1,19 @@
 // AGENTES.JS
 import { supabase } from "../../config.js";
 
-// --- Estado en memoria para filtros simples
+/* ===========================
+   Estado y refs UI
+=========================== */
 let registrosCache = [];
 let liveTimer = null;
 let autoRefresher = null;
+let modoVista = "DIA"; // "DIA" = Asistencia del día, "PEND" = Marcación de Salida Pendiente
+let asistenciaIdAConfirmar = null;
+
+const tituloVista = document.getElementById("tituloVista");
+const btnToggleVista = document.getElementById("btnToggleVista");
+const toggleTexto = document.getElementById("toggleTexto");
+const toggleContador = document.getElementById("toggleContador");
 
 /* ===========================
    Helpers de tiempo (Lima)
@@ -15,6 +24,7 @@ function getNowLima() {
   );
 }
 
+// Construye epoch desde fecha (YYYY-MM-DD) y hora (HH:MM[:SS]) en Lima
 function toMillisLima(fechaISO_YYYYMMDD, hora_HHMMSS) {
   if (!fechaISO_YYYYMMDD || !hora_HHMMSS) return null;
   const horaNorm = hora_HHMMSS.length === 5 ? `${hora_HHMMSS}:00` : hora_HHMMSS;
@@ -33,6 +43,7 @@ function msToHMS(msTotal) {
   return `${pad(h)}:${pad(m)}:${pad(s)}`;
 }
 
+// Para filas desactivadas: 12.75h -> "12:45:00"
 function horasDecimalesToHMS(horasDec) {
   const num = Number(horasDec);
   if (!Number.isFinite(num) || num < 0) return "00:00:00";
@@ -54,9 +65,10 @@ function safe(v) {
   return v === null || v === undefined ? "" : String(v);
 }
 
+/** Si fecha+hora dan futuro pero <26h (por TZ o vista), retrocedemos 24h */
 function computeStartEpochLima(r) {
   const fecha = r.fecha_ingreso || r.fecha;
-  const hora = r.hora_entrada;
+  const hora = r.hora_entrada || r.hora_ingreso;
   if (!fecha || !hora) return null;
 
   const start0 = toMillisLima(fecha, hora);
@@ -64,7 +76,6 @@ function computeStartEpochLima(r) {
 
   const now = getNowLima().getTime();
   const diff = now - start0;
-
   if (diff < 0 && diff > -26 * 3600 * 1000) {
     return start0 - 24 * 3600 * 1000;
   }
@@ -72,7 +83,7 @@ function computeStartEpochLima(r) {
 }
 
 /* ===========================
-   Reglas nuevas PUNTUAL/TARDE
+   Reglas nuevas PUNTUAL/TARDE (para Observación)
 =========================== */
 function hhmmss(s) {
   if (!s) return "00:00:00";
@@ -85,67 +96,114 @@ function cmp(a, b) {
   if (A === B) return 0;
   return A < B ? -1 : 1;
 }
-
-// ⬇️⬇️ CAMBIO CLAVE: determinación de turno
 function turnoFromHora(hora) {
   const H = hhmmss(hora);
-  // NOCHE: desde 18:45:00 (ventana) y toda la madrugada (< 07:00:00)
+  if (cmp(H, "06:45:00") >= 0 && cmp(H, "19:00:00") < 0) return "DIA";
   if (cmp(H, "18:45:00") >= 0 || cmp(H, "07:00:00") < 0) return "NOCHE";
-  // Resto => DÍA
-  return "DIA";
+  return null;
 }
-
 function esTardanzaPolitica(horaEntrada) {
   const H = hhmmss(horaEntrada);
   const turno = turnoFromHora(H);
-  if (turno === "DIA") {
-    // Tarde si H > 07:00:00
-    return cmp(H, "07:00:00") > 0;
-  }
-  if (turno === "NOCHE") {
-    // Puntual si 18:45–19:00 (incluye exacto 19:00)
-    // Tarde si H > 19:00:00 o H < 07:00:00
-    return cmp(H, "19:00:00") > 0 || cmp(H, "07:00:00") < 0;
-  }
+  if (turno === "DIA") return cmp(H, "07:00:00") > 0;
+  if (turno === "NOCHE") return cmp(H, "19:00:00") > 0 || cmp(H, "07:00:00") < 0;
   return false;
 }
 
 /* ===========================
-   Cargar tabla desde la vista
+   Carga "Asistencia del día" (vista)
 =========================== */
-async function cargarBusquedaAgentes({
-  agente = "",
-  local = "",
-  estado = "",
-} = {}) {
-  try {
-    const { data, error } = await supabase
-      .from("asistencias_dashboard_hoy")
-      .select("*")
-      .order("hora_entrada", { ascending: true, nullsFirst: false })
-      .order("local", { ascending: true });
+async function cargarAsistenciaDia({ agente = "", local = "", estado = "" } = {}) {
+  const { data, error } = await supabase
+    .from("asistencias_dashboard_hoy")
+    .select("*")
+    .order("hora_entrada", { ascending: true, nullsFirst: false })
+    .order("local", { ascending: true });
 
-    if (error) throw error;
+  if (error) throw error;
 
-    registrosCache = Array.isArray(data) ? data : [];
+  let registros = Array.isArray(data) ? data : [];
 
-    // Filtros en front
-    let filtrados = registrosCache;
-    if (agente) {
-      const q = agente.trim().toLowerCase();
-      filtrados = filtrados.filter((r) =>
-        (r.agente || "").toLowerCase().includes(q)
-      );
-    }
-    if (local) filtrados = filtrados.filter((r) => r.local === local);
-    if (estado) filtrados = filtrados.filter((r) => r.estado === estado);
-
-    renderTabla(filtrados);
-  } catch (err) {
-    console.error("❌ Error al cargar asistencias:", err);
-    const tbody = document.querySelector("#tablaAgentes tbody");
-    tbody.innerHTML = `<tr><td colspan="12">Error cargando registros</td></tr>`;
+  // Filtros front
+  if (agente) {
+    const q = agente.trim().toLowerCase();
+    registros = registros.filter((r) =>
+      (r.agente || "").toLowerCase().includes(q)
+    );
   }
+  if (local) registros = registros.filter((r) => r.local === local);
+  if (estado) registros = registros.filter((r) => r.estado === estado);
+
+  // Orden consistente
+  registros.sort((a, b) => {
+    const fa = String(a.fecha), fb = String(b.fecha);
+    if (fa !== fb) return fa.localeCompare(fb);
+    const ha = String(a.hora_entrada), hb = String(b.hora_entrada);
+    if (ha !== hb) return ha.localeCompare(hb);
+    return String(a.local).localeCompare(String(b.local));
+  });
+
+  return registros;
+}
+
+/* ===========================
+   Carga "Pendientes por marcar salida" (tabla base)
+=========================== */
+async function cargarPendientesSalida({ agente = "", local = "" } = {}) {
+  // Traemos desde la tabla asistencias + join de usuario/empresa vía subselects
+  let query = supabase
+    .from("asistencias")
+    .select(`
+      id, fecha_ingreso, hora_ingreso, hora_salida, local, puesto, estado_ingreso,
+      usuarios:usuarios!asistencias_usuario_id_fkey (nombre, dni, empresa_id),
+      usuarios_empresas:usuarios!asistencias_usuario_id_fkey (empresa_id),
+      empresas:usuarios!asistencias_usuario_id_fkey (empresa_id, empresas (id, nombre))
+    `)
+    .is("hora_salida", null);
+
+  if (local) query = query.eq("local", local);
+
+  const { data, error } = await query.order("fecha_ingreso", { ascending: true }).order("hora_ingreso", { ascending: true });
+  if (error) throw error;
+
+  // Normalizamos para la tabla
+  const registros = (data || []).map((a) => {
+    const u = a.usuarios || {};
+    const empresaNombre =
+      (a.empresas && a.empresas.empresas && a.empresas.empresas.nombre) ||
+      "Sin empresa asignada";
+
+    return {
+      // columnas usadas en renderTabla (compatibles con vista)
+      id: a.id,
+      fecha: a.fecha_ingreso,
+      agente: u.nombre || "Desconocido",
+      empresa: empresaNombre,
+      local: a.local,
+      puesto: a.puesto,
+      cctv_turno: "", // no tenemos operador aquí
+      hora_entrada: a.hora_ingreso,
+      hora_salida: a.hora_salida,
+      horas_trabajadas: null, // calcularemos en vivo
+      estado: "Activado", // para pendientes lo trataremos como activados
+      observacion: "Jornada Completa",
+      // auxiliares para horas en vivo:
+      fecha_ingreso: a.fecha_ingreso,
+      hora_ingreso: a.hora_ingreso
+    };
+  });
+
+  // Filtro por agente (nombre o DNI)
+  if (agente) {
+    const txt = agente.toLowerCase();
+    return registros.filter(
+      (r) =>
+        (r.agente || "").toLowerCase().includes(txt) ||
+        (r.dni || "").includes(agente)
+    );
+  }
+
+  return registros;
 }
 
 /* ===========================
@@ -153,8 +211,46 @@ async function cargarBusquedaAgentes({
 =========================== */
 function renderTabla(registros) {
   const tbody = document.querySelector("#tablaAgentes tbody");
+  const theadRow = document.getElementById("theadRow");
   tbody.innerHTML = "";
 
+  // Encabezados dinámicos (solo cambiamos el último)
+  if (modoVista === "PEND") {
+    // Cambiar texto de subtítulo y cabecera
+    tituloVista.textContent = "📋 Registro de Agente - Marcación de Salida Pendiente";
+    theadRow.innerHTML = `
+      <th>N°</th>
+      <th>Fecha</th>
+      <th>Agente</th>
+      <th>Empresa</th>
+      <th>Local</th>
+      <th>Puesto Servicio</th>
+      <th>CCTV Turno</th>
+      <th>Hora Entrada</th>
+      <th>Hora Salida</th>
+      <th>Horas Trabajadas</th>
+      <th>Estado</th>
+      <th>Corregir</th>
+    `;
+  } else {
+    tituloVista.textContent = "📋 Registro de Agentes - Asistencia del día";
+    theadRow.innerHTML = `
+      <th>N°</th>
+      <th>Fecha</th>
+      <th>Agente</th>
+      <th>Empresa</th>
+      <th>Local</th>
+      <th>Puesto Servicio</th>
+      <th>CCTV Turno</th>
+      <th>Hora Entrada</th>
+      <th>Hora Salida</th>
+      <th>Horas Trabajadas</th>
+      <th>Estado</th>
+      <th>Observación</th>
+    `;
+  }
+
+  // corta timers previos para no duplicar
   if (liveTimer) {
     clearInterval(liveTimer);
     liveTimer = null;
@@ -166,21 +262,22 @@ function renderTabla(registros) {
   }
 
   registros.forEach((r, idx) => {
-    const puesto = r.puesto ?? r.puesto_servicio ?? "-";
     const empresa = r.empresa ?? r.empresa_nombre ?? "Sin empresa asignada";
-
     const clsEstado =
       r.estado === "Activado"
         ? "badge badge-estado-activo"
         : "badge badge-estado-desactivado";
 
-    // Usamos la nueva política local para mostrar el badge correctamente
-    const obsTxt = esTardanzaPolitica(r.hora_entrada) ? "Tardanza" : "Puntual";
+    // Observación: recalculamos puntualidad con la regla nueva
+    const obsTxt = modoVista === "PEND"
+      ? "Jornada Completa"
+      : (esTardanzaPolitica(r.hora_entrada) ? "Tardanza" : "Puntual");
     const clsObs =
       obsTxt === "Tardanza" ? "badge badge-tardanza" : "badge badge-puntual";
 
     const tr = document.createElement("tr");
 
+    // Horas trabajadas
     let horasTdHTML = "";
     if (r.estado === "Activado") {
       const startMs = computeStartEpochLima(r);
@@ -193,24 +290,46 @@ function renderTabla(registros) {
       horasTdHTML = horasDecimalesToHMS(r.horas_trabajadas);
     }
 
+    // Última columna (Observación normal o Corregir para pendientes)
+    let lastColHTML = `<span class="${clsObs}">${obsTxt}</span>`;
+    if (modoVista === "PEND") {
+      lastColHTML = `
+        <button class="btnMarcarSalida" data-id="${r.id}" style="
+          border:none;border-radius:8px;padding:.4rem .6rem;cursor:pointer;
+          font-weight:800;background:#ef4444;color:#fff;
+        ">Marcar salida</button>
+      `;
+    }
+
     tr.innerHTML = `
       <td>${idx + 1}</td>
       <td>${safe(r.fecha)}</td>
       <td>${safe(r.agente)}</td>
       <td>${safe(empresa)}</td>
       <td>${safe(r.local)}</td>
-      <td>${safe(puesto)}</td>
+      <td>${safe(r.puesto ?? r.puesto_servicio ?? "-")}</td>
       <td>${safe(r.cctv_turno) || "-"}</td>
       <td>${recortarHora(r.hora_entrada)}</td>
       <td>${recortarHora(r.hora_salida)}</td>
       <td>${horasTdHTML}</td>
       <td><span class="${clsEstado}">${safe(r.estado)}</span></td>
-      <td><span class="${clsObs}">${obsTxt}</span></td>
+      <td>${lastColHTML}</td>
     `;
+
+    // Wire para botón "Marcar salida" (solo en modo pendientes)
+    if (modoVista === "PEND") {
+      tr.querySelector(".btnMarcarSalida")?.addEventListener("click", (e) => {
+        const id = e.currentTarget.getAttribute("data-id");
+        if (!id) return;
+        asistenciaIdAConfirmar = id;
+        abrirConfirmModal();
+      });
+    }
 
     tbody.appendChild(tr);
   });
 
+  // Arranca el contador cada segundo
   tickLiveTimes();
   liveTimer = setInterval(tickLiveTimes, 1000);
 }
@@ -222,14 +341,113 @@ function tickLiveTimes() {
     .forEach((span) => {
       const start = Number(span.getAttribute("data-inicio-ms"));
       if (!Number.isFinite(start)) return;
-
       let diff = now - start;
-      if (diff < 0 && diff > -26 * 3600 * 1000) {
-        diff += 24 * 3600 * 1000;
-      }
+      if (diff < 0 && diff > -26 * 3600 * 1000) diff += 24 * 3600 * 1000;
       span.textContent = msToHMS(diff);
     });
 }
+
+/* ===========================
+   Toggle botón (una sola acción con conteo)
+=========================== */
+async function refrescarVistaActual() {
+  const agente = document.getElementById("filtroAgente")?.value || "";
+  const local = document.getElementById("filtroLocal")?.value || "";
+  const estado = document.getElementById("filtroEstado")?.value || "";
+
+  try {
+    if (modoVista === "DIA") {
+      const registros = await cargarAsistenciaDia({ agente, local, estado });
+      registrosCache = registros;
+      renderTabla(registros);
+
+      // contador = activos
+      const activos = registros.filter(r => r.estado === "Activado").length;
+      toggleContador.textContent = String(activos);
+      btnToggleVista.classList.remove("toggle-red");
+      btnToggleVista.classList.add("toggle-green");
+      toggleTexto.textContent = "Asistencia del día";
+    } else {
+      const registros = await cargarPendientesSalida({ agente, local });
+      registrosCache = registros;
+      renderTabla(registros);
+
+      // contador = pendientes
+      toggleContador.textContent = String(registros.length);
+      btnToggleVista.classList.remove("toggle-green");
+      btnToggleVista.classList.add("toggle-red");
+      toggleTexto.textContent = "Marcación de salida pendiente";
+    }
+  } catch (err) {
+    console.error("❌ Error al refrescar vista:", err);
+    const tbody = document.querySelector("#tablaAgentes tbody");
+    tbody.innerHTML = `<tr><td colspan="12">Error cargando registros</td></tr>`;
+  }
+}
+
+btnToggleVista?.addEventListener("click", async () => {
+  modoVista = (modoVista === "DIA") ? "PEND" : "DIA";
+  await refrescarVistaActual();
+});
+
+/* ===========================
+   Confirm modal marcar salida
+=========================== */
+const confirmModal = document.getElementById("confirmModal");
+const btnConfirmNo = document.getElementById("btnConfirmNo");
+const btnConfirmSi = document.getElementById("btnConfirmSi");
+
+function abrirConfirmModal() {
+  confirmModal.classList.remove("hidden");
+}
+function cerrarConfirmModal() {
+  confirmModal.classList.add("hidden");
+  asistenciaIdAConfirmar = null;
+}
+btnConfirmNo?.addEventListener("click", cerrarConfirmModal);
+
+btnConfirmSi?.addEventListener("click", async () => {
+  if (!asistenciaIdAConfirmar) return;
+  try {
+    // Cargar registro para calcular horas_totales
+    const { data: a, error: e1 } = await supabase
+      .from("asistencias")
+      .select("id, fecha_ingreso, hora_ingreso")
+      .eq("id", asistenciaIdAConfirmar)
+      .single();
+    if (e1) throw e1;
+
+    const now = getNowLima();
+    const hora_salida = now.toTimeString().slice(0, 5); // HH:MM
+    const fecha_salida = now.toISOString().split("T")[0];
+
+    // Calcular horas_totales
+    const [hh, mm] = String(a.hora_ingreso).slice(0, 5).split(":").map(Number);
+    const ingresoDate = new Date(
+      new Date(`${a.fecha_ingreso}T00:00:00`).toLocaleString("en-US", {
+        timeZone: "America/Lima",
+      })
+    );
+    ingresoDate.setHours(hh, mm, 0, 0);
+    const horasTotales = (now - ingresoDate) / 1000 / 3600;
+
+    const { error: e2 } = await supabase
+      .from("asistencias")
+      .update({
+        hora_salida,
+        fecha_salida,
+        horas_totales: horasTotales,
+      })
+      .eq("id", asistenciaIdAConfirmar);
+
+    if (e2) throw e2;
+  } catch (err) {
+    console.error("❌ Error marcando salida por admin:", err);
+  } finally {
+    cerrarConfirmModal();
+    await refrescarVistaActual(); // refrescar listado actual (pendientes o día)
+  }
+});
 
 /* ===========================
    Realtime + Fallback polling
@@ -239,17 +457,7 @@ const channel = supabase
   .on(
     "postgres_changes",
     { event: "*", schema: "public", table: "asistencias" },
-    (payload) => {
-      console.log(
-        "🔔 Cambio en asistencias:",
-        payload?.eventType,
-        payload?.new || payload?.old
-      );
-      const agente = document.getElementById("filtroAgente")?.value || "";
-      const local = document.getElementById("filtroLocal")?.value || "";
-      const estado = document.getElementById("filtroEstado")?.value || "";
-      cargarBusquedaAgentes({ agente, local, estado });
-    }
+    () => refrescarVistaActual()
   )
   .subscribe((status) => {
     console.log("📡 Canal realtime asistencias:", status);
@@ -258,10 +466,7 @@ const channel = supabase
 function startAutoRefresh() {
   if (autoRefresher) clearInterval(autoRefresher);
   autoRefresher = setInterval(() => {
-    const agente = document.getElementById("filtroAgente")?.value || "";
-    const local = document.getElementById("filtroLocal")?.value || "";
-    const estado = document.getElementById("filtroEstado")?.value || "";
-    cargarBusquedaAgentes({ agente, local, estado });
+    refrescarVistaActual();
   }, 20000);
 }
 
@@ -278,30 +483,39 @@ function wireFiltros() {
   inpAgente?.addEventListener("input", () => {
     clearTimeout(t);
     t = setTimeout(() => {
-      cargarBusquedaAgentes({
-        agente: inpAgente.value,
-        local: selLocal?.value || "",
-        estado: selEstado?.value || "",
-      });
+      refrescarVistaActual();
     }, 300);
   });
 
-  btn?.addEventListener("click", () => {
-    cargarBusquedaAgentes({
-      agente: inpAgente?.value || "",
-      local: selLocal?.value || "",
-      estado: selEstado?.value || "",
-    });
-  });
+  [selLocal, selEstado].forEach((el) =>
+    el?.addEventListener("change", () => refrescarVistaActual())
+  );
+
+  btn?.addEventListener("click", () => refrescarVistaActual());
 }
 
 /* ===========================
    Init
 =========================== */
-document.addEventListener("DOMContentLoaded", () => {
-  wireFiltros();
-  startAutoRefresh();
-  cargarBusquedaAgentes();
-});
+document.addEventListener("DOMContentLoaded", async () => {
+  try {
+    wireFiltros();
+    startAutoRefresh();
+    modoVista = "DIA"; // por defecto
+    await refrescarVistaActual();
+  } catch (err) {
+    console.error("Error inicializando módulo agentes:", err);
+    const tbody = document.querySelector("#tablaAgentes tbody");
+    tbody.innerHTML = `<tr><td colspan="12">Error cargando registros</td></tr>`;
+  }
 
-// final agentes.js
+  // Lightbox
+  const lightbox = document.getElementById("lightbox");
+  const lightboxImg = document.getElementById("lightboxImg");
+  const lightboxClose = document.getElementById("lightboxClose");
+  lightboxClose.addEventListener("click", () => lightbox.classList.add("hidden"));
+  lightbox.addEventListener("click", (e) => {
+    if (e.target === lightbox) lightbox.classList.add("hidden");
+  });
+
+});
