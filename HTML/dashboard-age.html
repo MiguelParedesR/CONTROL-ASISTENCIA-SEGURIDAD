@@ -56,10 +56,9 @@
     </section>
 
     <!-- Modal de operador de turno -->
-    <div id="modalOperadorTurno" class="modal hidden" role="dialog" aria-modal="true"
-      aria-labelledby="modalOperadorTurnoTitle">
+    <div id="modalOperadorTurno" class="modal hidden">
       <div class="modal-content">
-        <h3 id="modalOperadorTurnoTitle">Selecciona operador de turno</h3>
+        <h3>Selecciona operador de turno</h3>
         <div class="field">
           <label for="operadorTurnoSelect">Operador de control</label>
           <select id="operadorTurnoSelect">
@@ -79,9 +78,9 @@
     </div>
 
     <!-- Modal de salida anticipada -->
-    <div id="modalSalida" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalSalidaTitle">
+    <div id="modalSalida" class="modal hidden">
       <div class="modal-content">
-        <h3 id="modalSalidaTitle">Salida anticipada</h3>
+        <h3>Salida anticipada</h3>
         <div class="field">
           <label for="operadorControl">Operador de control</label>
           <select id="operadorControl">
@@ -104,43 +103,25 @@
       </div>
     </div>
 
-    <!-- NUEVO: Modal de ADVERTENCIA por puesto no programado -->
-    <div id="modalPuestoNoProgramado" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mpnpTitle">
-      <div class="modal-content" style="border: 1px solid #e5e7eb;">
-        <div style="display:flex; align-items:flex-start; gap:12px;">
-          <!-- Triángulo/alerta -->
-          <div aria-hidden="true" style="flex:0 0 auto; margin-top:2px;">
-            <svg width="34" height="34" viewBox="0 0 24 24" fill="#f59e0b" xmlns="http://www.w3.org/2000/svg">
-              <path
-                d="M11.246 3.438c.373-.64 1.135-.64 1.508 0l8.154 14.02c.373.641-.064 1.54-.754 1.54H3.846c-.69 0-1.127-.9-.754-1.54l8.154-14.02zM12 9c-.414 0-.75.336-.75.75v4.5c0 .414.336.75.75.75s.75-.336.75-.75v-4.5c0-.414-.336-.75-.75-.75zm0 8a1 1 0 100-2 1 1 0 000 2z" />
-            </svg>
-          </div>
+    <!-- NUEVO: Modal de puesto NO programado -->
+    <div id="modalPuestoNoProgramado" class="modal hidden">
+      <div class="modal-content">
+        <div class="mpnp-title">
+          <!-- Si deseas un icono SVG, puedes descomentar y pegar un ícono -->
+          <!-- <svg class="mpnp-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 14h-2v-2h2v2zm0-4h-2V6h2v6z"/></svg> -->
+          <h3>Puesto no programado</h3>
+        </div>
 
-          <div style="flex:1 1 auto;">
-            <h3 id="mpnpTitle" style="margin:0 0 6px 0; font-size:1.1rem; color:#111827;">Atención</h3>
-            <p id="mpnpMensaje" style="margin:0; color:#374151; line-height:1.35;">
-              Estás seleccionando un puesto que no se cubre en el presente día o en el presente turno.
-              <br />
-              Por favor selecciona otro puesto.
-            </p>
-            <p style="margin:10px 0 0 0; color:#6b7280; font-size:.95rem;">
-              Si se trata de una activación por solicitud o incremento de operaciones, presiona
-              <strong>Confirmar</strong>.
-            </p>
+        <!-- Texto que rellena JS (no agregar textos fijos aquí para evitar duplicados) -->
+        <div id="mpnpMensaje" class="mpnp-alert"></div>
 
-            <div class="modal-buttons" style="justify-content:flex-end; margin-top:14px;">
-              <button id="btnPuestoReelegir" type="button" class="btn btn-ghost" style="min-width:190px;">
-                Seleccionar otro Puesto
-              </button>
-              <button id="btnPuestoConfirmar" type="button" class="btn btn-primary" style="min-width:150px;">
-                Confirmar
-              </button>
-            </div>
-          </div>
+        <div class="modal-actions">
+          <button id="btnPuestoConfirmar" class="btn btn-confirm" type="button">Confirmar</button>
+          <button id="btnPuestoReelegir" class="btn btn-gray" type="button">Seleccionar otro puesto</button>
         </div>
       </div>
     </div>
-    <!-- FIN NUEVO MODAL -->
+
   </main>
 
   <!-- Fingerprint primero (para que el guard lo use) -->
