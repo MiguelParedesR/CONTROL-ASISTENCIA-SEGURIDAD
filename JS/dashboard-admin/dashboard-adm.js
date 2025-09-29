@@ -73,7 +73,7 @@ function cmp(a, b) {
 }
 
 /* Turno por hora de entrada con ventana -15min (06:45 / 18:45)
-   ⚠️ Corregido: evaluar NOCHE primero para que 18:45–18:59 sea NOCHE. */
+   ⚠️ NOCHE primero (18:45–18:59 debe ser NOCHE). */
 function turnoFromHora(hora) {
   const H = hhmmss(hora);
   if (cmp(H, "18:45:00") >= 0 || cmp(H, "07:00:00") < 0) return "NOCHE";
@@ -227,53 +227,56 @@ async function renderLocales() {
   }
 }
 
-/** Conteo con vista UI y fallback por fecha+hora (reseteo real de turnos) */
+/** Conteo con unión de UI ∪ fallback (evita perder tardanzas) */
 async function contarActivosLocal(localCodigo, key) {
+  const ids = new Set();
+
   // 1) Vista con turno_*_ui
   try {
-    const { count, error } = await supabase
+    const { data, error } = await supabase
       .from("asistencias_dashboard_ui")
-      .select("*", { count: "exact", head: true })
+      .select("id")
       .eq("local", localCodigo)
       .eq("estado", "Activado")
       .eq("turno_codigo_ui", key.codigo)
       .eq("turno_fecha_ui", key.fecha);
     if (error) throw error;
-    return count || 0;
+    (data || []).forEach((r) => ids.add(r.id));
   } catch (e) {
-    console.warn("No se pudo contar activos en vista UI, se usa fallback:", e);
+    console.warn("No se pudo contar en vista UI, seguimos:", e);
   }
 
-  // 2) Fallback exacto por fecha+hora sobre la vista “hoy”
+  // 2) Fallback por fecha+hora exacta
   try {
     if (key.codigo === "DIA") {
-      const { count, error } = await supabase
+      const { data, error } = await supabase
         .from("asistencias_dashboard_hoy")
-        .select("*", { head: true, count: "exact" })
+        .select("id")
         .eq("local", localCodigo)
         .eq("estado", "Activado")
         .eq("fecha", key.fecha)
         .gte("hora_entrada", "06:45:00")
         .lt("hora_entrada", "19:00:00");
       if (error) throw error;
-      return count || 0;
+      (data || []).forEach((r) => ids.add(r.id));
     } else {
       const fechaSiguiente = addDaysISO(key.fecha, 1);
-      const { count, error } = await supabase
+      const { data, error } = await supabase
         .from("asistencias_dashboard_hoy")
-        .select("*", { head: true, count: "exact" })
+        .select("id")
         .eq("local", localCodigo)
         .eq("estado", "Activado")
         .or(
           `and(fecha.eq.${key.fecha},hora_entrada.gte.18:45:00),and(fecha.eq.${fechaSiguiente},hora_entrada.lt.07:00:00)`
         );
       if (error) throw error;
-      return count || 0;
+      (data || []).forEach((r) => ids.add(r.id));
     }
   } catch (e2) {
-    console.warn("Fallback también falló al contar activos:", e2);
-    return 0;
+    console.warn("Fallback al contar activos falló:", e2);
   }
+
+  return ids.size;
 }
 
 /* ===========================
@@ -299,14 +302,14 @@ btnTurnoNoche.addEventListener("click", async () => {
 turnoModalClose.addEventListener("click", cerrarModalTurno);
 
 /* ===========================
-   Agentes por local/turno
+   Agentes por local/turno (UI ∪ fallback)
 =========================== */
 async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
   if (!loc) return;
   const key = turnoElegidoKey(turnoCodigo);
 
-  // 1) Vista UI (filtramos estado aquí y NO volvemos a filtrar por hora si trae turno_codigo_ui)
-  let agentes = null;
+  // 1) Vista UI (estado=Activado)
+  let ui = [];
   try {
     const res = await supabase
       .from("asistencias_dashboard_ui")
@@ -317,50 +320,52 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
       .eq("turno_fecha_ui", key.fecha)
       .order("hora_entrada", { ascending: true });
     if (res.error) throw res.error;
-    agentes = res.data || [];
+    ui = res.data || [];
   } catch (e) {
-    console.warn("No se pudo leer vista UI, se usa fallback:", e);
+    console.warn("No se pudo leer vista UI, seguimos:", e);
   }
 
-  // 2) Fallback exacto por fecha/hora en la vista “hoy”
-  if (!agentes) {
-    try {
-      if (turnoCodigo === "DIA") {
-        const { data, error } = await supabase
-          .from("asistencias_dashboard_hoy")
-          .select("*")
-          .eq("local", loc.codigo)
-          .eq("fecha", key.fecha)
-          .gte("hora_entrada", "06:45:00")
-          .lt("hora_entrada", "19:00:00")
-          .order("hora_entrada", { ascending: true });
-        if (error) throw error;
-        agentes = (data || []).filter((a) => a.estado === "Activado");
-      } else {
-        const fechaSiguiente = addDaysISO(key.fecha, 1);
-        const { data, error } = await supabase
-          .from("asistencias_dashboard_hoy")
-          .select("*")
-          .eq("local", loc.codigo)
-          .or(
-            `and(fecha.eq.${key.fecha},hora_entrada.gte.18:45:00),and(fecha.eq.${fechaSiguiente},hora_entrada.lt.07:00:00)`
-          )
-          .order("hora_entrada", { ascending: true });
-        if (error) throw error;
-        agentes = (data || []).filter((a) => a.estado === "Activado");
-      }
-    } catch (err2) {
-      console.error("Error cargando agentes (fallback):", err2);
-      agentesSection.classList.remove("hidden");
-      agentesTitulo.textContent = `${loc.codigo} — Turno ${labelTurno(turnoCodigo)}`;
-      agentesGrid.innerHTML = `<div class="empty">Error cargando agentes</div>`;
-      badgeFaltan.textContent = `Faltan 0`;
-      return;
+  // 2) Fallback exacto por fecha/hora (incluye puntuales y tardanzas)
+  let fb = [];
+  try {
+    if (turnoCodigo === "DIA") {
+      const { data, error } = await supabase
+        .from("asistencias_dashboard_hoy")
+        .select("*")
+        .eq("local", loc.codigo)
+        .eq("fecha", key.fecha)
+        .gte("hora_entrada", "06:45:00")
+        .lt("hora_entrada", "19:00:00")
+        .order("hora_entrada", { ascending: true });
+      if (error) throw error;
+      fb = (data || []).filter((a) => a.estado === "Activado");
+    } else {
+      const fechaSiguiente = addDaysISO(key.fecha, 1);
+      const { data, error } = await supabase
+        .from("asistencias_dashboard_hoy")
+        .select("*")
+        .eq("local", loc.codigo)
+        .or(
+          `and(fecha.eq.${key.fecha},hora_entrada.gte.18:45:00),and(fecha.eq.${fechaSiguiente},hora_entrada.lt.07:00:00)`
+        )
+        .order("hora_entrada", { ascending: true });
+      if (error) throw error;
+      fb = (data || []).filter((a) => a.estado === "Activado");
     }
+  } catch (err2) {
+    console.warn("Fallback de agentes falló:", err2);
   }
 
-  // Con vista UI NO volvemos a filtrar por dentroTurno (ya viene clasificado)
-  const agentesActivos = agentes;
+  // 3) Unión por id para no perder a nadie (UI ∪ fallback)
+  const map = new Map();
+  for (const r of ui) map.set(r.id, r);
+  for (const r of fb) map.set(r.id, r);
+  const agentesActivos = Array.from(map.values()).sort((a, b) => {
+    const ha = String(a.hora_entrada || "");
+    const hb = String(b.hora_entrada || "");
+    if (ha !== hb) return ha.localeCompare(hb);
+    return String(a.agente || "").localeCompare(String(b.agente || ""));
+  });
 
   /** ===============================
    * Cálculo "Faltan" por PUESTO
@@ -410,10 +415,11 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
     card.className = "agente-card";
     card.innerHTML = `
       <div class="agent-photo" data-foto="${foto || ""}" title="Ver foto">
-        ${foto
-        ? `<img src="${foto}" alt="${a.agente}" />`
-        : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#475569;background:#e2e8f0;border-radius:12px;">${ini}</div>`
-      }
+        ${
+          foto
+            ? `<img src="${foto}" alt="${a.agente}" />`
+            : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#475569;background:#e2e8f0;border-radius:12px;">${ini}</div>`
+        }
       </div>
       <div class="agent-info">
         <h3 class="agent-name">${a.agente || "Desconocido"}</h3>
