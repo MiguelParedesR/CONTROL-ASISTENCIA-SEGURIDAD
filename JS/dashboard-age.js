@@ -1,5 +1,5 @@
 // dashboard-age.js
-import { supabase } from "../config.js";
+import { CFG, supabase } from "../config.js";
 console.log("✅ Supabase cargado en dashboard-age:", supabase);
 
 // 🎉 Toast Notifications
@@ -30,10 +30,16 @@ document.addEventListener("DOMContentLoaded", () => {
   // Modal operador turno (para seleccionar ANTES del ingreso)
   const modalOperadorTurno = document.getElementById("modalOperadorTurno");
   const operadorTurnoSelect = document.getElementById("operadorTurnoSelect");
-  const nuevoOperadorTurnoWrapper = document.getElementById("nuevoOperadorTurnoWrapper");
+  const nuevoOperadorTurnoWrapper = document.getElementById(
+    "nuevoOperadorTurnoWrapper"
+  );
   const nuevoOperadorTurnoInput = document.getElementById("nuevoOperadorTurno");
-  const btnOperadorTurnoConfirmar = document.getElementById("btnOperadorTurnoConfirmar");
-  const btnOperadorTurnoCancelar = document.getElementById("btnOperadorTurnoCancelar");
+  const btnOperadorTurnoConfirmar = document.getElementById(
+    "btnOperadorTurnoConfirmar"
+  );
+  const btnOperadorTurnoCancelar = document.getElementById(
+    "btnOperadorTurnoCancelar"
+  );
   const operadorTurnoBadge = document.getElementById("operadorTurnoBadge");
   const btnElegirOperador = document.getElementById("btnElegirOperador");
 
@@ -58,7 +64,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // ====== BOTÓN CERRAR SESIÓN ======
   (function ensureLogoutButton() {
-    const headerEl = document.querySelector(".header") || document.querySelector("header");
+    const headerEl =
+      document.querySelector(".header") || document.querySelector("header");
     if (!headerEl) return;
 
     // Evitar duplicado si ya existe en el DOM
@@ -101,12 +108,14 @@ document.addEventListener("DOMContentLoaded", () => {
   // ====== FIN BOTÓN CERRAR SESIÓN ======
 
   // Estado
-  let operadorTurno = null;          // operador de turno elegido al ingresar
+  let operadorTurno = null; // operador de turno elegido al ingresar
   let lockedByOpenAsistencia = false; // lock UI cuando hay asistencia abierta
 
   // 🕑 Reloj en tiempo real
   function nowLima() {
-    return new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
+    return new Date(
+      new Date().toLocaleString("en-US", { timeZone: "America/Lima" })
+    );
   }
   function hoyISO_Lima() {
     return nowLima().toISOString().split("T")[0];
@@ -126,31 +135,46 @@ document.addEventListener("DOMContentLoaded", () => {
   // Mostrar input "otro operador" según selección (modal salida anticipada)
   if (operadorSelect) {
     operadorSelect.addEventListener("change", () => {
-      nuevoOperadorInput.classList.toggle("hidden", operadorSelect.value !== "Otro");
+      nuevoOperadorInput.classList.toggle(
+        "hidden",
+        operadorSelect.value !== "Otro"
+      );
     });
   }
   // Mostrar input "otro operador" en modal Operador Turno (antes del ingreso)
   if (operadorTurnoSelect) {
     operadorTurnoSelect.addEventListener("change", () => {
-      nuevoOperadorTurnoWrapper.classList.toggle("hidden", operadorTurnoSelect.value !== "Otro");
+      nuevoOperadorTurnoWrapper.classList.toggle(
+        "hidden",
+        operadorTurnoSelect.value !== "Otro"
+      );
     });
   }
 
   // =========================
   // 📚 Catálogos (cache local)
   // =========================
-  let _locales = [];     // [{id, codigo, nombre}]
-  let _puestos = [];     // [{id, local_id, nombre, activo}]
-  let _turnosBase = [];  // [{id, codigo, hora_inicio, hora_fin}]
+  let _locales = []; // [{id, codigo, nombre}]
+  let _puestos = []; // [{id, local_id, nombre, activo}]
+  let _turnosBase = []; // [{id, codigo, hora_inicio, hora_fin}]
 
   async function cargarCatalogosBasicos() {
     try {
-      const [{ data: locales, error: e1 }, { data: puestos, error: e2 }, { data: turnos, error: e3 }] =
-        await Promise.all([
-          supabase.from("locales").select("id,codigo,nombre").order("codigo", { ascending: true }),
-          supabase.from("puestos_servicio").select("id,local_id,nombre,activo").order("nombre", { ascending: true }),
-          supabase.from("turnos_base").select("id,codigo,hora_inicio,hora_fin"),
-        ]);
+      const [
+        { data: locales, error: e1 },
+        { data: puestos, error: e2 },
+        { data: turnos, error: e3 },
+      ] = await Promise.all([
+        supabase
+          .from("locales")
+          .select("id,codigo,nombre")
+          .order("codigo", { ascending: true }),
+        supabase
+          .from("puestos_servicio")
+          .select("id,local_id,nombre,activo")
+          .order("nombre", { ascending: true }),
+        supabase.from("turnos_base").select("id,codigo,hora_inicio,hora_fin"),
+      ]);
 
       if (e1) throw e1;
       if (e2) throw e2;
@@ -176,7 +200,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (localSelect.dataset.locked === "1") return;
 
     localSelect.innerHTML = `<option value="" disabled selected>Selecciona un local</option>`;
-    _locales.forEach(loc => {
+    _locales.forEach((loc) => {
       const opt = document.createElement("option");
       opt.value = loc.codigo;
       opt.textContent = loc.codigo;
@@ -201,7 +225,8 @@ document.addEventListener("DOMContentLoaded", () => {
         .order("nombre", { ascending: true });
       if (error) throw error;
 
-      selectEl.innerHTML = '<option value="" disabled selected>Selecciona un operador</option>';
+      selectEl.innerHTML =
+        '<option value="" disabled selected>Selecciona un operador</option>';
       if (Array.isArray(data) && data.length) {
         for (const op of data) {
           const option = document.createElement("option");
@@ -226,35 +251,97 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Poblamos operadores para ambos contextos
-  populateOperadores(operadorSelect);       // solo se usa si salida anticipada
-  populateOperadores(operadorTurnoSelect);  // se usa antes del ingreso
+  populateOperadores(operadorSelect); // solo se usa si salida anticipada
+  populateOperadores(operadorTurnoSelect); // se usa antes del ingreso
 
-  // Determinar turno por hora ingreso
+  // =========================
+  // Helpers de tiempo / turno
+  // =========================
   function turnoCodigoPorHora(hora) {
     if (!hora || hora.length < 5) return "DIA";
     const h = hora.slice(0, 5);
-    return (h >= "19:00" || h < "07:00") ? "NOCHE" : "DIA";
+    return h >= "19:00" || h < "07:00" ? "NOCHE" : "DIA";
+  }
+
+  function hmsToSecs(hhmmOrHHMMSS) {
+    if (!hhmmOrHHMMSS || hhmmOrHHMMSS.length < 5) return 0;
+    const [HH, MM, SS] = hhmmOrHHMMSS.split(":");
+    const h = Number(HH) || 0;
+    const m = Number(MM) || 0;
+    const s = Number(SS || 0) || 0;
+    return h * 3600 + m * 60 + s;
+  }
+
+  function addDaysISO(isoDate, delta) {
+    const [y, m, d] = isoDate.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    dt.setUTCDate(dt.getUTCDate() + delta);
+    const y2 = dt.getUTCFullYear();
+    const m2 = String(dt.getUTCMonth() + 1).padStart(2, "0");
+    const d2 = String(dt.getUTCDate()).padStart(2, "0");
+    return `${y2}-${m2}-${d2}`;
+  }
+
+  /**
+   * Clave de turno robusta (fronteras 07:00 / 19:00)
+   * Regla:
+   *  - >=19:00  → NOCHE del mismo día (keyDate = fecha)
+   *  - 18:45–18:59 → NOCHE del mismo día (pre-ventana)
+   *  - 07:00–18:44 → DIA del mismo día
+   *  - 06:45–06:59 → DIA del mismo día (pre-ventana)
+   *  - 00:00–06:44 → NOCHE del día anterior
+   */
+  function buildTurnoKey(fechaISO, horaHHMM) {
+    const s = hmsToSecs(horaHHMM);
+    const DAY_OPEN = 6 * 3600 + 45 * 60; // 06:45:00
+    const DAY_CUT = 7 * 3600; // 07:00:00
+    const NIGHT_OPEN = 18 * 3600 + 45 * 60; // 18:45:00
+    const NIGHT_CUT = 19 * 3600; // 19:00:00
+
+    if (s >= NIGHT_CUT) return `NOCHE-${fechaISO}`; // >=19:00
+    if (s >= NIGHT_OPEN && s < NIGHT_CUT) return `NOCHE-${fechaISO}`; // 18:45..18:59
+    if (s >= DAY_CUT && s < NIGHT_OPEN) return `DIA-${fechaISO}`; // 07:00..18:44
+    if (s >= DAY_OPEN && s < DAY_CUT) return `DIA-${fechaISO}`; // 06:45..06:59
+    const prev = addDaysISO(fechaISO, -1); // 00:00..06:44
+    return `NOCHE-${prev}`;
+  }
+
+  function currentTurnoKeyNow() {
+    const now = nowLima();
+    const fecha = now.toISOString().split("T")[0];
+    const hora = now.toTimeString().slice(0, 5);
+    return buildTurnoKey(fecha, hora);
   }
 
   // Resolver IDs de catálogo
   function getLocalIdByCodigo(codigo) {
-    return _locales.find(l => l.codigo === codigo)?.id || null;
+    return _locales.find((l) => l.codigo === codigo)?.id || null;
   }
   function getPuestoIdByLocalNombre(localCodigo, puestoNombre) {
     const localId = getLocalIdByCodigo(localCodigo);
     if (!localId) return null;
-    return _puestos.find(p => p.local_id === localId && p.nombre === puestoNombre)?.id || null;
+    return (
+      _puestos.find((p) => p.local_id === localId && p.nombre === puestoNombre)
+        ?.id || null
+    );
   }
   function getTurnoBaseId(codigo) {
-    return _turnosBase.find(t => t.codigo === codigo)?.id || null;
+    return _turnosBase.find((t) => t.codigo === codigo)?.id || null;
   }
 
   // Consultar REGLA vigente (puesto + dia_semana + turno)
-  async function obtenerReglaHorario(localCodigo, puestoNombre, horaIngresoHHMM) {
+  async function obtenerReglaHorario(
+    localCodigo,
+    puestoNombre,
+    horaIngresoHHMM
+  ) {
     try {
       const puestoId = getPuestoIdByLocalNombre(localCodigo, puestoNombre);
       if (!puestoId) {
-        console.warn("⚠️ No se encontró puesto_servicio_id para", { localCodigo, puestoNombre });
+        console.warn("⚠️ No se encontró puesto_servicio_id para", {
+          localCodigo,
+          puestoNombre,
+        });
         return null;
       }
       const turnoCodigo = turnoCodigoPorHora(horaIngresoHHMM);
@@ -285,7 +372,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // =============================
-  // 🔽 Cargar puestos por LOCAL (dinámico + bloqueo por turno)
+  // 🔽 Cargar puestos por LOCAL (dinámico + bloqueo solo por "mismo turno key")
   // =============================
   async function cargarPuestosPorLocal(localCodigo) {
     if (!puestoInput) return;
@@ -303,7 +390,9 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       // cache si faltara
       if (!Array.isArray(_locales) || _locales.length === 0) {
-        const { data: locales } = await supabase.from("locales").select("id,codigo");
+        const { data: locales } = await supabase
+          .from("locales")
+          .select("id,codigo");
         _locales = locales || [];
       }
       if (!Array.isArray(_puestos) || _puestos.length === 0) {
@@ -315,43 +404,49 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       // local_id por código
-      const localId = _locales.find(l => l.codigo === localCodigo)?.id;
+      const localId = _locales.find((l) => l.codigo === localCodigo)?.id;
       if (!localId) {
         puestoInput.innerHTML = `<option value="" disabled selected>No se encontró el local</option>`;
         return;
       }
 
-      // Traer TODOS los abiertos de ese local (sin importar fecha), incluimos hora_ingreso p/ calcular turno
+      // Traer TODOS los abiertos de ese local (sin importar fecha) con fecha/hora para armar turnoKey
       const { data: abiertos, error: errOpen } = await supabase
         .from("asistencias")
-        .select("puesto, hora_ingreso")
+        .select("puesto, fecha_ingreso, hora_ingreso")
         .eq("local", localCodigo)
         .is("hora_salida", null);
 
       if (errOpen) throw errOpen;
 
-      // Turno actual (en Lima) y turno de cada abierto por su hora_ingreso
-      const turnoActual = turnoCodigoPorHora(
-        nowLima().toTimeString().slice(0,5)
-      );
+      // Turno KEY actual
+      const turnoKeyActual = currentTurnoKeyNow();
 
+      // Solo ocupados si el abierto pertenece al MISMO turnoKey
       const ocupadasMismoTurno = new Set(
         (abiertos || [])
-          .filter(a => turnoCodigoPorHora((a.hora_ingreso || "").slice(0,5)) === turnoActual)
-          .map(a => a.puesto)
+          .filter((a) => {
+            const fecha = a.fecha_ingreso || hoyISO_Lima();
+            const hora = (a.hora_ingreso || "").slice(0, 5);
+            const key = buildTurnoKey(fecha, hora);
+            return key === turnoKeyActual;
+          })
+          .map((a) => a.puesto)
       );
 
       // Filtrar puestos activos del local
-      const puestosLocal = _puestos.filter(p => p.local_id === localId && p.activo);
+      const puestosLocal = _puestos.filter(
+        (p) => p.local_id === localId && p.activo
+      );
 
       // Rellenar select
       puestoInput.innerHTML = `<option value="" disabled selected>Selecciona un puesto</option>`;
-      puestosLocal.forEach(p => {
+      puestosLocal.forEach((p) => {
         const opt = document.createElement("option");
         const ocupado = ocupadasMismoTurno.has(p.nombre);
         opt.value = p.nombre; // seguimos guardando el nombre en asistencias.puesto
         opt.textContent = ocupado ? `${p.nombre} (OCUPADO)` : p.nombre;
-        if (ocupado) opt.disabled = true; // bloquear ocupados del mismo turno
+        if (ocupado) opt.disabled = true; // bloquear ocupados del mismo turno KEY
         puestoInput.appendChild(opt);
       });
 
@@ -359,8 +454,14 @@ document.addEventListener("DOMContentLoaded", () => {
       puestoInput.disabled = !!lockedByOpenAsistencia;
 
       // Si todos están ocupados para este turno
-      if (puestosLocal.length > 0 && puestosLocal.every(p => ocupadasMismoTurno.has(p.nombre))) {
-        showToast("No hay puestos libres en este local para este turno", "warning");
+      if (
+        puestosLocal.length > 0 &&
+        puestosLocal.every((p) => ocupadasMismoTurno.has(p.nombre))
+      ) {
+        showToast(
+          "No hay puestos libres en este local para este turno",
+          "warning"
+        );
       }
     } catch (e) {
       console.error("❌ Error cargando puestos:", e);
@@ -451,20 +552,37 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   verificarIngreso();
 
-  // ⏰ Validar puntualidad vs 07:00 y 19:00 con tolerancia 15’
+  // ⏰ Validar puntualidad según la regla FINAL (alineada a BBDD):
+  // - Puntual DÍA:    06:45:00–07:00:00
+  // - Tardanza DÍA:   07:00:01–18:44:59
+  // - Puntual NOCHE:  18:45:00–19:00:00
+  // - Tardanza NOCHE: 19:00:01–23:59:59 y 00:00:00–06:44:59 (MADRUGADA = TARDANZA)
   function validarHorario(hora) {
-    const [h, m] = hora.split(":").map(Number);
-    const minutos = h * 60 + m;
-    const ingresoDia = 7 * 60;   // 07:00
-    const ingresoNoche = 19 * 60; // 19:00
-    const tolerancia = 15;
+    if (!hora || hora.length < 5) return "tardanza"; // conservador
+    const s = hmsToSecs(hora);
 
-    if (minutos >= ingresoDia && minutos <= ingresoDia + tolerancia) return "puntual";
-    if (minutos > ingresoDia + tolerancia && minutos < ingresoNoche) return "tardanza";
-    if (minutos >= ingresoNoche && minutos <= ingresoNoche + tolerancia) return "puntual";
-    if (minutos > ingresoNoche + tolerancia || minutos < ingresoDia) return "tardanza";
+    const DAY_OPEN = 6 * 3600 + 45 * 60; // 06:45:00
+    const DAY_CUT = 7 * 3600;            // 07:00:00
+    const NIGHT_OPEN = 18 * 3600 + 45 * 60; // 18:45:00
+    const NIGHT_CUT = 19 * 3600;            // 19:00:00
 
-    return "puntual";
+    // MADRUGADA: 00:00–06:44 → TARDANZA (parte del turno noche pero fuera de ventana)
+    if (s < DAY_OPEN) return "tardanza";
+
+    // Puntual mañana 06:45–07:00
+    if (s >= DAY_OPEN && s <= DAY_CUT) return "puntual";
+
+    // Tardanza después de 07:00:01 hasta 18:44:59
+    if (s > DAY_CUT && s < NIGHT_OPEN) return "tardanza";
+
+    // Puntual noche 18:45–19:00
+    if (s >= NIGHT_OPEN && s <= NIGHT_CUT) return "puntual";
+
+    // Tardanza después de 19:00:01 hasta 23:59:59
+    if (s > NIGHT_CUT) return "tardanza";
+
+    // Fallback
+    return "tardanza";
   }
 
   // 🟢 Registrar ingreso (con pre-chequeos: usuario, ocupación por turno y operador turno)
@@ -475,7 +593,10 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     if (!operadorTurno || !operadorTurno.trim()) {
-      showToast("❌ Selecciona el operador de turno del Centro de Control", "warning");
+      showToast(
+        "❌ Selecciona el operador de turno del Centro de Control",
+        "warning"
+      );
       openOperadorTurnoModal();
       return;
     }
@@ -504,15 +625,15 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       const now = nowLima();
-      const hora_ingreso = now.toTimeString().split(" ")[0].slice(0, 5); // hh:mm
+      const hora_ingreso_full = now.toTimeString().split(" ")[0]; // HH:MM:SS (preciso)
+      const hora_ingreso_hhmm = hora_ingreso_full.slice(0, 5);
       const fecha_ingreso = now.toISOString().split("T")[0];
-      const estado_ingreso = validarHorario(hora_ingreso);
 
-      // PRE-CHEQUEO 2: ocupación por turno
+      // PRE-CHEQUEO 2: ocupación por turno (con turnoKey)
       {
         const { data: abiertos, error: errCheck } = await supabase
           .from("asistencias")
-          .select("puesto, hora_ingreso")
+          .select("puesto, fecha_ingreso, hora_ingreso")
           .eq("local", localSelect.value)
           .is("hora_salida", null);
 
@@ -520,44 +641,68 @@ document.addEventListener("DOMContentLoaded", () => {
           throw errCheck;
         }
 
-        const turnoActual = turnoCodigoPorHora(hora_ingreso);
-        const ocupadoMismoTurno = (abiertos || []).some(a =>
-          a.puesto === puestoInput.value &&
-          turnoCodigoPorHora((a.hora_ingreso || "").slice(0,5)) === turnoActual
-        );
+        const keyActual = buildTurnoKey(fecha_ingreso, hora_ingreso_hhmm);
+        const ocupadoMismoTurno = (abiertos || []).some((a) => {
+          const fecha = a.fecha_ingreso || fecha_ingreso;
+          const hora = (a.hora_ingreso || "").slice(0, 5);
+          const key = buildTurnoKey(fecha, hora);
+          return a.puesto === puestoInput.value && key === keyActual;
+        });
 
         if (ocupadoMismoTurno) {
-          showToast("⚠️ Ese puesto ya está siendo cubierto en este turno.", "warning");
+          showToast(
+            "⚠️ Ese puesto ya está siendo cubierto en este turno.",
+            "warning"
+          );
           await cargarPuestosPorLocal(localSelect.value);
           btnIngreso.disabled = false;
           return;
         }
       }
 
-      // Inserción (guardamos operador_control desde el ingreso)
-      const { error } = await supabase.from("asistencias").insert([{
-        usuario_id: usuario.id,
-        local: localSelect.value,
-        puesto: puestoInput.value,
-        fecha_ingreso,
-        hora_ingreso,
-        estado_ingreso,
-        operador_control: operadorTurno,          // ← operador de turno seleccionado
-        observacion_entrada: observacionInput?.value || null,
-      }]);
+      // Inserción (dejamos que la BBDD calcule estado_ingreso vía trigger set_estado_ingreso_v2)
+      const { data: inserted, error } = await supabase
+        .from("asistencias")
+        .insert([
+          {
+            usuario_id: usuario.id,
+            local: localSelect.value,
+            puesto: puestoInput.value,
+            fecha_ingreso,
+            // Guardar con segundos para que el trigger clasifique exacto
+            hora_ingreso: hora_ingreso_full, // HH:MM:SS
+            operador_control: operadorTurno,
+            observacion_entrada: observacionInput?.value || null,
+          },
+        ])
+        .select("estado_ingreso")
+        .single();
 
       // Conflicto (si tienes unique en DB)
-      if (error && (error.code === "23505" || (error.message || "").includes("duplicate key"))) {
-        showToast("⚠️ Ese puesto fue tomado por otro agente hace instantes.", "warning");
+      if (
+        error &&
+        (error.code === "23505" ||
+          (error.message || "").includes("duplicate key"))
+      ) {
+        showToast(
+          "⚠️ Ese puesto fue tomado por otro agente hace instantes.",
+          "warning"
+        );
         await cargarPuestosPorLocal(localSelect.value);
         btnIngreso.disabled = false;
         return;
       }
       if (error) throw error;
 
-      estado_ingreso === "puntual"
-        ? showToast("✅ Marcación registrada, gracias por tu puntualidad", "success")
-        : showToast("⚠️ Marcación registrada, usted está ingresando tarde", "warning");
+      // Usar estado devuelto por DB; si no viene, calcular localmente como respaldo
+      const estadoFinal =
+        (inserted && inserted.estado_ingreso) || validarHorario(hora_ingreso_full);
+
+      if (estadoFinal === "puntual") {
+        showToast("✅ Marcación registrada, gracias por tu puntualidad", "success");
+      } else {
+        showToast("⚠️ Marcación registrada, usted está ingresando tarde", "warning");
+      }
 
       // Bloquear UI inmediatamente (y permanecer bloqueado tras recarga)
       lockedByOpenAsistencia = true;
@@ -613,7 +758,10 @@ document.addEventListener("DOMContentLoaded", () => {
       // Calcular horas trabajadas desde hora_ingreso
       const [hh, mm] = asistencia.hora_ingreso.split(":").map(Number);
       const ingresoDate = new Date(
-        new Date(`${asistencia.fecha_ingreso}T00:00:00`).toLocaleString("en-US", { timeZone: "America/Lima" })
+        new Date(`${asistencia.fecha_ingreso}T00:00:00`).toLocaleString(
+          "en-US",
+          { timeZone: "America/Lima" }
+        )
       );
       ingresoDate.setHours(hh, mm, 0, 0);
       const horasTotales = (now - ingresoDate) / 1000 / 3600;
@@ -719,7 +867,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const now = nowLima();
     const [hh, mm] = asistencia.hora_ingreso.split(":").map(Number);
     const ingresoDate = new Date(
-      new Date(`${asistencia.fecha_ingreso}T00:00:00`).toLocaleString("en-US", { timeZone: "America/Lima" })
+      new Date(`${asistencia.fecha_ingreso}T00:00:00`).toLocaleString("en-US", {
+        timeZone: "America/Lima",
+      })
     );
     ingresoDate.setHours(hh, mm, 0, 0);
     const horasTotales = (now - ingresoDate) / 1000 / 3600;
@@ -728,12 +878,18 @@ document.addEventListener("DOMContentLoaded", () => {
     let requiereSustento = true;
     let horasProgramadas = 12; // fallback por defecto
     try {
-      const regla = await obtenerReglaHorario(asistencia.local, asistencia.puesto, asistencia.hora_ingreso?.slice(0,5));
+      const regla = await obtenerReglaHorario(
+        asistencia.local,
+        asistencia.puesto,
+        asistencia.hora_ingreso?.slice(0, 5)
+      );
       if (regla) {
         horasProgramadas = Number(regla.horas_programadas) || 12;
         requiereSustento = !!regla.requiere_sustento_anticipada;
       } else {
-        console.warn("⚠️ Sin regla encontrada: se aplica fallback 12h y requiere sustento");
+        console.warn(
+          "⚠️ Sin regla encontrada: se aplica fallback 12h y requiere sustento"
+        );
       }
     } catch (e) {
       console.warn("⚠️ No se pudo leer regla, se aplica fallback 12h:", e);
@@ -769,7 +925,9 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   btnElegirOperador?.addEventListener("click", () => openOperadorTurnoModal());
-  btnOperadorTurnoCancelar?.addEventListener("click", () => closeOperadorTurnoModal());
+  btnOperadorTurnoCancelar?.addEventListener("click", () =>
+    closeOperadorTurnoModal()
+  );
   btnOperadorTurnoConfirmar?.addEventListener("click", () => {
     const sel = operadorTurnoSelect.value;
     if (!sel) {
@@ -809,7 +967,9 @@ document.addEventListener("DOMContentLoaded", () => {
         <small class="hint">Se solicitará al elegir local si aún no lo seleccionaste.</small>
       `;
       // rewire
-      document.getElementById("btnElegirOperador")?.addEventListener("click", () => openOperadorTurnoModal());
+      document
+        .getElementById("btnElegirOperador")
+        ?.addEventListener("click", () => openOperadorTurnoModal());
       return;
     }
 
@@ -823,10 +983,9 @@ document.addEventListener("DOMContentLoaded", () => {
       <span class="pill blue">Operador: ${operadorTurno}</span>
       <button id="btnCambiarOperador" class="btn btn-ghost" type="button" style="margin-left:.5rem;">Cambiar</button>
     `;
-    document.getElementById("btnCambiarOperador")?.addEventListener("click", () => openOperadorTurnoModal());
+    document
+      .getElementById("btnCambiarOperador")
+      ?.addEventListener("click", () => openOperadorTurnoModal());
   }
 });
-
-
 // fin de dashboard-age.js
-

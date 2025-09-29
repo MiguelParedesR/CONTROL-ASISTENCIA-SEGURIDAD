@@ -1,16 +1,24 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Exportar Asistencias - Excel</title>
-  <link rel="stylesheet" href="../../CSS/dashboard-admin/excel.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reportes de Asistencias</title>
+
+  <!-- Estilos -->
+  <link rel="stylesheet" href="../../CSS/dashboard-admin/excel.css" />
 
   <!-- Fingerprint + ruta de bloqueo + guard -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
   <script>window.__DEVICE_BLOCK_URL__ = "../device-block.html";</script>
   <script type="module" src="../../js/guards/device-guard.js"></script>
+
+  <!-- Librerías export -->
+  <script src="https://cdn.jsdelivr.net/npm/exceljs/dist/exceljs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 </head>
+
 <body>
   <!-- Sidebar -->
   <aside class="sidebar" id="sidebar">
@@ -34,31 +42,68 @@
 
     <section class="content-section">
       <h2>📊 Exportar Asistencias a Excel</h2>
-      <div class="filters">
-        <label>Agente:</label>
-        <input type="text" id="filterAgente" placeholder="Nombre o DNI">
 
-        <label>Mes:</label>
-        <input type="month" id="filterMes">
+      <!-- Filtros en una sola fila -->
+      <div class="filters filters--row">
+        <div class="filter-item">
+          <label for="filterAgente">Agente</label>
+          <input type="text" id="filterAgente" placeholder="Nombre o DNI" />
+        </div>
 
-        <label>Día:</label>
-        <input type="date" id="filterDia">
+        <div class="filter-item">
+          <label for="filterLocal">Local</label>
+          <select id="filterLocal">
+            <option value="">Todos</option>
+            <option value="TPP1">TPP1</option>
+            <option value="TPP2">TPP2</option>
+            <option value="TPP3">TPP3</option>
+            <option value="TPP4">TPP4</option>
+            <option value="ANEXO">ANEXO</option>
+          </select>
+        </div>
 
-        <label>Local:</label>
-        <select id="filterLocal">
-          <option value="">Todos</option>
-          <option value="TPP1">TPP1</option>
-          <option value="TPP2">TPP2</option>
-          <option value="TPP3">TPP3</option>
-          <option value="TPP4">TPP4</option>
-        </select>
+        <!-- Dropdown select-like para Puntualidad -->
+        <div class="filter-item">
+          <label>Puntualidad</label>
+          <div class="selectlike" id="tipoSelectlike" tabindex="0">
+            <button type="button" class="selectlike-toggle" id="tipoToggle">
+              <span id="tipoSummary">Todos</span>
+              <span class="selectlike-arrow">▾</span>
+            </button>
+            <div class="selectlike-panel" id="tipoPanel">
+              <div class="selectlike-option">
+                <input type="radio" name="tipoRad" id="tipoTodos" value="" checked>
+                <label for="tipoTodos">Todos</label>
+              </div>
+              <div class="selectlike-option">
+                <input type="radio" name="tipoRad" id="tipoPuntual" value="puntual">
+                <label for="tipoPuntual">Puntual</label>
+              </div>
+              <div class="selectlike-option">
+                <input type="radio" name="tipoRad" id="tipoTardanza" value="tardanza">
+                <label for="tipoTardanza">Tardanza</label>
+              </div>
+              <div class="selectlike-option">
+                <input type="radio" name="tipoRad" id="tipoFalto" value="falto">
+                <label for="tipoFalto">Falto</label>
+              </div>
+            </div>
+          </div>
+        </div>
 
-        <label>Rango de Fechas:</label>
-        <input type="date" id="filterDesde"> a
-        <input type="date" id="filterHasta">
+        <div class="filter-item filter-range">
+          <label>Rango</label>
+          <div class="range-inline">
+            <input type="date" id="filterDesde" />
+            <span class="range-sep">→</span>
+            <input type="date" id="filterHasta" />
+          </div>
+        </div>
 
-        <button id="btnBuscar">🔍 Buscar</button>
-        <button id="btnExportar">⬇ Exportar Excel</button>
+        <div class="filter-actions">
+          <button id="btnBuscar" class="btn btn-primary btn-compact">🔍 Buscar</button>
+          <button id="btnExportar" class="btn btn-success btn-compact">⬇ Exportar Excel</button>
+        </div>
       </div>
 
       <table id="tablaExcel">
@@ -68,11 +113,12 @@
             <th>DNI</th>
             <th>Empresa</th>
             <th>Local</th>
+            <th>Turno</th>
             <th>Puesto</th>
-            <th>Fecha Ingreso</th>
+            <th>Fecha</th>
             <th>Hora Entrada</th>
             <th>Hora Salida</th>
-            <th>Estado</th>
+            <th>Puntualidad</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -81,6 +127,6 @@
   </div>
 
   <script type="module" src="../../JS/dashboard-admin/excel.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
 </body>
+
 </html>

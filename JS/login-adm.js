@@ -1,7 +1,7 @@
 // LOGIN-ADM.JS
 
 // Inicializar Supabase
-import { supabase } from "../config.js";
+import { CFG, supabase } from "../config.js";
 
 // Referencias DOM
 const form = document.getElementById("formLoginAdm");
@@ -43,7 +43,6 @@ form.addEventListener("submit", async (e) => {
     // Login exitoso
     localStorage.setItem("admin", JSON.stringify(data));
     window.location.href = "../HTML/dashboard-admin/dashboard-adm.html";
-
   } catch (err) {
     console.error(err);
     msgEl.textContent = "❌ Error al iniciar sesión";

@@ -181,16 +181,10 @@ button:hover:not(:disabled) {
 }
 
 /* Botones por ID (mantengo tus IDs) */
-#btnValidar {
-  background: var(--primary);
-  color: white;
-}
+#btnValidar { background: var(--primary); color: white; }
 #btnValidar:hover{ background: var(--primary-dark); }
 
-#btnIngresar {
-  background: var(--success);
-  color: white;
-}
+#btnIngresar { background: var(--success); color: white; }
 #btnIngresar:hover{ background: var(--success-dark); }
 
 #btnIngresarPin {
@@ -233,24 +227,19 @@ button:hover:not(:disabled) {
 /* =========
    Utilidades
 =========== */
-.hidden {
-  display: none !important;
-}
+.hidden { display: none !important; }
 
 .registro-link {
   margin-top: 1rem;
   font-size: 0.9rem;
   color: var(--muted);
 }
-
 .registro-link a{
   color: var(--primary);
   text-decoration: none;
   font-weight: 600;
 }
-.registro-link a:hover{
-  text-decoration: underline;
-}
+.registro-link a:hover{ text-decoration: underline; }
 
 /* mensajes de error/success si los usas como bloques */
 .alert{
@@ -268,4 +257,99 @@ button:hover:not(:disabled) {
   background: #e6f9ef;
   color: #17643b;
   border: 1px solid #c9f1db;
+}
+
+/* =========
+   Modal de cámara (login) — VERSIÓN ÚNICA Y CENTRADA
+=========== */
+
+/* overlay a pantalla completa */
+.cam-backdrop{
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  /* usar svh si está disponible, con fallback a vh */
+  min-height: 100vh;
+  height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: rgba(0,0,0,.55);
+  z-index: 2147483647; /* por encima de todo */
+}
+
+/* tarjeta del modal */
+.cam-dialog{
+  position: relative;
+  background: #fff;
+  width: min(420px, 94vw);
+  max-height: 92svh;
+  border-radius: 14px;
+  padding: 12px;
+  display: grid;
+  gap: .5rem;
+  text-align: center;
+  box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  overflow: hidden;
+}
+
+/* contenedor del video (para posicionar guía y contador sobre el mismo) */
+.cam-video-wrap{
+  position: relative;
+  width: 100%;
+}
+
+/* video ocupa todo el ancho disponible */
+#camVideoLogin{
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 10px;
+  background: #000;
+}
+
+/* aro guía centrado sobre el video */
+.face-guide{
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 220px;
+  height: 220px;
+  border-radius: 999px;
+  border: 2px dashed rgba(255,255,255,0.95);
+  box-shadow: 0 0 0 0 rgba(46,204,113,0);
+  pointer-events: none;
+  z-index: 2;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+/* globo del 3-2-1, centrado sobre el video */
+#countdownBubble{
+  position: absolute;
+  left: 50%;
+  top: calc(50% - 130px);
+  transform: translate(-50%, -50%);
+  font-size: 2.2rem;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0,0,0,.5);
+  z-index: 3;
+  display: none;
+}
+
+/* acciones */
+.cam-actions{ display: flex; gap:.5rem; justify-content: center; }
+
+.cam-hint{ font-size: .9rem; color: #333; }
+
+/* tamaños responsivos del aro en móviles angostos */
+@media (max-width: 380px){
+  .face-guide{ width: 200px; height: 200px; }
+  #countdownBubble{ top: calc(50% - 120px); }
+}
+@media (max-width: 330px){
+  .face-guide{ width: 180px; height: 180px; }
+  #countdownBubble{ top: calc(50% - 110px); }
 }

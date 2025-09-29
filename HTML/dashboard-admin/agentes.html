@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Panel de Agentes</title>
   <link rel="stylesheet" href="../../CSS/dashboard-admin/agentes.css">
 
@@ -12,7 +13,49 @@
   <script>window.__DEVICE_BLOCK_URL__ = "../device-block.html";</script>
   <!-- Guard -->
   <script type="module" src="../../js/guards/device-guard.js"></script>
+
+  <!-- Estilos puntuales para el botón toggle y modal -->
+  <style>
+    .toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px;
+    }
+    .toggle-btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-weight: 800; border: none; border-radius: 10px; cursor: pointer;
+      padding: .6rem .9rem; font-size: .95rem;
+      box-shadow: 0 4px 10px rgba(0,0,0,.08);
+    }
+    .toggle-green { background: #22c55e; color: #fff; }
+    .toggle-red   { background: #ef4444; color: #fff; }
+    .toggle-badge {
+      background: rgba(255,255,255,.22); padding: 2px 8px; border-radius: 999px; font-size: .85rem;
+    }
+
+    /* Modal de confirmación */
+    .confirm-modal.hidden { display: none; }
+    .confirm-modal {
+      position: fixed; inset: 0; background: rgba(2,10,40,.65);
+      display: flex; align-items: center; justify-content: center; z-index: 1200;
+    }
+    .confirm-card {
+      width: 95%; max-width: 420px; background: #fff; border-radius: 14px;
+      border: 1px solid #e5e7eb; box-shadow: 0 20px 60px rgba(2,10,40,.4);
+      padding: 16px;
+    }
+    .confirm-card h3 { margin: 0 0 6px 0; font-size: 1.05rem; }
+    .confirm-text { color: #6b7280; margin-bottom: 14px; }
+    .confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
+    .btn-outline {
+      border: 1px solid #e5e7eb; background: #fff; color: #111827; border-radius: 10px;
+      padding: .55rem .9rem; cursor: pointer; font-weight: 700;
+    }
+    .btn-danger {
+      border: none; background: #ef4444; color: #fff; border-radius: 10px;
+      padding: .55rem .9rem; cursor: pointer; font-weight: 800;
+    }
+  </style>
 </head>
+
 <body>
   <!-- Sidebar -->
   <aside class="sidebar" id="sidebar">
@@ -36,7 +79,13 @@
     </header>
 
     <section class="content-section">
-      <h2>📋 Registro de Agentes - Asistencia del día</h2>
+      <div class="toolbar">
+        <h2 id="tituloVista">📋 Registro de Agentes - Asistencia del día</h2>
+        <button id="btnToggleVista" class="toggle-btn toggle-green" type="button" title="Cambiar vista">
+          <span id="toggleTexto">Asistencia del día</span>
+          <span class="toggle-badge" id="toggleContador">0</span>
+        </button>
+      </div>
 
       <!-- Filtros -->
       <div class="filters">
@@ -60,7 +109,7 @@
       <div class="tabla-container">
         <table id="tablaAgentes">
           <thead>
-            <tr>
+            <tr id="theadRow">
               <th>N°</th>
               <th>Fecha</th>
               <th>Agente</th>
@@ -76,7 +125,9 @@
             </tr>
           </thead>
           <tbody>
-            <tr><td colspan="12">Cargando registros...</td></tr>
+            <tr>
+              <td colspan="12">Cargando registros...</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -87,6 +138,18 @@
   <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Foto del agente">
     <span class="lightbox-close" id="lightboxClose" aria-label="Cerrar">&times;</span>
     <img class="lightbox-image" id="lightboxImg" src="" alt="Foto del agente" />
+  </div>
+
+  <!-- Modal de confirmación marcar salida -->
+  <div id="confirmModal" class="confirm-modal hidden" role="dialog" aria-modal="true" aria-label="Confirmar acción">
+    <div class="confirm-card">
+      <h3>Confirmar acción</h3>
+      <p class="confirm-text">¿Estás seguro de marcar la salida?</p>
+      <div class="confirm-actions">
+        <button id="btnConfirmNo" class="btn-outline" type="button">No</button>
+        <button id="btnConfirmSi" class="btn-danger" type="button">Sí, marcar salida</button>
+      </div>
+    </div>
   </div>
 
   <!-- Scripts -->
@@ -102,4 +165,5 @@
   <!-- IMPORTANTE: respetar mayúsculas en la ruta /JS/ -->
   <script type="module" src="../../JS/dashboard-admin/agentes.js"></script>
 </body>
+
 </html>
