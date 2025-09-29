@@ -72,11 +72,12 @@ function cmp(a, b) {
   return A < B ? -1 : 1;
 }
 
-/* Turno por hora de entrada con ventana -15min (06:45 / 18:45) */
+/* Turno por hora de entrada con ventana -15min (06:45 / 18:45)
+   ⚠️ Corregido: evaluar NOCHE primero para que 18:45–18:59 sea NOCHE. */
 function turnoFromHora(hora) {
   const H = hhmmss(hora);
-  if (cmp(H, "06:45:00") >= 0 && cmp(H, "19:00:00") < 0) return "DIA";
   if (cmp(H, "18:45:00") >= 0 || cmp(H, "07:00:00") < 0) return "NOCHE";
+  if (cmp(H, "06:45:00") >= 0 && cmp(H, "19:00:00") < 0) return "DIA";
   return null;
 }
 

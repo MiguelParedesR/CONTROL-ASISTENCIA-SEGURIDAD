@@ -96,10 +96,11 @@ function cmp(a, b) {
   if (A === B) return 0;
   return A < B ? -1 : 1;
 }
+/** ⚠️ Corregido: evaluar NOCHE primero (cubre 18:45–18:59 y 00:00–06:59) */
 function turnoFromHora(hora) {
   const H = hhmmss(hora);
-  if (cmp(H, "06:45:00") >= 0 && cmp(H, "19:00:00") < 0) return "DIA";
   if (cmp(H, "18:45:00") >= 0 || cmp(H, "07:00:00") < 0) return "NOCHE";
+  if (cmp(H, "06:45:00") >= 0 && cmp(H, "19:00:00") < 0) return "DIA";
   return null;
 }
 function esTardanzaPolitica(horaEntrada) {
