@@ -231,7 +231,7 @@ async function contarActivosLocal(localCodigo, key) {
   // 1) Vista con turno_*_ui
   try {
     const { count, error } = await supabase
-      .from("asistencias_dashboard_ui")                      // <- cambio aquí
+      .from("asistencias_dashboard_ui")
       .select("*", { count: "exact", head: true })
       .eq("local", localCodigo)
       .eq("estado", "Activado")
@@ -304,13 +304,14 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
   if (!loc) return;
   const key = turnoElegidoKey(turnoCodigo);
 
-  // 1) Vista UI
+  // 1) Vista UI (filtramos estado aquí y NO volvemos a filtrar por hora si trae turno_codigo_ui)
   let agentes = null;
   try {
     const res = await supabase
-      .from("asistencias_dashboard_ui")                      // <- cambio aquí
+      .from("asistencias_dashboard_ui")
       .select("*")
       .eq("local", loc.codigo)
+      .eq("estado", "Activado")
       .eq("turno_codigo_ui", key.codigo)
       .eq("turno_fecha_ui", key.fecha)
       .order("hora_entrada", { ascending: true });
@@ -320,7 +321,7 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
     console.warn("No se pudo leer vista UI, se usa fallback:", e);
   }
 
-  // 2) Fallback exacto por fecha+hora en la vista “hoy”
+  // 2) Fallback exacto por fecha/hora en la vista “hoy”
   if (!agentes) {
     try {
       if (turnoCodigo === "DIA") {
@@ -333,7 +334,7 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
           .lt("hora_entrada", "19:00:00")
           .order("hora_entrada", { ascending: true });
         if (error) throw error;
-        agentes = data || [];
+        agentes = (data || []).filter((a) => a.estado === "Activado");
       } else {
         const fechaSiguiente = addDaysISO(key.fecha, 1);
         const { data, error } = await supabase
@@ -345,7 +346,7 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
           )
           .order("hora_entrada", { ascending: true });
         if (error) throw error;
-        agentes = data || [];
+        agentes = (data || []).filter((a) => a.estado === "Activado");
       }
     } catch (err2) {
       console.error("Error cargando agentes (fallback):", err2);
@@ -357,10 +358,8 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
     }
   }
 
-  // Solo ACTIVOS (si vino de la vista UI ya está bien, si vino del fallback filtramos por horas)
-  const agentesActivos = agentes.filter(
-    (a) => a.estado === "Activado" && (a.turno_codigo_ui ? true : dentroTurno(a.hora_entrada, turnoCodigo))
-  );
+  // Con vista UI NO volvemos a filtrar por dentroTurno (ya viene clasificado)
+  const agentesActivos = agentes;
 
   /** ===============================
    * Cálculo "Faltan" por PUESTO
