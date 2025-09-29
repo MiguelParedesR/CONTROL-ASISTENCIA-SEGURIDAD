@@ -30,16 +30,10 @@ document.addEventListener("DOMContentLoaded", () => {
   // Modal operador turno (para seleccionar ANTES del ingreso)
   const modalOperadorTurno = document.getElementById("modalOperadorTurno");
   const operadorTurnoSelect = document.getElementById("operadorTurnoSelect");
-  const nuevoOperadorTurnoWrapper = document.getElementById(
-    "nuevoOperadorTurnoWrapper"
-  );
+  const nuevoOperadorTurnoWrapper = document.getElementById("nuevoOperadorTurnoWrapper");
   const nuevoOperadorTurnoInput = document.getElementById("nuevoOperadorTurno");
-  const btnOperadorTurnoConfirmar = document.getElementById(
-    "btnOperadorTurnoConfirmar"
-  );
-  const btnOperadorTurnoCancelar = document.getElementById(
-    "btnOperadorTurnoCancelar"
-  );
+  const btnOperadorTurnoConfirmar = document.getElementById("btnOperadorTurnoConfirmar");
+  const btnOperadorTurnoCancelar = document.getElementById("btnOperadorTurnoCancelar");
   const operadorTurnoBadge = document.getElementById("operadorTurnoBadge");
   const btnElegirOperador = document.getElementById("btnElegirOperador");
 
@@ -317,7 +311,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function turnoInfoFor(hhmm) {
     const fecha = hoyISO_Lima();
-    const key = buildTurnoKey(fecha, hhmm || nowLima().toTimeString().slice(0,5));
+    const key = buildTurnoKey(fecha, hhmm || nowLima().toTimeString().slice(0, 5));
     return parseTurnoKey(key);
   }
   function turnoLabelByCodigo(codigo) {
@@ -362,10 +356,7 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const puestoId = getPuestoIdByLocalNombre(localCodigo, puestoNombre);
       if (!puestoId) {
-        console.warn("⚠️ No se encontró puesto_servicio_id para", {
-          localCodigo,
-          puestoNombre,
-        });
+        console.warn("⚠️ No se encontró puesto_servicio_id para", { localCodigo, puestoNombre });
         return null;
       }
       const turnoCodigo = turnoCodigoPorHora(horaIngresoHHMM);
@@ -472,10 +463,7 @@ document.addEventListener("DOMContentLoaded", () => {
         puestosLocal.length > 0 &&
         puestosLocal.every((p) => ocupadasMismoTurno.has(p.nombre))
       ) {
-        showToast(
-          "No hay puestos libres en este local para este turno",
-          "warning"
-        );
+        showToast("No hay puestos libres en este local para este turno", "warning");
       }
     } catch (e) {
       console.error("❌ Error cargando puestos:", e);
@@ -591,16 +579,20 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!modalPuestoNP) return;
 
     // ✅ Usar el DÍA y la FECHA CLAVE del turno (no el día calendario actual)
-    const info = turnoInfoFor(hhmm || nowLima().toTimeString().slice(0,5));
+    const info = turnoInfoFor(hhmm || nowLima().toTimeString().slice(0, 5));
     const diaCorrecto = dowNameFromISO_Lima(info.fecha);
     const turnoLbl = turnoLabelByCodigo(info.codigo);
 
-    const msg = `Estás seleccionando el puesto <strong>${puestoNombre}</strong> en <strong>${localCodigo}</strong>, que no se cubre el <strong>${diaCorrecto}</strong> (Turno <strong>${turnoLbl}</strong>).<br/>` +
-                `Por favor selecciona otro puesto.<br/>` +
-                `<em>Si se trata de una activación por solicitud o incremento de operaciones, presiona “Confirmar”.</em>`;
+    const msg = `
+      <div class="mpnp-alert">
+        <p>Estás seleccionando el puesto <strong>${puestoNombre}</strong> en <strong>${localCodigo}</strong>, que no se cubre el <strong>${diaCorrecto}</strong> (Turno <strong>${turnoLbl}</strong>).</p>
+        <p>Por favor selecciona otro puesto.</p>
+        <p><em>Si se trata de una activación por solicitud o incremento de operaciones, presiona “Confirmar”.</em></p>
+      </div>
+    `;
     mpnpMensaje.innerHTML = msg;
 
-    // estilos de botones (verde / plomo)
+    // estilos de botones (verde / plomo) — temporal, luego lo pasamos a CSS (paso 3/3)
     if (btnPuestoConfirmar) {
       btnPuestoConfirmar.style.backgroundColor = "#22c55e"; // verde
       btnPuestoConfirmar.style.color = "#fff";
@@ -672,10 +664,7 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     if (!operadorTurno || !operadorTurno.trim()) {
-      showToast(
-        "❌ Selecciona el operador de turno del Centro de Control",
-        "warning"
-      );
+      showToast("❌ Selecciona el operador de turno del Centro de Control", "warning");
       openOperadorTurnoModal();
       return;
     }
@@ -740,10 +729,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
 
         if (ocupadoMismoTurno) {
-          showToast(
-            "⚠️ Ese puesto ya está siendo cubierto en este turno.",
-            "warning"
-          );
+          showToast("⚠️ Ese puesto ya está siendo cubierto en este turno.", "warning");
           await cargarPuestosPorLocal(localSelect.value);
           btnIngreso.disabled = false;
           return;
@@ -771,10 +757,7 @@ document.addEventListener("DOMContentLoaded", () => {
         (error.code === "23505" ||
           (error.message || "").includes("duplicate key"))
       ) {
-        showToast(
-          "⚠️ Ese puesto fue tomado por otro agente hace instantes.",
-          "warning"
-        );
+        showToast("⚠️ Ese puesto fue tomado por otro agente hace instantes.", "warning");
         await cargarPuestosPorLocal(localSelect.value);
         btnIngreso.disabled = false;
         return;
@@ -965,9 +948,7 @@ document.addEventListener("DOMContentLoaded", () => {
         horasProgramadas = Number(regla.horas_programadas) || 12;
         requiereSustento = !!regla.requiere_sustento_anticipada;
       } else {
-        console.warn(
-          "⚠️ Sin regla encontrada: se aplica fallback 12h y requiere sustento"
-        );
+        console.warn("⚠️ Sin regla encontrada: se aplica fallback 12h y requiere sustento");
       }
     } catch (e) {
       console.warn("⚠️ No se pudo leer regla, se aplica fallback 12h:", e);
@@ -1003,9 +984,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   btnElegirOperador?.addEventListener("click", () => openOperadorTurnoModal());
-  btnOperadorTurnoCancelar?.addEventListener("click", () =>
-    closeOperadorTurnoModal()
-  );
+  btnOperadorTurnoCancelar?.addEventListener("click", () => closeOperadorTurnoModal());
   btnOperadorTurnoConfirmar?.addEventListener("click", () => {
     const sel = operadorTurnoSelect.value;
     if (!sel) {
@@ -1043,9 +1022,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <button id="btnElegirOperador" class="btn btn-secondary" type="button">Seleccionar operador</button>
         <small class="hint">Se solicitará al elegir local si aún no lo seleccionaste.</small>
       `;
-      document
-        .getElementById("btnElegirOperador")
-        ?.addEventListener("click", () => openOperadorTurnoModal());
+      document.getElementById("btnElegirOperador")?.addEventListener("click", () => openOperadorTurnoModal());
       return;
     }
 
@@ -1058,9 +1035,8 @@ document.addEventListener("DOMContentLoaded", () => {
       <span class="pill blue">Operador: ${operadorTurno}</span>
       <button id="btnCambiarOperador" class="btn btn-ghost" type="button" style="margin-left:.5rem;">Cambiar</button>
     `;
-    document
-      .getElementById("btnCambiarOperador")
-      ?.addEventListener("click", () => openOperadorTurnoModal());
+    document.getElementById("btnCambiarOperador")?.addEventListener("click", () => openOperadorTurnoModal());
   }
 });
 // fin de dashboard-age.js
+// dashboard-age.js
