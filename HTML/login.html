@@ -3,10 +3,16 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Control de Asistencia - Login</title>
-  <link rel="stylesheet" href="../css/login.css">
+
+  <!-- PWA -->
   <meta name="theme-color" content="#2c5364">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+
+  <!-- Estilos -->
+  <link rel="stylesheet" href="../css/login.css">
 </head>
 
 <body>
@@ -26,5 +32,24 @@
   <script type="module" src="../js/guards/device-guard.js"></script>
   <!-- Tu JS -->
   <script type="module" src="../js/login.js"></script>
+
+  <!-- Registro del Service Worker (scope: /HTML) -->
+  <script>
+    (function () {
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js', { scope: './' })
+            .then(reg => {
+              console.log('🛰️ SW registrado (HTML/login):', reg.scope);
+            })
+            .catch(err => {
+              console.warn('SW no se pudo registrar:', err);
+            });
+        });
+      }
+    })();
+  </script>
 </body>
+
 </html>
+<!-- login.html -->
