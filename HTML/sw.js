@@ -13,7 +13,7 @@ const PRECACHE_URLS = [
     // Estilos y scripts más usados (ajusta si cambian rutas/nombres)
     '/CSS/dashboard-age.css',
     '/JS/dashboard-age.js',
-    '/config.js',
+    './config.js',
 
     // Manifest e íconos
     '/HTML/manifest.webmanifest',
