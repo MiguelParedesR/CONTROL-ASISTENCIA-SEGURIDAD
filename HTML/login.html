@@ -38,7 +38,7 @@
     (function () {
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js', { scope: './' })
+          navigator.serviceWorker.register('/HTML/sw.js', { scope: '/HTML/' })
             .then(reg => {
               console.log('🛰️ SW registrado (HTML/login):', reg.scope);
             })
