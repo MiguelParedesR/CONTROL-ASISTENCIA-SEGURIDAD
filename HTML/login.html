@@ -32,23 +32,6 @@
   <script type="module" src="../js/guards/device-guard.js"></script>
   <!-- Tu JS -->
   <script type="module" src="../js/login.js"></script>
-
-  <!-- Registro del Service Worker (scope: /HTML) -->
-  <script>
-    (function () {
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', function () {
-          navigator.serviceWorker.register('/HTML/sw.js', { scope: '/HTML/' })
-            .then(reg => {
-              console.log('🛰️ SW registrado (HTML/login):', reg.scope);
-            })
-            .catch(err => {
-              console.warn('SW no se pudo registrar:', err);
-            });
-        });
-      }
-    })();
-  </script>
 </body>
 
 </html>
