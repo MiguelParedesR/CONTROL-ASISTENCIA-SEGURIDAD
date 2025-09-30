@@ -3,9 +3,18 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Marcación de Asistencia</title>
+
+  <!-- PWA -->
+  <meta name="theme-color" content="#0056b3" />
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+
+  <!-- Estilos -->
   <link rel="stylesheet" href="../CSS/dashboard-age.css">
+
+  <!-- Config global (Supabase, CFG) -->
   <script type="module" src="../config.js"></script>
 </head>
 
@@ -103,18 +112,14 @@
       </div>
     </div>
 
-    <!-- NUEVO: Modal de puesto NO programado -->
+    <!-- Modal de puesto NO programado -->
     <div id="modalPuestoNoProgramado" class="modal hidden">
       <div class="modal-content">
         <div class="mpnp-title">
-          <!-- Si deseas un icono SVG, puedes descomentar y pegar un ícono -->
-          <!-- <svg class="mpnp-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 14h-2v-2h2v2zm0-4h-2V6h2v6z"/></svg> -->
           <h3>Puesto no programado</h3>
         </div>
-
-        <!-- Texto que rellena JS (no agregar textos fijos aquí para evitar duplicados) -->
+        <!-- El mensaje lo inyecta JS (evita duplicados) -->
         <div id="mpnpMensaje" class="mpnp-alert"></div>
-
         <div class="modal-actions">
           <button id="btnPuestoConfirmar" class="btn btn-confirm" type="button">Confirmar</button>
           <button id="btnPuestoReelegir" class="btn btn-gray" type="button">Seleccionar otro puesto</button>
@@ -130,7 +135,25 @@
   <script type="module" src="../js/guards/device-guard.js"></script>
   <!-- Tu JS -->
   <script type="module" src="../JS/dashboard-age.js"></script>
+
+  <!-- Registro del Service Worker (scope: /HTML) -->
+  <script>
+    (function () {
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js', { scope: './' })
+            .then(reg => {
+              console.log('🛰️ SW registrado (HTML):', reg.scope);
+            })
+            .catch(err => {
+              console.warn('SW no se pudo registrar:', err);
+            });
+        });
+      }
+    })();
+  </script>
 </body>
 
 </html>
-
+<!-- dashboard-age.html -->
+<!-- Fin dashboard-age.html -->
