@@ -11,15 +11,11 @@ const DEBUG = new URLSearchParams(location.search).has("debug");
 function dlog(...a) { if (DEBUG) console.log("[GUARD]", ...a); }
 
 (async () => {
-  // Importamos Supabase aquí para mantener el guard encapsulado
   const { supabase } = await import("../../config.js");
-
-  // Rutas (se adapta a /HTML/ y subcarpetas tipo /dashboard-admin/)
-  const here = window.location.pathname;           // p.ej. /HTML/login.html  /HTML/dashboard-admin/agentes.html
+  const here = window.location.pathname;
   const inAdmin = /\/dashboard-admin\//i.test(here);
   const BLOCK_PATH = inAdmin ? "../device-block.html" : "./device-block.html";
 
-  // ---------- Helpers ----------
   function uuidv4() {
     return crypto.randomUUID
       ? crypto.randomUUID()
@@ -54,15 +50,9 @@ function dlog(...a) { if (DEBUG) console.log("[GUARD]", ...a); }
     }
   }
 
-  function readLocalToken() {
-    try { return localStorage.getItem("device_token") || null; } catch { return null; }
-  }
-  function saveLocalToken(token) {
-    try { if (token) localStorage.setItem("device_token", token); } catch { }
-  }
-  function clearLocalToken() {
-    try { localStorage.removeItem("device_token"); } catch { }
-  }
+  function readLocalToken() { try { return localStorage.getItem("device_token") || null; } catch { return null; } }
+  function saveLocalToken(token) { try { if (token) localStorage.setItem("device_token", token); } catch { } }
+  function clearLocalToken() { try { localStorage.removeItem("device_token"); } catch { } }
 
   function goBlock(params = {}) {
     const url = new URL(BLOCK_PATH, window.location.href);
@@ -89,7 +79,7 @@ function dlog(...a) { if (DEBUG) console.log("[GUARD]", ...a); }
       .eq("device_id", fp)
       .eq("activo", true)
       .maybeSingle();
-    if (error) return false;           // conservador
+    if (error) return false;
     return !!data;
   }
 
@@ -122,7 +112,7 @@ function dlog(...a) { if (DEBUG) console.log("[GUARD]", ...a); }
     } catch { }
   }
 
-  // Si estamos en la página de bloqueo, solo imprime el ID (si hay slot)
+  // Página de bloqueo: solo imprime ID si corresponde
   if (here.endsWith("/device-block.html") || here.endsWith("device-block.html")) {
     try {
       const qs = new URLSearchParams(location.search).get("did");
@@ -138,77 +128,61 @@ function dlog(...a) { if (DEBUG) console.log("[GUARD]", ...a); }
     return;
   }
 
-  // ---------- Flujo principal ----------
   try {
     const online = navigator.onLine !== false;
     const localToken = readLocalToken();
-
-    // 1) Obtener FP
     const fp = await getVisitorId();
     dlog("fp:", fp, "online:", online, "localToken:", localToken);
 
-    // Sin fingerprint => BLOQUEO (no se permite continuar)
     if (!fp) {
       clearLocalToken();
       goBlock({ err: "no_fp" });
       return;
     }
 
-    // 2) Si hay token local, intentamos validarlo en DB
     if (localToken) {
       if (online) {
         const { ok, row } = await fetchTokenRow(localToken);
         dlog("token row:", ok, row);
 
         if (!ok || !row || row.active !== true) {
-          // Token inválido/en desuso → borramos y seguimos por allowlist
           clearLocalToken();
         } else {
-          // Token activo: ¿coincide FP?
           const sameFP = !!row.device_id_last && row.device_id_last === fp;
           if (sameFP) {
             await touchToken(localToken, fp);
-            return; // ✅ acceso permitido
+            return;
           }
-          // Si FP cambió, verificamos allowlist del FP actual
           const allowed = await isAllowlisted(fp);
           if (allowed) {
-            // Re-ata el token a este FP y continúa
             await rebindTokenToFP(localToken, fp);
             await touchToken(localToken, fp);
-            return; // ✅ acceso permitido
+            return;
           }
-          // No coincide FP y no está allowlisted → BLOQUEO
           goBlock({ did: fp, err: "token_fp_mismatch" });
           return;
         }
       } else {
-        // OFFLINE + token local → permitir (ya se validó alguna vez)
-        // (si te interesa modo ultrasesguro, cambia esto a bloqueado)
         dlog("offline + local token → acceso offline");
-        return; // ✅ acceso permitido offline
+        return;
       }
     }
 
-    // 3) No hay token válido → check allowlist (online requerido)
     if (!online) {
-      // Offline sin token => bloquear (para evitar bypass)
       goBlock({ did: fp, err: "offline_no_token" });
       return;
     }
 
     const allowed = await isAllowlisted(fp);
     if (allowed) {
-      // Emitimos token y dejamos pasar
       const tok = await mintToken(fp);
       if (!tok) {
         goBlock({ did: fp, err: "mint_fail" });
         return;
       }
-      return; // ✅ acceso permitido
+      return;
     }
 
-    // 4) No allowlisted => BLOQUEO
     clearLocalToken();
     goBlock({ did: fp, err: "not_allowlisted" });
   } catch (e) {
@@ -217,4 +191,3 @@ function dlog(...a) { if (DEBUG) console.log("[GUARD]", ...a); }
     goBlock({ err: "guard_exception" });
   }
 })();
-// Fin de guards/device-guard.js
