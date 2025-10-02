@@ -317,7 +317,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function turnoInfoFor(hhmm) {
     const fecha = hoyISO_Lima();
-    const key = buildTurnoKey(fecha, hhmm || nowLima().toTimeString().slice(0, 5));
+    const key = buildTurnoKey(fecha, hhmm || nowLima().toTimeString().slice(0,5));
     return parseTurnoKey(key);
   }
   function turnoLabelByCodigo(codigo) {
@@ -591,13 +591,13 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!modalPuestoNP) return;
 
     // ✅ Usar el DÍA y la FECHA CLAVE del turno (no el día calendario actual)
-    const info = turnoInfoFor(hhmm || nowLima().toTimeString().slice(0, 5));
+    const info = turnoInfoFor(hhmm || nowLima().toTimeString().slice(0,5));
     const diaCorrecto = dowNameFromISO_Lima(info.fecha);
     const turnoLbl = turnoLabelByCodigo(info.codigo);
 
     const msg = `Estás seleccionando el puesto <strong>${puestoNombre}</strong> en <strong>${localCodigo}</strong>, que no se cubre el <strong>${diaCorrecto}</strong> (Turno <strong>${turnoLbl}</strong>).<br/>` +
-      `Por favor selecciona otro puesto.<br/>` +
-      `<em>Si se trata de una activación por solicitud o incremento de operaciones, presiona “Confirmar”.</em>`;
+                `Por favor selecciona otro puesto.<br/>` +
+                `<em>Si se trata de una activación por solicitud o incremento de operaciones, presiona “Confirmar”.</em>`;
     mpnpMensaje.innerHTML = msg;
 
     // (Colores y estilos quedan 100% en CSS)
