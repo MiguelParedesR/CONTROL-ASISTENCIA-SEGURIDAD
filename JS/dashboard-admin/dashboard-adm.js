@@ -1,3 +1,7 @@
+/**
+ * Panel de Activos (Dashboard Admin)
+ * Muestra locales, turnos y agentes activos en tiempo real.
+ **/
 import { supabase } from "../../config.js";
 
 /* ===========================
@@ -415,11 +419,10 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
     card.className = "agente-card";
     card.innerHTML = `
       <div class="agent-photo" data-foto="${foto || ""}" title="Ver foto">
-        ${
-          foto
-            ? `<img src="${foto}" alt="${a.agente}" />`
-            : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#475569;background:#e2e8f0;border-radius:12px;">${ini}</div>`
-        }
+        ${foto
+        ? `<img src="${foto}" alt="${a.agente}" />`
+        : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#475569;background:#e2e8f0;border-radius:12px;">${ini}</div>`
+      }
       </div>
       <div class="agent-info">
         <h3 class="agent-name">${a.agente || "Desconocido"}</h3>
