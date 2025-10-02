@@ -4,7 +4,7 @@
    - RETAIN_DAYS: delete caches older than this (in days).
 */
 
-const APP_VERSION = "tpp-v1.0.2"; // etiqueta fija (opcional), BUILD_TS hace único cada deploy
+const APP_VERSION = "tpp-v1.0.3"; // etiqueta fija (opcional), BUILD_TS hace único cada deploy
 const BUILD_TS = Date.now();
 const PRECACHE = `precache-${APP_VERSION}-${BUILD_TS}`;
 const RUNTIME = `runtime-${APP_VERSION}-${BUILD_TS}`;
