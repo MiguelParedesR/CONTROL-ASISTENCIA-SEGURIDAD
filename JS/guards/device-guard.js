@@ -1,193 +1,156 @@
-// /js/guards/device-guard.js
-// Endurecido + Plan B compatible.
-// Reglas clave:
-//  - Solo permite acceso si:
-//      a) existe un device_token ACTIVO en DB y (coincide el fingerprint, o el fingerprint actual está allowlisted y re-sellamos el token para este FP)
-//      b) o, no hay token pero el FP está allowlisted => emitimos token y dejamos pasar.
-//  - Offline: si NO hay token local => BLOQUEO. Si hay token local => permitir (ya fue verificado antes en DB).
-//  - Nunca “aprueba” por Supabase en error de red si no existe token previo en localStorage.
-
+// /js/guards/device-guard.js  (REEMPLAZO COMPLETO)
+// Debug opcional ?debug
 const DEBUG = new URLSearchParams(location.search).has("debug");
-function dlog(...a) { if (DEBUG) console.log("[GUARD]", ...a); }
+function dlog(...a) {
+  if (DEBUG) console.log("[GUARD]", ...a);
+}
 
 (async () => {
+  // Import dentro de la IIFE para mantener todo encapsulado
   const { supabase } = await import("../../config.js");
-  const here = window.location.pathname;
-  const inAdmin = /\/dashboard-admin\//i.test(here);
-  const BLOCK_PATH = inAdmin ? "../device-block.html" : "./device-block.html";
 
+  const here = window.location.pathname; // p.ej. /HTML/dashboard-admin/agentes.html
+  const isInDashboard = /\/dashboard-admin\//i.test(here);
+  const BLOCK_PATH = isInDashboard
+    ? "../device-block.html"
+    : "./device-block.html";
+  dlog("here", here, "isInDashboard", isInDashboard, "BLOCK_PATH", BLOCK_PATH);
+
+  // Helpers
   function uuidv4() {
     return crypto.randomUUID
       ? crypto.randomUUID()
       : ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) =>
-        (
-          c ^
-          (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))
-        ).toString(16)
-      );
-  }
-
-  function waitForFP(maxMs = 4000) {
-    return new Promise((resolve, reject) => {
-      const t0 = Date.now();
-      (function poll() {
-        if (window.FingerprintJS?.load) return resolve();
-        if (Date.now() - t0 > maxMs) return reject(new Error("FingerprintJS no disponible"));
-        setTimeout(poll, 50);
-      })();
-    });
+          (
+            c ^
+            (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))
+          ).toString(16)
+        );
   }
 
   async function getVisitorId() {
-    try {
-      await waitForFP().catch(() => { });
-      if (!window.FingerprintJS?.load) return null;
-      const fp = await window.FingerprintJS.load();
-      const { visitorId } = await fp.get();
-      return visitorId || null;
-    } catch {
-      return null;
-    }
+    if (!window.FingerprintJS) return null;
+    const fp = await window.FingerprintJS.load();
+    const { visitorId } = await fp.get();
+    return visitorId || null;
   }
 
-  function readLocalToken() { try { return localStorage.getItem("device_token") || null; } catch { return null; } }
-  function saveLocalToken(token) { try { if (token) localStorage.setItem("device_token", token); } catch { } }
-  function clearLocalToken() { try { localStorage.removeItem("device_token"); } catch { } }
+  async function validateDeviceTokenFirst() {
+    const token = localStorage.getItem("device_token");
+    if (!token) return { ok: false, reason: "no_token" };
 
-  function goBlock(params = {}) {
-    const url = new URL(BLOCK_PATH, window.location.href);
-    Object.entries(params).forEach(([k, v]) => { if (v != null) url.searchParams.set(k, v); });
-    window.location.replace(url.toString());
-  }
-
-  async function fetchTokenRow(token) {
-    if (!token) return { ok: false, row: null };
     const { data, error } = await supabase
       .from("device_tokens")
-      .select("device_token, device_id_last, active")
+      .select("device_token, active")
       .eq("device_token", token)
-      .maybeSingle();
-    if (error) return { ok: false, row: null, err: error };
-    return { ok: !!data, row: data || null };
+      .eq("active", true)
+      .limit(1);
+
+    if (error) {
+      console.error("device_tokens select error:", error);
+      return { ok: false, reason: "token_select_error" };
+    }
+    if (!data || data.length === 0) {
+      return { ok: false, reason: "token_not_found" };
+    }
+    return { ok: true };
   }
 
-  async function isAllowlisted(fp) {
-    if (!fp) return false;
+  async function issueDeviceTokenIfAllowlisted(visitorId) {
     const { data, error } = await supabase
       .from("dispositivos_autorizados")
-      .select("device_id, activo")
-      .eq("device_id", fp)
+      .select("device_id")
+      .eq("device_id", visitorId)
       .eq("activo", true)
-      .maybeSingle();
-    if (error) return false;
-    return !!data;
-  }
+      .limit(1);
 
-  async function rebindTokenToFP(token, fp) {
-    if (!token || !fp) return false;
-    const { error } = await supabase
-      .from("device_tokens")
-      .update({ device_id_last: fp, last_seen: new Date().toISOString() })
-      .eq("device_token", token);
-    return !error;
-  }
+    if (error) {
+      console.error("dispositivos_autorizados error:", error);
+      return { ok: false, reason: "allowlist_error" };
+    }
+    if (!data || data.length === 0) {
+      return { ok: false, reason: "not_allowlisted" };
+    }
 
-  async function mintToken(fp) {
     const token = uuidv4();
-    const { error } = await supabase
+    const { error: insErr } = await supabase
       .from("device_tokens")
-      .insert([{ device_token: token, device_id_last: fp }]);
-    if (error) return null;
-    saveLocalToken(token);
-    return token;
+      .insert([{ device_token: token, device_id_last: visitorId }]);
+
+    if (insErr) {
+      console.error("device_tokens insert error:", insErr);
+      return { ok: false, reason: "token_insert_error" };
+    }
+
+    localStorage.setItem("device_token", token);
+    return { ok: true, token };
   }
 
-  async function touchToken(token, fp) {
-    if (!token) return;
+  // Si ya estamos en device-block, solo pintamos el ID y salimos
+  if (
+    here.endsWith("/device-block.html") ||
+    here.endsWith("device-block.html")
+  ) {
     try {
-      await supabase
-        .from("device_tokens")
-        .update({ last_seen: new Date().toISOString(), device_id_last: fp || null })
-        .eq("device_token", token);
-    } catch { }
-  }
-
-  // Página de bloqueo: solo imprime ID si corresponde
-  if (here.endsWith("/device-block.html") || here.endsWith("device-block.html")) {
-    try {
-      const qs = new URLSearchParams(location.search).get("did");
+      const params = new URLSearchParams(window.location.search);
+      const qs = params.get("did");
       const slot = document.getElementById("deviceIdSlot");
-      if (slot) {
-        if (qs) slot.textContent = qs;
-        else {
-          const v = await getVisitorId();
-          if (v) slot.textContent = v;
-        }
+      if (qs && slot) slot.textContent = qs;
+      if (!qs && slot && window.FingerprintJS) {
+        const v = await getVisitorId();
+        if (v) slot.textContent = v;
       }
-    } catch { }
-    return;
+    } catch (e) {
+      console.warn("No se pudo mostrar el deviceId en device-block:", e);
+    }
+    return; // ← dentro de la IIFE es válido
   }
 
+  // Flujo de guardado
   try {
-    const online = navigator.onLine !== false;
-    const localToken = readLocalToken();
-    const fp = await getVisitorId();
-    dlog("fp:", fp, "online:", online, "localToken:", localToken);
-
-    if (!fp) {
-      clearLocalToken();
-      goBlock({ err: "no_fp" });
-      return;
-    }
-
-    if (localToken) {
-      if (online) {
-        const { ok, row } = await fetchTokenRow(localToken);
-        dlog("token row:", ok, row);
-
-        if (!ok || !row || row.active !== true) {
-          clearLocalToken();
-        } else {
-          const sameFP = !!row.device_id_last && row.device_id_last === fp;
-          if (sameFP) {
-            await touchToken(localToken, fp);
-            return;
-          }
-          const allowed = await isAllowlisted(fp);
-          if (allowed) {
-            await rebindTokenToFP(localToken, fp);
-            await touchToken(localToken, fp);
-            return;
-          }
-          goBlock({ did: fp, err: "token_fp_mismatch" });
-          return;
+    // 1) Token primero
+    const tokenRes = await validateDeviceTokenFirst();
+    dlog("tokenRes", tokenRes);
+    if (tokenRes.ok) {
+      // (opcional) actualizar last_seen en background
+      try {
+        const v = await getVisitorId();
+        if (v) {
+          supabase
+            .from("device_tokens")
+            .update({ last_seen: new Date().toISOString(), device_id_last: v })
+            .eq("device_token", localStorage.getItem("device_token"))
+            .then(() => {})
+            .catch(() => {});
         }
-      } else {
-        dlog("offline + local token → acceso offline");
-        return;
-      }
-    }
-
-    if (!online) {
-      goBlock({ did: fp, err: "offline_no_token" });
+      } catch {}
       return;
     }
 
-    const allowed = await isAllowlisted(fp);
-    if (allowed) {
-      const tok = await mintToken(fp);
-      if (!tok) {
-        goBlock({ did: fp, err: "mint_fail" });
-        return;
-      }
+    // 2) Si no hay token válido, fingerprint
+    const vId = await getVisitorId();
+    dlog("visitorId", vId);
+    if (!vId) {
+      const url = new URL(BLOCK_PATH, window.location.href);
+      url.searchParams.set("err", "no_fp");
+      window.location.replace(url.toString());
       return;
     }
 
-    clearLocalToken();
-    goBlock({ did: fp, err: "not_allowlisted" });
+    const issueRes = await issueDeviceTokenIfAllowlisted(vId);
+    dlog("issueRes", issueRes);
+    if (issueRes.ok) {
+      return;
+    } else {
+      const url = new URL(BLOCK_PATH, window.location.href);
+      url.searchParams.set("did", vId);
+      window.location.replace(url.toString());
+      return;
+    }
   } catch (e) {
-    console.error("[GUARD] error:", e);
-    clearLocalToken();
-    goBlock({ err: "guard_exception" });
+    console.error("Guard error:", e);
+    const url = new URL(BLOCK_PATH, window.location.href);
+    url.searchParams.set("err", "guard_exception");
+    window.location.replace(url.toString());
   }
 })();

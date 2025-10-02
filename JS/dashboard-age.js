@@ -51,12 +51,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnConfirmarSalida = document.getElementById("btnConfirmarSalida");
   const btnCancelar = document.getElementById("btnCancelar");
 
-  // NUEVO: Modal puesto no programado
-  const modalPuestoNP = document.getElementById("modalPuestoNoProgramado");
-  const mpnpMensaje = document.getElementById("mpnpMensaje");
-  const btnPuestoConfirmar = document.getElementById("btnPuestoConfirmar");
-  const btnPuestoReelegir = document.getElementById("btnPuestoReelegir");
-
   // Usuario logueado
   const usuario =
     JSON.parse(localStorage.getItem("agente")) ||
@@ -74,30 +68,37 @@ document.addEventListener("DOMContentLoaded", () => {
       document.querySelector(".header") || document.querySelector("header");
     if (!headerEl) return;
 
+    // Evitar duplicado si ya existe en el DOM
     let btnLogout = document.getElementById("btnLogout");
     if (!btnLogout) {
       btnLogout = document.createElement("button");
       btnLogout.id = "btnLogout";
       btnLogout.type = "button";
+      // Usa clases existentes si tienes .btn y .btn-ghost en tu CSS
       btnLogout.className = "btn btn-ghost";
       btnLogout.textContent = "Cerrar sesión";
+      // Pequeño contenedor para alinearlo a la derecha si no hay estilos
       btnLogout.style.marginTop = ".5rem";
 
+      // Si el header ya tiene reloj, lo coloco después
       if (relojEl && relojEl.parentElement === headerEl) {
         headerEl.appendChild(btnLogout);
       } else {
+        // fallback: lo inserto al final del header
         headerEl.appendChild(btnLogout);
       }
     }
 
     btnLogout.addEventListener("click", async () => {
       try {
+        // Si usas Supabase Auth, esto cierra la sesión
         if (supabase?.auth?.signOut) {
           await supabase.auth.signOut();
         }
       } catch (e) {
         console.warn("⚠️ supabase.auth.signOut() no disponible o falló:", e);
       } finally {
+        // Limpia cualquier sesión local y redirige
         localStorage.removeItem("agente");
         localStorage.removeItem("admin");
         window.location.href = "login.html";
@@ -109,11 +110,6 @@ document.addEventListener("DOMContentLoaded", () => {
   // Estado
   let operadorTurno = null; // operador de turno elegido al ingresar
   let lockedByOpenAsistencia = false; // lock UI cuando hay asistencia abierta
-
-  // NUEVO: estado del flujo de “puesto no programado”
-  let overrideNoProgramado = false; // si el usuario confirma seguir a pesar de no programado
-  let ultimoChequeoPuesto = null; // {local, puesto, hora, programado}
-  let pendingIngresoTrasConfirmar = false; // si el usuario pulsó "Marcar Ingreso" pero falta confirmar modal
 
   // 🕑 Reloj en tiempo real
   function nowLima() {
@@ -127,7 +123,6 @@ document.addEventListener("DOMContentLoaded", () => {
   function dowPE() {
     return nowLima().getDay(); // 0..6
   }
-  const DIA_NOMBRE = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
   function actualizarReloj() {
     const now = nowLima();
     if (relojEl) {
@@ -201,6 +196,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function renderLocalesOptions() {
     if (!localSelect) return;
 
+    // Si está bloqueado (hay asistencia abierta), NO tocar
     if (localSelect.dataset.locked === "1") return;
 
     localSelect.innerHTML = `<option value="" disabled selected>Selecciona un local</option>`;
@@ -211,6 +207,7 @@ document.addEventListener("DOMContentLoaded", () => {
       localSelect.appendChild(opt);
     });
 
+    // habilitar solo si no está bloqueado
     if (!lockedByOpenAsistencia) {
       localSelect.disabled = false;
     }
@@ -238,6 +235,7 @@ document.addEventListener("DOMContentLoaded", () => {
           selectEl.appendChild(option);
         }
       }
+      // Agregar opción Otro
       const otro = document.createElement("option");
       otro.value = "Otro";
       otro.textContent = "Agregar otro operador";
@@ -252,89 +250,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  populateOperadores(operadorSelect);
-  populateOperadores(operadorTurnoSelect);
+  // Poblamos operadores para ambos contextos
+  populateOperadores(operadorSelect); // solo se usa si salida anticipada
+  populateOperadores(operadorTurnoSelect); // se usa antes del ingreso
 
-  // =========================
-  // Helpers de tiempo / turno
-  // =========================
+  // Determinar turno por hora ingreso
   function turnoCodigoPorHora(hora) {
     if (!hora || hora.length < 5) return "DIA";
     const h = hora.slice(0, 5);
     return h >= "19:00" || h < "07:00" ? "NOCHE" : "DIA";
-  }
-
-  function hmsToSecs(hhmmOrHHMMSS) {
-    if (!hhmmOrHHMMSS || hhmmOrHHMMSS.length < 5) return 0;
-    const [HH, MM, SS] = hhmmOrHHMMSS.split(":");
-    const h = Number(HH) || 0;
-    const m = Number(MM) || 0;
-    const s = Number(SS || 0) || 0;
-    return h * 3600 + m * 60 + s;
-  }
-
-  function addDaysISO(isoDate, delta) {
-    const [y, m, d] = isoDate.split("-").map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d));
-    dt.setUTCDate(dt.getUTCDate() + delta);
-    const y2 = dt.getUTCFullYear();
-    const m2 = String(dt.getUTCMonth() + 1).padStart(2, "0");
-    const d2 = String(dt.getUTCDate()).padStart(2, "0");
-    return `${y2}-${m2}-${d2}`;
-  }
-
-  /**
-   * Clave de turno robusta (fronteras 07:00 / 19:00)
-   * Regla:
-   *  - >=19:00  → NOCHE del mismo día
-   *  - 18:45–18:59 → NOCHE del mismo día
-   *  - 07:00–18:44 → DIA  del mismo día
-   *  - 06:45–06:59 → DIA  del mismo día
-   *  - 00:00–06:44 → NOCHE del día anterior
-   */
-  function buildTurnoKey(fechaISO, horaHHMM) {
-    const s = hmsToSecs(horaHHMM);
-    const DAY_OPEN = 6 * 3600 + 45 * 60; // 06:45:00
-    const DAY_CUT = 7 * 3600; // 07:00:00
-    const NIGHT_OPEN = 18 * 3600 + 45 * 60; // 18:45:00
-    const NIGHT_CUT = 19 * 3600; // 19:00:00
-
-    if (s >= NIGHT_CUT) return `NOCHE-${fechaISO}`;
-    if (s >= NIGHT_OPEN && s < NIGHT_CUT) return `NOCHE-${fechaISO}`;
-    if (s >= DAY_CUT && s < NIGHT_OPEN) return `DIA-${fechaISO}`;
-    if (s >= DAY_OPEN && s < DAY_CUT) return `DIA-${fechaISO}`;
-    const prev = addDaysISO(fechaISO, -1);
-    return `NOCHE-${prev}`;
-  }
-
-  // NUEVO: parser + helpers para mostrar mensaje con DÍA/TURNO correcto
-  function parseTurnoKey(key) {
-    // Ej: "NOCHE-2025-09-28" -> ["NOCHE","2025","09","28"]
-    const parts = key.split("-");
-    const codigo = parts[0];
-    const fecha = `${parts[1]}-${parts[2]}-${parts[3]}`;
-    return { codigo, fecha };
-  }
-  function turnoInfoFor(hhmm) {
-    const fecha = hoyISO_Lima();
-    const key = buildTurnoKey(fecha, hhmm || nowLima().toTimeString().slice(0, 5));
-    return parseTurnoKey(key);
-  }
-  function turnoLabelByCodigo(codigo) {
-    return codigo === "NOCHE" ? "Noche" : "Día";
-  }
-  function dowNameFromISO_Lima(isoDate) {
-    // Anclamos a medianoche Lima (-05:00) y usamos getUTCDay() estable (Perú sin DST)
-    const dt = new Date(`${isoDate}T00:00:00-05:00`);
-    const idx = dt.getUTCDay(); // 0..6 correcto para la fecha Lima
-    return DIA_NOMBRE[idx];
-  }
-
-  function currentTurnoKeyNow() {
-    const now = nowLima();
-    const fecha = now.toISOString().split("T")[0];
-    const hora = now.toTimeString().slice(0, 5);
-    return buildTurnoKey(fecha, hora);
   }
 
   // Resolver IDs de catálogo
@@ -388,7 +312,7 @@ document.addEventListener("DOMContentLoaded", () => {
         console.error("❌ Error consultando regla_horario:", error);
         return null;
       }
-      return data || null; // si no hay fila, NO está programado
+      return data || null;
     } catch (e) {
       console.error("❌ obtenerReglaHorario:", e);
       return null;
@@ -396,7 +320,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // =============================
-  // 🔽 Cargar puestos por LOCAL (dinámico + bloqueo solo por "mismo turno key")
+  // 🔽 Cargar puestos por LOCAL (dinámico + bloqueo por turno)
   // =============================
   async function cargarPuestosPorLocal(localCodigo) {
     if (!puestoInput) return;
@@ -412,6 +336,7 @@ document.addEventListener("DOMContentLoaded", () => {
     puestoInput.innerHTML = `<option value="" disabled selected>Cargando puestos...</option>`;
 
     try {
+      // cache si faltara
       if (!Array.isArray(_locales) || _locales.length === 0) {
         const { data: locales } = await supabase
           .from("locales")
@@ -426,48 +351,57 @@ document.addEventListener("DOMContentLoaded", () => {
         _puestos = puestos || [];
       }
 
+      // local_id por código
       const localId = _locales.find((l) => l.codigo === localCodigo)?.id;
       if (!localId) {
         puestoInput.innerHTML = `<option value="" disabled selected>No se encontró el local</option>`;
         return;
       }
 
+      // Traer TODOS los abiertos de ese local (sin importar fecha), incluimos hora_ingreso p/ calcular turno
       const { data: abiertos, error: errOpen } = await supabase
         .from("asistencias")
-        .select("puesto, fecha_ingreso, hora_ingreso")
+        .select("puesto, hora_ingreso")
         .eq("local", localCodigo)
         .is("hora_salida", null);
 
       if (errOpen) throw errOpen;
 
-      const turnoKeyActual = currentTurnoKeyNow();
+      // Turno actual (en Lima) y turno de cada abierto por su hora_ingreso
+      const turnoActual = turnoCodigoPorHora(
+        nowLima().toTimeString().slice(0, 5)
+      );
+
       const ocupadasMismoTurno = new Set(
         (abiertos || [])
-          .filter((a) => {
-            const fecha = a.fecha_ingreso || hoyISO_Lima();
-            const hora = (a.hora_ingreso || "").slice(0, 5);
-            const key = buildTurnoKey(fecha, hora);
-            return key === turnoKeyActual;
-          })
+          .filter(
+            (a) =>
+              turnoCodigoPorHora((a.hora_ingreso || "").slice(0, 5)) ===
+              turnoActual
+          )
           .map((a) => a.puesto)
       );
 
+      // Filtrar puestos activos del local
       const puestosLocal = _puestos.filter(
         (p) => p.local_id === localId && p.activo
       );
 
+      // Rellenar select
       puestoInput.innerHTML = `<option value="" disabled selected>Selecciona un puesto</option>`;
       puestosLocal.forEach((p) => {
         const opt = document.createElement("option");
         const ocupado = ocupadasMismoTurno.has(p.nombre);
-        opt.value = p.nombre;
+        opt.value = p.nombre; // seguimos guardando el nombre en asistencias.puesto
         opt.textContent = ocupado ? `${p.nombre} (OCUPADO)` : p.nombre;
-        if (ocupado) opt.disabled = true;
+        if (ocupado) opt.disabled = true; // bloquear ocupados del mismo turno
         puestoInput.appendChild(opt);
       });
 
+      // habilitar solo si NO hay lock por asistencia abierta
       puestoInput.disabled = !!lockedByOpenAsistencia;
 
+      // Si todos están ocupados para este turno
       if (
         puestosLocal.length > 0 &&
         puestosLocal.every((p) => ocupadasMismoTurno.has(p.nombre))
@@ -486,9 +420,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 🔁 Reacciona al cambio de local (si no está bloqueado)
   localSelect?.addEventListener("change", async () => {
-    if (lockedByOpenAsistencia) return;
-    overrideNoProgramado = false;
-    ultimoChequeoPuesto = null;
+    if (lockedByOpenAsistencia) return; // respetar lock
     if (!operadorTurno) {
       openOperadorTurnoModal();
       return;
@@ -500,6 +432,7 @@ document.addEventListener("DOMContentLoaded", () => {
   async function fijarLocalYPuestoDesdeAsistencia(asistencia) {
     if (!asistencia) return;
 
+    // lock persistente en los selects
     lockedByOpenAsistencia = true;
     if (localSelect) {
       localSelect.dataset.locked = "1";
@@ -514,10 +447,12 @@ document.addEventListener("DOMContentLoaded", () => {
       puestoInput.disabled = true;
     }
 
+    // Si el registro ya tenía operador_control guardado, badge estático (sin cambiar)
     if (asistencia.operador_control) {
       operadorTurno = asistencia.operador_control;
-      renderOperadorBadge(true);
+      renderOperadorBadge(true); // read-only
     } else {
+      // Si no existiera (caso legacy), permitimos elegirlo una vez
       renderOperadorBadge(false);
     }
   }
@@ -530,7 +465,7 @@ document.addEventListener("DOMContentLoaded", () => {
       .from("asistencias")
       .select("*")
       .eq("usuario_id", usuario.id)
-      .is("hora_salida", null)
+      .is("hora_salida", null) // cualquier abierto
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -541,10 +476,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (asistencia && asistencia.hora_ingreso && !asistencia.hora_salida) {
+      // Modo SALIDA (bloqueado)
       btnIngreso?.classList.add("hidden");
       btnSalida?.classList.remove("hidden");
       await fijarLocalYPuestoDesdeAsistencia(asistencia);
     } else {
+      // Modo INGRESO (desbloqueado)
       lockedByOpenAsistencia = false;
       if (localSelect) {
         localSelect.dataset.locked = "0";
@@ -552,112 +489,59 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       if (puestoInput) {
         puestoInput.dataset.locked = "0";
-        puestoInput.disabled = true;
         puestoInput.innerHTML = `<option value="" disabled selected>Selecciona un local primero</option>`;
+        puestoInput.disabled = true;
       }
       renderLocalesOptions?.();
-      renderOperadorBadge(false);
+      renderOperadorBadge(false); // permitir seleccionar operador turno
       btnIngreso?.classList.remove("hidden");
       btnSalida?.classList.add("hidden");
     }
   }
   verificarIngreso();
 
-  // ⏰ Validar puntualidad según la regla FINAL (alineada a BBDD)
+  // ⏰ Validar puntualidad según la nueva regla:
+  // - Puntual DIA: 06:45:00–07:00:00
+  // - Tarde   DIA: desde 07:00:01 hasta 18:44:59
+  // - Puntual NOCHE: 18:45:00–19:00:00
+  // - Tarde   NOCHE: desde 19:00:01 hasta 23:59:59
+  // - Madrugada 00:00:00–06:44:59 => permitido, NO tardanza (se asume noche en curso)
   function validarHorario(hora) {
-    if (!hora || hora.length < 5) return "tardanza";
-    const s = hmsToSecs(hora);
+    // hora esperado "HH:MM" o "HH:MM:SS"
+    if (!hora || hora.length < 5) return "puntual";
+    const [hh, mm, ssRaw] = hora.split(":");
+    const h = Number(hh) || 0;
+    const m = Number(mm) || 0;
+    const s = Number(ssRaw || 0) || 0;
+    const secs = h * 3600 + m * 60 + s;
 
-    const DAY_OPEN = 6 * 3600 + 45 * 60; // 06:45:00
-    const DAY_CUT = 7 * 3600;            // 07:00:00
-    const NIGHT_OPEN = 18 * 3600 + 45 * 60; // 18:45:00
-    const NIGHT_CUT = 19 * 3600;            // 19:00:00
+    const DAY_OPEN = 6 * 3600 + 45 * 60;     // 06:45:00 => 24300
+    const DAY_CUT = 7 * 3600;               // 07:00:00 => 25200
+    const NIGHT_OPEN = 18 * 3600 + 45 * 60;  // 18:45:00 => 67500
+    const NIGHT_CUT = 19 * 3600;            // 19:00:00 => 68400
 
-    if (s < DAY_OPEN) return "tardanza";
-    if (s >= DAY_OPEN && s <= DAY_CUT) return "puntual";
-    if (s > DAY_CUT && s < NIGHT_OPEN) return "tardanza";
-    if (s >= NIGHT_OPEN && s <= NIGHT_CUT) return "puntual";
-    if (s > NIGHT_CUT) return "tardanza";
-    return "tardanza";
+    // Madrugada: 00:00:00–06:44:59 → permitido / no tardanza
+    if (secs < DAY_OPEN) return "puntual";
+
+    // Puntual mañana 06:45:00–07:00:00
+    if (secs >= DAY_OPEN && secs <= DAY_CUT) return "puntual";
+
+    // Tardanza después de 07:00:01 hasta 18:44:59
+    if (secs > DAY_CUT && secs < NIGHT_OPEN) return "tardanza";
+
+    // Puntual noche 18:45:00–19:00:00
+    if (secs >= NIGHT_OPEN && secs <= NIGHT_CUT) return "puntual";
+
+    // Tardanza después de 19:00:01 hasta 23:59:59
+    if (secs > NIGHT_CUT) return "tardanza";
+
+    // Fallback
+    return "puntual";
   }
 
-  // ======= NUEVO: chequeo de “puesto programado” =======
-  function turnoLabelByHora(hhmm) {
-    const codigo = turnoCodigoPorHora(hhmm);
-    return codigo === "NOCHE" ? "Noche" : "Día";
-  }
-
-  function abrirModalPuestoNoProgramado(localCodigo, puestoNombre, hhmm) {
-    if (!modalPuestoNP) return;
-
-    // ✅ Usar el DÍA y la FECHA CLAVE del turno (no el día calendario actual)
-    const info = turnoInfoFor(hhmm || nowLima().toTimeString().slice(0, 5));
-    const diaCorrecto = dowNameFromISO_Lima(info.fecha);
-    const turnoLbl = turnoLabelByCodigo(info.codigo);
-
-    const msg = `Estás seleccionando el puesto <strong>${puestoNombre}</strong> en <strong>${localCodigo}</strong>, que no se cubre el <strong>${diaCorrecto}</strong> (Turno <strong>${turnoLbl}</strong>).<br/>` +
-      `Por favor selecciona otro puesto.<br/>` +
-      `<em>Si se trata de una activación por solicitud o incremento de operaciones, presiona “Confirmar”.</em>`;
-    mpnpMensaje.innerHTML = msg;
-
-    // (Colores y estilos quedan 100% en CSS)
-    modalPuestoNP.classList.remove("hidden");
-  }
-  function cerrarModalPuestoNoProgramado() {
-    modalPuestoNP?.classList.add("hidden");
-  }
-
-  // Listener botones del modal
-  btnPuestoConfirmar?.addEventListener("click", () => {
-    btnPuestoConfirmar.style.filter = "brightness(0.95)";
-    setTimeout(() => (btnPuestoConfirmar.style.filter = ""), 140);
-
-    overrideNoProgramado = true;
-    cerrarModalPuestoNoProgramado();
-
-    if (pendingIngresoTrasConfirmar) {
-      pendingIngresoTrasConfirmar = false;
-      realizarIngreso();
-    }
-  });
-  btnPuestoReelegir?.addEventListener("click", () => {
-    btnPuestoReelegir.style.filter = "brightness(0.95)";
-    setTimeout(() => (btnPuestoReelegir.style.filter = ""), 140);
-
-    cerrarModalPuestoNoProgramado();
-    overrideNoProgramado = false;
-
-    if (puestoInput && !puestoInput.disabled) {
-      puestoInput.selectedIndex = 0;
-    }
-  });
-
-  async function chequearPuestoProgramadoActual() {
-    if (!localSelect?.value || !puestoInput?.value) return { programado: true };
-    const hhmm = nowLima().toTimeString().slice(0, 5);
-    const regla = await obtenerReglaHorario(localSelect.value, puestoInput.value, hhmm);
-    const programado = !!regla;
-    ultimoChequeoPuesto = {
-      local: localSelect.value,
-      puesto: puestoInput.value,
-      hora: hhmm,
-      programado,
-    };
-    return { programado, regla, hhmm };
-  }
-
-  // Validación inmediata al seleccionar PUESTO
-  puestoInput?.addEventListener("change", async () => {
-    if (lockedByOpenAsistencia) return;
-    overrideNoProgramado = false;
-    const { programado, hhmm } = await chequearPuestoProgramadoActual();
-    if (!programado) {
-      abrirModalPuestoNoProgramado(localSelect.value, puestoInput.value, hhmm);
-    }
-  });
-
-  // 🟢 Registrar ingreso (con pre-chequeos)
+  // 🟢 Registrar ingreso (con pre-chequeos: usuario, ocupación por turno y operador turno)
   btnIngreso?.addEventListener("click", async () => {
+    console.log("🟢 Click en Ingreso");
     if (!localSelect?.value || !puestoInput?.value) {
       showToast("❌ Selecciona local y puesto", "warning");
       return;
@@ -671,22 +555,10 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    // Si NO programado y no hay override, mostramos modal y pausamos
-    const { programado, hhmm } = await chequearPuestoProgramadoActual();
-    if (!programado && !overrideNoProgramado) {
-      abrirModalPuestoNoProgramado(localSelect.value, puestoInput.value, hhmm);
-      pendingIngresoTrasConfirmar = true;
-      return;
-    }
-
-    realizarIngreso();
-  });
-
-  // Cuerpo real del ingreso (reutilizable tras confirmar modal)
-  async function realizarIngreso() {
-    btnIngreso.disabled = true;
+    btnIngreso.disabled = true; // evitar doble click
 
     try {
+      // PRE-CHEQUEO 1: ¿Este usuario ya tiene un ingreso abierto?
       {
         const { data: yaAbierto, error: errUserOpen } = await supabase
           .from("asistencias")
@@ -707,14 +579,15 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       const now = nowLima();
-      const hora_ingreso_full = now.toTimeString().split(" ")[0]; // HH:MM:SS
-      const hora_ingreso_hhmm = hora_ingreso_full.slice(0, 5);
+      const hora_ingreso = now.toTimeString().split(" ")[0].slice(0, 5); // hh:mm
       const fecha_ingreso = now.toISOString().split("T")[0];
+      const estado_ingreso = validarHorario(hora_ingreso);
 
+      // PRE-CHEQUEO 2: ocupación por turno
       {
         const { data: abiertos, error: errCheck } = await supabase
           .from("asistencias")
-          .select("puesto, fecha_ingreso, hora_ingreso")
+          .select("puesto, hora_ingreso")
           .eq("local", localSelect.value)
           .is("hora_salida", null);
 
@@ -722,13 +595,13 @@ document.addEventListener("DOMContentLoaded", () => {
           throw errCheck;
         }
 
-        const keyActual = buildTurnoKey(fecha_ingreso, hora_ingreso_hhmm);
-        const ocupadoMismoTurno = (abiertos || []).some((a) => {
-          const fecha = a.fecha_ingreso || fecha_ingreso;
-          const hora = (a.hora_ingreso || "").slice(0, 5);
-          const key = buildTurnoKey(fecha, hora);
-          return a.puesto === puestoInput.value && key === keyActual;
-        });
+        const turnoActual = turnoCodigoPorHora(hora_ingreso);
+        const ocupadoMismoTurno = (abiertos || []).some(
+          (a) =>
+            a.puesto === puestoInput.value &&
+            turnoCodigoPorHora((a.hora_ingreso || "").slice(0, 5)) ===
+            turnoActual
+        );
 
         if (ocupadoMismoTurno) {
           showToast(
@@ -741,22 +614,21 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
 
-      const { data: inserted, error } = await supabase
-        .from("asistencias")
-        .insert([
-          {
-            usuario_id: usuario.id,
-            local: localSelect.value,
-            puesto: puestoInput.value,
-            fecha_ingreso,
-            hora_ingreso: hora_ingreso_full, // HH:MM:SS
-            operador_control: operadorTurno,
-            observacion_entrada: observacionInput?.value || null,
-          },
-        ])
-        .select("estado_ingreso")
-        .single();
+      // Inserción (guardamos operador_control desde el ingreso)
+      const { error } = await supabase.from("asistencias").insert([
+        {
+          usuario_id: usuario.id,
+          local: localSelect.value,
+          puesto: puestoInput.value,
+          fecha_ingreso,
+          hora_ingreso,
+          estado_ingreso,
+          operador_control: operadorTurno, // ← operador de turno seleccionado
+          observacion_entrada: observacionInput?.value || null,
+        },
+      ]);
 
+      // Conflicto (si tienes unique en DB)
       if (
         error &&
         (error.code === "23505" ||
@@ -772,15 +644,17 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       if (error) throw error;
 
-      const estadoFinal =
-        (inserted && inserted.estado_ingreso) || validarHorario(hora_ingreso_full);
+      estado_ingreso === "puntual"
+        ? showToast(
+          "✅ Marcación registrada, gracias por tu puntualidad",
+          "success"
+        )
+        : showToast(
+          "⚠️ Marcación registrada, usted está ingresando tarde",
+          "warning"
+        );
 
-      if (estadoFinal === "puntual") {
-        showToast("✅ Marcación registrada, gracias por tu puntualidad", "success");
-      } else {
-        showToast("⚠️ Marcación registrada, usted está ingresando tarde", "warning");
-      }
-
+      // Bloquear UI inmediatamente (y permanecer bloqueado tras recarga)
       lockedByOpenAsistencia = true;
       localSelect.dataset.locked = "1";
       puestoInput.dataset.locked = "1";
@@ -791,6 +665,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (puestoInput) puestoInput.disabled = true;
       if (observacionInput) observacionInput.value = "";
 
+      // Mostrar operador como badge estático
       renderOperadorBadge(true);
     } catch (err) {
       console.error("❌ Error al registrar ingreso:", err);
@@ -798,13 +673,14 @@ document.addEventListener("DOMContentLoaded", () => {
     } finally {
       btnIngreso.disabled = false;
     }
-  }
+  });
 
   // 🔴 Registrar salida (normal o anticipada)
   async function registrarSalida(anticipada = false) {
     console.log("🔴 Registrando salida, anticipada:", anticipada);
 
     try {
+      // Busca cualquier abierto del usuario (aunque no sea de hoy)
       const { data: asistencia, error: errSel } = await supabase
         .from("asistencias")
         .select("*")
@@ -829,6 +705,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const hora_salida = now.toTimeString().split(" ")[0].slice(0, 5);
       const fecha_salida = hoyISO_Lima();
 
+      // Calcular horas trabajadas desde hora_ingreso
       const [hh, mm] = asistencia.hora_ingreso.split(":").map(Number);
       const ingresoDate = new Date(
         new Date(`${asistencia.fecha_ingreso}T00:00:00`).toLocaleString(
@@ -864,7 +741,7 @@ document.addEventListener("DOMContentLoaded", () => {
             fecha_salida,
             horas_totales: horasTotales,
             observacion_salida: observacionSalidaInput.value,
-            operador_control: operador, // autorizante
+            operador_control: operador, // Guardamos NOMBRE del operador que autoriza la salida anticipada
           })
           .eq("id", asistencia.id);
 
@@ -890,6 +767,7 @@ document.addEventListener("DOMContentLoaded", () => {
         showToast("✅ Salida registrada correctamente", "success");
       }
 
+      // Reset UI después de salida (vuelve a ingreso)
       lockedByOpenAsistencia = false;
       if (localSelect) {
         localSelect.dataset.locked = "0";
@@ -900,7 +778,7 @@ document.addEventListener("DOMContentLoaded", () => {
         puestoInput.disabled = true;
         puestoInput.innerHTML = `<option value="" disabled selected>Selecciona un local primero</option>`;
       }
-      operadorTurno = null;
+      operadorTurno = null; // limpiar operador de turno para siguiente ingreso
       renderOperadorBadge(false);
 
       btnSalida?.classList.add("hidden");
@@ -915,6 +793,7 @@ document.addEventListener("DOMContentLoaded", () => {
   btnSalida?.addEventListener("click", async () => {
     console.log("🔴 Click en Salida");
 
+    // Buscar asistencia abierta (sin importar fecha)
     const { data: asistencia, error } = await supabase
       .from("asistencias")
       .select("*")
@@ -934,6 +813,7 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
+    // Calcular horas trabajadas
     const now = nowLima();
     const [hh, mm] = asistencia.hora_ingreso.split(":").map(Number);
     const ingresoDate = new Date(
@@ -944,6 +824,7 @@ document.addEventListener("DOMContentLoaded", () => {
     ingresoDate.setHours(hh, mm, 0, 0);
     const horasTotales = (now - ingresoDate) / 1000 / 3600;
 
+    // Obtener regla de horario
     let requiereSustento = true;
     let horasProgramadas = 12; // fallback por defecto
     try {
@@ -983,7 +864,7 @@ document.addEventListener("DOMContentLoaded", () => {
      Modal Operador de Turno
   ========================= */
   function openOperadorTurnoModal() {
-    if (lockedByOpenAsistencia) return;
+    if (lockedByOpenAsistencia) return; // no permitir cambiar en modo salida
     populateOperadores(operadorTurnoSelect);
     nuevoOperadorTurnoInput.value = "";
     nuevoOperadorTurnoWrapper.classList.add("hidden");
@@ -1016,6 +897,7 @@ document.addEventListener("DOMContentLoaded", () => {
     renderOperadorBadge(false);
     closeOperadorTurnoModal();
 
+    // Si ya hay un local seleccionado y no se han cargado puestos, procedemos
     if (localSelect?.value) {
       cargarPuestosPorLocal(localSelect.value);
     }
@@ -1034,12 +916,14 @@ document.addEventListener("DOMContentLoaded", () => {
         <button id="btnElegirOperador" class="btn btn-secondary" type="button">Seleccionar operador</button>
         <small class="hint">Se solicitará al elegir local si aún no lo seleccionaste.</small>
       `;
+      // rewire
       document
         .getElementById("btnElegirOperador")
         ?.addEventListener("click", () => openOperadorTurnoModal());
       return;
     }
 
+    // Mostrar solo badge si readOnly (sin botón cambiar)
     if (readOnly) {
       operadorTurnoBadge.innerHTML = `<span class="pill blue">Operador: ${operadorTurno}</span>`;
       return;
@@ -1054,4 +938,5 @@ document.addEventListener("DOMContentLoaded", () => {
       ?.addEventListener("click", () => openOperadorTurnoModal());
   }
 });
+
 // fin de dashboard-age.js

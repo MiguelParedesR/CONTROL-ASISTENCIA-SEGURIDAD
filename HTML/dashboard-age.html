@@ -3,43 +3,9 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Marcación de Asistencia</title>
-  <!-- PLAN B: Micro-gate anti-parpadeo (inline) -->
-  <script>
-    (function () {
-      try {
-        // Si NO hay token y no estamos en device-block, muestra loader y evita parpadeo de pantalla.
-        var here = location.pathname || "";
-        var isBlock = here.endsWith("/device-block.html") || here.endsWith("device-block.html");
-        var tok = localStorage.getItem("device_token");
-
-        if (!tok && !isBlock) {
-          // Oculta el body y muestra un loader mínimo hasta que device-guard resuelva.
-          var style = document.createElement("style");
-          style.textContent = "html,body{background:#0b1220;color:#cbd5e1;margin:0;height:100%}body{display:flex;align-items:center;justify-content:center;font-family:system-ui,Segoe UI,Roboto,sans-serif}#dg_loader{font-weight:700;letter-spacing:.2px}";
-          document.head.appendChild(style);
-          var div = document.createElement("div");
-          div.id = "dg_loader";
-          div.textContent = "Verificando dispositivo...";
-          document.addEventListener("DOMContentLoaded", function () {
-            document.body.innerHTML = ""; document.body.appendChild(div);
-          }, { once: true });
-        }
-      } catch (e) { }
-    })();
-  </script>
-  <!-- Fin PLAN B -->
-
-  <!-- PWA -->
-  <meta name="theme-color" content="#0056b3" />
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-
-  <!-- Estilos -->
   <link rel="stylesheet" href="../CSS/dashboard-age.css">
-
-  <!-- Config global (Supabase, CFG) -->
   <script type="module" src="../config.js"></script>
 </head>
 
@@ -136,22 +102,6 @@
         </div>
       </div>
     </div>
-
-    <!-- Modal de puesto NO programado -->
-    <div id="modalPuestoNoProgramado" class="modal hidden">
-      <div class="modal-content">
-        <div class="mpnp-title">
-          <h3>Puesto no programado</h3>
-        </div>
-        <!-- El mensaje lo inyecta JS (evita duplicados) -->
-        <div id="mpnpMensaje" class="mpnp-alert"></div>
-        <div class="modal-actions">
-          <button id="btnPuestoConfirmar" class="btn btn-confirm" type="button">Confirmar</button>
-          <button id="btnPuestoReelegir" class="btn btn-gray" type="button">Seleccionar otro puesto</button>
-        </div>
-      </div>
-    </div>
-
   </main>
 
   <!-- Fingerprint primero (para que el guard lo use) -->
@@ -160,25 +110,6 @@
   <script type="module" src="../js/guards/device-guard.js"></script>
   <!-- Tu JS -->
   <script type="module" src="../JS/dashboard-age.js"></script>
-
-  <!-- Registro del Service Worker (scope: /HTML) -->
-  <script>
-    (function () {
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js', { scope: './' })
-            .then(reg => {
-              console.log('🛰️ SW registrado (HTML):', reg.scope);
-            })
-            .catch(err => {
-              console.warn('SW no se pudo registrar:', err);
-            });
-        });
-      }
-    })();
-  </script>
 </body>
 
 </html>
-<!-- dashboard-age.html -->
-<!-- Fin dashboard-age.html -->

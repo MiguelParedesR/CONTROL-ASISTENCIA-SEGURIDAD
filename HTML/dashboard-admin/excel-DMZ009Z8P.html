@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exportar Asistencias - Excel</title>
+  <link rel="stylesheet" href="../../CSS/dashboard-admin/excel.css">
+
+  <!-- Fingerprint + ruta de bloqueo + guard -->
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+  <script>window.__DEVICE_BLOCK_URL__ = "../device-block.html";</script>
+  <script type="module" src="../../js/guards/device-guard.js"></script>
+</head>
+
+<body>
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <h2>Menu</h2>
+      <button class="close-btn" id="closeSidebar">&times;</button>
+    </div>
+    <ul class="sidebar-menu">
+      <li><a href="dashboard-adm.html">Panel de agentes activos</a></li>
+      <li><a href="agentes.html">Búsqueda de agentes</a></li>
+      <li><a href="excel.html" class="active">Reportes</a></li>
+    </ul>
+  </aside>
+
+  <!-- Contenido principal -->
+  <div class="main-content">
+    <header class="topbar">
+      <button class="menu-btn" id="openSidebar">&#9776;</button>
+      <h1>Reportes de Asistencias</h1>
+    </header>
+
+    <section class="content-section">
+      <h2>📊 Exportar Asistencias a Excel</h2>
+
+      <div class="filters">
+        <div class="filter-group">
+          <label for="filterAgente">Agente (Nombre o DNI)</label>
+          <input type="text" id="filterAgente" placeholder="Ej: Miguel / 75300118">
+        </div>
+
+        <div class="filter-group">
+          <label for="filterLocal">Local</label>
+          <select id="filterLocal">
+            <option value="">Todos</option>
+            <option value="TPP1">TPP1</option>
+            <option value="TPP2">TPP2</option>
+            <option value="TPP3">TPP3</option>
+            <option value="TPP4">TPP4</option>
+            <option value="ANEXO">ANEXO</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label>Clasificación</label>
+          <div class="segmented">
+            <input type="radio" id="clasifTodos" name="clasif" value="" checked>
+            <label for="clasifTodos">Todos</label>
+            <input type="radio" id="clasifPuntual" name="clasif" value="puntual">
+            <label for="clasifPuntual">Puntualidad</label>
+            <input type="radio" id="clasifTardanza" name="clasif" value="tardanza">
+            <label for="clasifTardanza">Tardanza</label>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <label>Rango de Fechas</label>
+          <div class="range">
+            <input type="date" id="filterDesde">
+            <span class="to">a</span>
+            <input type="date" id="filterHasta">
+          </div>
+          <small class="hint">Si se define un rango, tendrá prioridad sobre “Día” y “Mes”.</small>
+        </div>
+
+        <div class="filter-group">
+          <label for="filterDia">Día</label>
+          <input type="date" id="filterDia">
+        </div>
+
+        <div class="filter-group">
+          <label for="filterMes">Mes</label>
+          <input type="month" id="filterMes">
+        </div>
+
+        <div class="filter-actions">
+          <button id="btnBuscar">🔍 Buscar</button>
+          <button id="btnLimpiar" class="ghost">↺ Limpiar</button>
+          <button id="btnExportar">⬇ Exportar Excel</button>
+        </div>
+      </div>
+
+      <div class="table-wrapper">
+        <table id="tablaExcel">
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>DNI</th>
+              <th>Empresa</th>
+              <th>Local</th>
+              <th>Puesto</th>
+              <th>Fecha</th>
+              <th>Hora Entrada</th>
+              <th>Hora Salida</th>
+              <th>Clasificación</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+    </section>
+  </div>
+
+  <script type="module" src="../../JS/dashboard-admin/excel.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+</body>
+
+</html>

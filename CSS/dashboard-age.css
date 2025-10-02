@@ -265,7 +265,7 @@ button:disabled,
 }
 
 /* =========
-   Modal overlay (genérico)
+   Modal overlay
 =========== */
 .modal {
   position: fixed;
@@ -306,6 +306,7 @@ button:disabled,
 
 /* =========
    Toast Notifications
+   (Aplica a #toastContainer y .toast-container)
 =========== */
 #toastContainer,
 .toast-container {
@@ -411,118 +412,4 @@ button:disabled,
     border-radius: 8px;
     font-size: 13px;
   }
-}
-
-/* =========================================================
-   ESPECÍFICO: Modal "puesto no programado"
-========================================================= */
-#modalPuestoNoProgramado .modal-content {
-  padding: 18px 18px 16px;
-}
-
-/* Título con icono */
-#modalPuestoNoProgramado .mpnp-title {
-  display: flex;
-  align-items: center;
-  gap: .6rem;
-  margin: 0 0 .5rem 0;
-}
-
-#modalPuestoNoProgramado .mpnp-icon {
-  width: 22px;
-  height: 22px;
-  display: inline-block;
-  flex: 0 0 22px;
-  color: #f59e0b;
-  /* tono de advertencia sobrio */
-}
-
-#modalPuestoNoProgramado .mpnp-title h3 {
-  font-size: 1.06rem;
-  color: #0f172a;
-  margin: 0;
-  font-weight: 800;
-}
-
-/* (Opcional) Badges de turno/local si quisieras usar */
-.badge-turno {
-  display: inline-flex;
-  align-items: center;
-  gap: .35rem;
-  border-radius: 9999px;
-  padding: .18rem .55rem;
-  background: #e0f2fe;
-  /* azul muy suave */
-  color: #075985;
-  /* azul oscuro */
-  font-weight: 800;
-  font-size: .78rem;
-  margin-bottom: .35rem;
-}
-
-/* Caja de alerta (solo texto dinámico de #mpnpMensaje) */
-#modalPuestoNoProgramado .mpnp-alert {
-  background: #fff7ed;
-  /* naranja muy suave */
-  border: 1px solid #fed7aa;
-  /* borde suave */
-  border-radius: 12px;
-  padding: 12px 14px;
-  color: #7c2d12;
-  /* texto ámbar fuerte */
-  font-size: .95rem;
-  line-height: 1.35;
-}
-
-/* Acciones: dos columnas en desktop, una en móviles */
-#modalPuestoNoProgramado .modal-actions {
-  margin-top: 12px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: .6rem;
-}
-
-@media (max-width: 420px) {
-  #modalPuestoNoProgramado .modal-actions {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Botón Confirmar (verde) */
-#modalPuestoNoProgramado #btnPuestoConfirmar,
-.btn-confirm {
-  background: #16a34a;
-  color: #fff;
-}
-
-#modalPuestoNoProgramado #btnPuestoConfirmar:hover,
-.btn-confirm:hover {
-  background: #15803d;
-}
-
-/* Botón Seleccionar otro puesto (plomo) */
-#modalPuestoNoProgramado #btnPuestoReelegir,
-.btn-gray {
-  background: #e5e7eb;
-  color: #111827;
-}
-
-#modalPuestoNoProgramado #btnPuestoReelegir:hover,
-.btn-gray:hover {
-  background: #d1d5db;
-}
-
-/* Focus ring accesible (verde suavizado) */
-#modalPuestoNoProgramado #btnPuestoConfirmar:focus-visible,
-#modalPuestoNoProgramado #btnPuestoReelegir:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 4px rgba(34, 197, 94, .18);
-}
-
-/* Botones con tamaño consistente */
-#modalPuestoNoProgramado #btnPuestoConfirmar,
-#modalPuestoNoProgramado #btnPuestoReelegir {
-  min-height: 44px;
-  border-radius: 10px;
-  font-weight: 800;
 }
