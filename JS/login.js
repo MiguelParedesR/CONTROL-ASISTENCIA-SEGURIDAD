@@ -11,3 +11,8 @@ document.getElementById("btnAdmin").addEventListener("click", () => {
 document.getElementById("btnAgente").addEventListener("click", () => {
   window.location.href = "login-agente.html"; // este es el próximo paso
 });
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/HTML/sw.js', { scope: '/HTML/' })
+      .then(reg => console.log('SW listo', reg.scope))
+      .catch(err => console.error('SW error', err));
+  }

@@ -1,42 +1,62 @@
 <!DOCTYPE html>
 <html lang="es">
-
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Acceso restringido</title>
-  <!-- Ajuste de ruta/caso del CSS -->
   <link rel="stylesheet" href="../CSS/device-block.css" />
-  <meta name="theme-color" content="#0ea5e9" />
+  <meta name="theme-color" content="#b91c1c" />
 </head>
 
 <body>
   <main class="card" role="main" aria-labelledby="t">
-    <h1 id="t">Dispositivo no autorizado</h1>
-    <p>Este equipo no tiene permisos para acceder a la plataforma.</p>
+    <div class="banner" aria-hidden="true">
+      <!-- Ícono alerta (SVG) -->
+      <svg class="bicon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 2a10 10 0 1 1 0 20A10 10 0 0 1 12 2Zm1 14h-2v2h2v-2Zm0-8h-2v6h2V8Z"/>
+      </svg>
+      <div>
+        <strong>ALERTA DE BLOQUEO</strong>
+        <div style="font-size:12px;color:#991b1b">Este dispositivo no está autorizado.</div>
+      </div>
+    </div>
 
-    <!-- Mostramos el ID obtenido por querystring (o lo generamos si no vino) -->
+    <h1 id="t">Acceso denegado</h1>
+    <p class="lead">Para continuar, solicita la autorización del administrador.</p>
+
+    <!-- ID del dispositivo -->
     <div class="pill-wrap">
-      <span class="label">ID DISPOSITIVO:</span>
-      <span id="deviceIdSlot" class="pill">—</span>
+      <span class="label">ID DE DISPOSITIVO</span>
+      <span id="deviceIdSlot" class="pill pulse" title="Toca para copiar"></span>
+      <div class="actions" style="margin-top:8px">
+        <button class="btn" id="btnCopy">Copiar ID</button>
+        <button class="btn secondary" id="btnReintentar">Reintentar validación</button>
+      </div>
+    </div>
+    <div class="help" role="note">
+      Comparte el <b>ID</b> con el administrador. Si tu equipo ya fue autorizado, toca
+      <b>Reintentar validación</b>.
     </div>
 
-    <div class="actions">
-      <button class="btn" id="btnReintentar">Reintentar validación</button>
-    </div>
 
-    <p class="muted">
-      Si crees que esto es un error, comparte tu <b>ID de dispositivo</b> con el administrador para autorizarlo
-      (DB: <code>dispositivos_autorizados</code> o el campo <code>usuarios.device_id</code> si usas single-device).
-    </p>
+    <!-- Instrucciones
+    <div class="help" role="note">
+      Comparte el <b>ID</b> con el administrador para agregarlo en
+      <code>dispositivos_autorizados</code>. Si tu equipo ya fue autorizado y sigues viendo este bloqueo, toca
+      <b>Reintentar validación</b>.
+    </div> -->
+
+    <div class="footer">Evento registrado. Seguridad de acceso activa.</div>
   </main>
 
   <!-- Fingerprint (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js"></script>
 
   <script>
-    // Mostrar el did si vino por querystring; si no, generarlo
     (async function () {
+      // 1) Mostrar o generar el ID
       try {
         const params = new URLSearchParams(window.location.search);
         const qs = params.get("did");
@@ -47,19 +67,43 @@
           const fp = await window.FingerprintJS.load();
           const { visitorId } = await fp.get();
           slot.textContent = visitorId;
+        } else {
+          slot.textContent = "—";
         }
       } catch (e) {
         console.warn("No se pudo mostrar el Device ID:", e);
+        document.getElementById("deviceIdSlot").textContent = "—";
       }
-    })();
 
-    // Reintentar → volver a la home del nivel /HTML (desde aquí estamos en /HTML/)
-    document.getElementById('btnReintentar')?.addEventListener('click', () => {
-      window.location.href = "login.html";
-    });
+      // 2) Copiar al portapapeles
+      const copy = async () => {
+        const el = document.getElementById("deviceIdSlot");
+        const text = (el.textContent || "").trim();
+        if (!text || text === "—") return;
+        try {
+          await navigator.clipboard.writeText(text);
+          const old = el.textContent;
+          el.textContent = "¡Copiado!";
+          setTimeout(() => el.textContent = old, 900);
+        } catch {
+          // Fallback: seleccionar
+          const sel = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      };
+
+      document.getElementById("btnCopy")?.addEventListener("click", copy);
+      document.getElementById("deviceIdSlot")?.addEventListener("click", copy);
+
+      // 3) Reintentar → volver al login del nivel /HTML/
+      document.getElementById('btnReintentar')?.addEventListener('click', () => {
+        window.location.href = "login.html";
+      });
+    })();
   </script>
 </body>
-
 </html>
 <!-- device-block.html -->
-<!-- Fin device-block.html -->

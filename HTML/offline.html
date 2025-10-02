@@ -1,0 +1,72 @@
+<!-- HTML/offline.html -->
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Sin conexión</title>
+  <link rel="stylesheet" href="../CSS/dashboard-age.css">
+  <style>
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background: #0b1220;
+      color: #fff;
+    }
+
+    .offline-card {
+      background: #111827;
+      padding: 24px;
+      border-radius: 14px;
+      max-width: 520px;
+      width: 92vw;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+    }
+
+    h1 {
+      margin: .25rem 0 0.75rem;
+      font-size: 1.3rem;
+    }
+
+    p {
+      color: #cbd5e1;
+      margin: .25rem 0 .75rem;
+    }
+
+    .tip {
+      font-size: .9rem;
+      color: #94a3b8;
+    }
+
+    .btn {
+      margin-top: 1rem;
+      display: inline-flex;
+      gap: .5rem;
+      align-items: center;
+      justify-content: center;
+      background: #2563EB;
+      color: #fff;
+      border: none;
+      padding: .7rem 1rem;
+      border-radius: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="offline-card">
+    <h1>Estás sin conexión</h1>
+    <p>Algunas funciones no estarán disponibles. Intenta reconectar a Internet.</p>
+    <p class="tip">Si instalaste la app, podrás abrir pantallas ya visitadas gracias al caché.</p>
+    <button class="btn" onclick="location.reload()">Reintentar</button>
+  </div>
+</body>
+
+</html>
+<!-- offline.html -->
