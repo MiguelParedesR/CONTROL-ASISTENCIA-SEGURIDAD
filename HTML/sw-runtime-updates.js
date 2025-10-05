@@ -4,7 +4,7 @@
 (function () {
   const SCOPE = '/HTML/'; // ajustar si tu scope cambia
   const LOG = (...args) => {
-    try { console.debug('[SW-UPD]', ...args); } catch { }
+    try { console.debug('[SW-UPD]', ...args); } catch {}
   };
 
   // Crea banner simple y accesible (no depende de frameworks)
@@ -207,4 +207,4 @@
     LOG('sw-runtime-updates initialized');
   })();
 })();
-// fin sw-runtime-updates.js  
+// fin de /HTML/sw-runtime-updates.js
