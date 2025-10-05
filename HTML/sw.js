@@ -7,7 +7,7 @@
      - protección contra esquemas no-http(s)
 */
 
-const APP_VERSION = "tpp-v1.0.2"; // actualiza si deseas (opcional)
+const APP_VERSION = "tpp-v1.0.3"; // actualiza si deseas (opcional)
 const BUILD_TS = Date.now();
 const PRECACHE = `precache-${APP_VERSION}-${BUILD_TS}`;
 const RUNTIME = `runtime-${APP_VERSION}-${BUILD_TS}`;
