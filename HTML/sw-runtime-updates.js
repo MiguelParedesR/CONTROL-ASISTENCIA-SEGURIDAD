@@ -1,256 +1,210 @@
-/* sw-runtime-updates.js
-   Cliente runtime para manejar actualizaciones controladas del Service Worker.
-   - Inyecta un banner/modal con mensaje amigable al usuario cuando haya una nueva SW.
-   - Envía SKIP_WAITING al SW "waiting" y forzar recarga cuando haga controllerchange.
-   - Deja opción "Mas tarde" para posponer.
-*/
+// /HTML/sw-runtime-updates.js
+// Incluye en cada HTML (de preferencia justo antes de </body>) con: <script src="/HTML/sw-runtime-updates.js" defer></script>
 
 (function () {
-  const DEBUG = new URLSearchParams(location.search).has("sw_debug");
-  function log(...args) {
-    if (DEBUG) console.log("[SW-UPD]", ...args);
-  }
+  const SCOPE = '/HTML/'; // ajustar si tu scope cambia
+  const LOG = (...args) => {
+    try { console.debug('[SW-UPD]', ...args); } catch { }
+  };
 
-  // --- UI: styles + markup (inyectado) ---
-  const STYLE_ID = "sw-update-style";
-  const BANNER_ID = "sw-update-banner";
+  // Crea banner simple y accesible (no depende de frameworks)
+  function createUpdateBanner({ message, onConfirm, onLater }) {
+    // Evitar duplicados
+    if (document.getElementById('__sw_update_banner')) return;
 
-  function injectStyles() {
-    if (document.getElementById(STYLE_ID)) return;
-    const css = `
-      /* Banner de actualización SW (inserción dinámica) */
-      #${BANNER_ID} {
-        position: fixed;
-        left: 12px;
-        right: 12px;
-        bottom: 18px;
-        z-index: 99999;
-        display: flex;
-        gap: 12px;
-        align-items: center;
-        justify-content: space-between;
-        padding: 10px 12px;
-        background: linear-gradient(90deg,#072c3f 0%, #0b74a6 100%);
-        color: #fff;
-        border-radius: 12px;
-        box-shadow: 0 12px 30px rgba(2,6,23,.36);
-        font-weight:700;
-        font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
-      }
-      #${BANNER_ID} .sw-msg { flex:1; font-size:14px; padding-right:12px; line-height:1.1 }
-      #${BANNER_ID} .sw-actions { display:flex; gap:8px; align-items:center }
-      #${BANNER_ID} .sw-btn {
-        border: none;
-        padding: 8px 12px;
-        border-radius: 10px;
-        cursor: pointer;
-        font-weight: 800;
-        font-size:13px;
-      }
-      #${BANNER_ID} .sw-btn-primary { background: #22c55e; color:#07241a; }
-      #${BANNER_ID} .sw-btn-ghost { background: rgba(255,255,255,0.12); color: #fff; }
-      @media (max-width:520px) {
-        #${BANNER_ID} { flex-direction: column; align-items: stretch; gap:8px; left:10px; right:10px; bottom:12px; padding:10px; }
-        #${BANNER_ID} .sw-msg { padding-right:0; text-align:center }
-        #${BANNER_ID} .sw-actions { justify-content:center }
-      }
-    `;
-    const s = document.createElement("style");
-    s.id = STYLE_ID;
-    s.textContent = css;
-    document.head?.appendChild(s);
-  }
+    const banner = document.createElement('div');
+    banner.id = '__sw_update_banner';
+    banner.style.position = 'fixed';
+    banner.style.left = '16px';
+    banner.style.right = '16px';
+    banner.style.bottom = '20px';
+    banner.style.zIndex = 99999;
+    banner.style.display = 'flex';
+    banner.style.alignItems = 'center';
+    banner.style.justifyContent = 'space-between';
+    banner.style.gap = '12px';
+    banner.style.padding = '12px 16px';
+    banner.style.borderRadius = '12px';
+    banner.style.boxShadow = '0 10px 30px rgba(2,6,23,0.25)';
+    banner.style.background = 'linear-gradient(90deg,#111827, #0b3460)'; // oscuro elegante
+    banner.style.color = '#fff';
+    banner.style.fontFamily = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial';
+    banner.style.fontWeight = 600;
+    banner.style.fontSize = '14px';
 
-  function createBanner({ message, onConfirm, onLater }) {
-    removeBanner();
-    injectStyles();
+    const txt = document.createElement('div');
+    txt.style.flex = '1';
+    txt.style.paddingRight = '12px';
+    txt.innerHTML = message || 'Hay una nueva versión disponible.';
+    banner.appendChild(txt);
 
-    const banner = document.createElement("div");
-    banner.id = BANNER_ID;
-    banner.setAttribute("role", "status");
-    banner.setAttribute("aria-live", "polite");
+    const actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '8px';
 
-    const msg = document.createElement("div");
-    msg.className = "sw-msg";
-    msg.innerHTML = message;
-
-    const actions = document.createElement("div");
-    actions.className = "sw-actions";
-
-    const btnConfirm = document.createElement("button");
-    btnConfirm.className = "sw-btn sw-btn-primary";
-    btnConfirm.textContent = "Restablecer ahora";
-
-    const btnLater = document.createElement("button");
-    btnLater.className = "sw-btn sw-btn-ghost";
-    btnLater.textContent = "Más tarde";
-
-    btnConfirm.addEventListener("click", () => {
-      btnConfirm.disabled = true;
-      btnLater.disabled = true;
-      if (typeof onConfirm === "function") onConfirm();
+    const later = document.createElement('button');
+    later.textContent = 'Recordarme luego';
+    later.style.border = 'none';
+    later.style.background = 'transparent';
+    later.style.color = '#d1d5db';
+    later.style.cursor = 'pointer';
+    later.style.padding = '8px 10px';
+    later.style.borderRadius = '8px';
+    later.style.fontWeight = 700;
+    later.addEventListener('click', () => {
+      document.getElementById('__sw_update_banner')?.remove();
+      if (typeof onLater === 'function') onLater();
     });
 
-    btnLater.addEventListener("click", () => {
-      removeBanner();
-      if (typeof onLater === "function") onLater();
+    const confirm = document.createElement('button');
+    confirm.textContent = 'Reiniciar ahora';
+    confirm.style.border = 'none';
+    confirm.style.background = '#06b6d4';
+    confirm.style.color = '#04263a';
+    confirm.style.cursor = 'pointer';
+    confirm.style.padding = '8px 12px';
+    confirm.style.borderRadius = '8px';
+    confirm.style.fontWeight = 800;
+    confirm.addEventListener('click', () => {
+      if (typeof onConfirm === 'function') onConfirm();
+      // si no se removió, se quita
+      document.getElementById('__sw_update_banner')?.remove();
     });
 
-    actions.appendChild(btnConfirm);
-    actions.appendChild(btnLater);
-
-    banner.appendChild(msg);
+    actions.appendChild(later);
+    actions.appendChild(confirm);
     banner.appendChild(actions);
 
-    document.body?.appendChild(banner);
-
-    return banner;
-  }
-
-  function removeBanner() {
-    const el = document.getElementById(BANNER_ID);
-    if (el && el.parentNode) el.parentNode.removeChild(el);
-  }
-
-  // --- Core: detectar SW nuevo y notificar UI ---
-  async function registerUpdateFlow(registration) {
-    if (!registration) return;
-    // si hay waiting SW ya instalada
-    if (registration.waiting) {
-      log("SW en 'waiting' (ya instalada)");
-      handleWaitingSW(registration);
-      return;
-    }
-
-    // si hay installing (en progreso)
-    if (registration.installing) {
-      log("SW en 'installing' (observando)");
-      observeInstalling(registration.installing, registration);
-      return;
-    }
-
-    // cuando aparece updatefound (nuevo SW en installing)
-    registration.addEventListener("updatefound", () => {
-      log("evento updatefound");
-      const newSW = registration.installing;
-      if (newSW) observeInstalling(newSW, registration);
+    // Anima entrada
+    banner.style.transform = 'translateY(20px)';
+    banner.style.opacity = '0';
+    banner.style.transition = 'transform .26s ease, opacity .26s ease';
+    document.body.appendChild(banner);
+    requestAnimationFrame(() => {
+      banner.style.transform = '';
+      banner.style.opacity = '1';
     });
   }
 
-  function observeInstalling(installingWorker, registration) {
-    installingWorker.addEventListener("statechange", () => {
-      log("installing state:", installingWorker.state);
-      if (installingWorker.state === "installed") {
-        // Si there's a controller, significa que hay SW anterior activo y nuevo waiting
-        if (navigator.serviceWorker.controller) {
-          log("Nuevo SW instalado y en waiting");
-          handleWaitingSW(registration);
-        } else {
-          // Primer SW instalado (no había controlador previo) -> tomar control sin molestar
-          log("SW instalado por primera vez (sin controlador previo)");
-        }
-      }
-    });
-  }
-
-  function handleWaitingSW(registration) {
-    // Mensaje amigable con info básica y callback para confirmar
-    const message = `Hay una nueva versión disponible. Para aplicar los cambios se requiere reiniciar la aplicación.`;
-    createBanner({
-      message,
-      onConfirm: () => {
-        // Pedimos skipWaiting al SW waiting
-        try {
-          if (!registration.waiting) {
-            log("No hay SW waiting al confirmar — cerrando banner");
-            removeBanner();
-            return;
-          }
-          // Escuchar controllerchange para recargar cuando el nuevo SW tome control
-          let refreshing = false;
-          navigator.serviceWorker.addEventListener("controllerchange", () => {
-            if (refreshing) return;
-            refreshing = true;
-            log("controllerchange: recargando para activar nueva versión");
-            // Recarga con replace para no dejar historial de página antigua
-            window.location.reload();
-          });
-
-          // Mandamos mensaje para que el SW haga skipWaiting
-          registration.waiting.postMessage({ type: "SKIP_WAITING" });
-          // Fallback: si el SW no responde, forzamos skipWaiting desde SW global (navigator.serviceWorker)
-          setTimeout(() => {
-            try {
-              if (navigator.serviceWorker.controller) {
-                log("Fallback: enviar mensaje global skipWaiting");
-                navigator.serviceWorker.controller.postMessage({ type: "SKIP_WAITING" });
-              }
-            } catch (e) { /* no-op */ }
-          }, 800);
-        } catch (e) {
-          console.error("[SW-UPD] error al solicitar SKIP_WAITING:", e);
-          removeBanner();
-        }
-      },
-      onLater: () => {
-        log("Usuario pospuso la actualización");
-      },
-    });
-  }
-
-  // --- Bootstrap: intentar conectar con registration activo/ya registrado ---
-  async function init() {
-    if (!("serviceWorker" in navigator)) {
-      log("No hay serviceWorker en este navegador");
-      return;
-    }
-
+  // Ubicar registration
+  async function getRegistration() {
+    if (!('serviceWorker' in navigator)) return null;
     try {
-      // obtener registration(s) del scope actual. prefer registration activo del scope raíz
+      // Intenta obtener registration para el scope concreto
+      const reg = await navigator.serviceWorker.getRegistration(SCOPE);
+      if (reg) return reg;
+      // Fallback: todas las registrations -> buscar por scope
       const regs = await navigator.serviceWorker.getRegistrations();
-      log("registrations:", regs && regs.length);
-
-      // preferir registration que coincida con current location /HTML/ (o el primero)
-      let reg = regs.find((r) => r.scope && location.pathname.startsWith(r.scope.replace(location.origin, "")));
-      if (!reg) reg = regs[0];
-
-      if (reg) {
-        log("usando registration existente:", reg.scope);
-        registerUpdateFlow(reg);
-      }
-
-      // También observar registraciones nuevas que ocurran (ej: si se registra desde otro script)
-      navigator.serviceWorker.addEventListener("controllerchange", () => {
-        log("evento controllerchange detectado en global");
-      });
-
-      // Opcional: cuando el SW se registra ahora (por otro script), capturarlo
-      navigator.serviceWorker.addEventListener("message", (ev) => {
-        log("mensaje desde SW cliente:", ev.data);
-      });
-
-      // Por último: intentar obtener registration si se registró con navigator.serviceWorker.register en otra parte
-      if (!reg && navigator.serviceWorker.controller) {
-        const r = await navigator.serviceWorker.getRegistration();
-        if (r) registerUpdateFlow(r);
-      }
+      return regs.find(r => (r.scope && r.scope.includes(SCOPE))) || regs[0] || null;
     } catch (e) {
-      console.warn("[SW-UPD] init error:", e);
+      LOG('getRegistration error', e);
+      return null;
     }
   }
 
-  // Ejecutar init cuando DOM listo (para poder inyectar UI)
-  if (document.readyState === "complete" || document.readyState === "interactive") {
-    setTimeout(init, 0);
-  } else {
-    document.addEventListener("DOMContentLoaded", init, { once: true });
+  // Envía mensaje al worker (postMessage)
+  function postToWorker(worker, msg) {
+    try {
+      worker?.postMessage(msg);
+      return true;
+    } catch (e) {
+      LOG('postToWorker failed', e);
+      return false;
+    }
   }
 
-  // Exponer util para pruebas manuales
-  window.__SW_UPDATE_HELPERS = {
-    createBanner,
-    removeBanner,
-    init,
-  };
+  // Lógica principal: observar registration y mostrar banner cuando haya waiting
+  (async function main() {
+    if (!('serviceWorker' in navigator)) return LOG('No serviceWorker support');
+
+    const reg = await getRegistration();
+    if (!reg) {
+      LOG('No SW registration found for scope', SCOPE);
+      return;
+    }
+    LOG('using registration:', reg.scope);
+
+    // Manejo de activación (cuando el nuevo SW toma control)
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      LOG('controllerchange -> recargando para que el nuevo SW controle la página');
+      // pequeña espera para que la nueva SW tome control
+      setTimeout(() => window.location.reload(), 350);
+    });
+
+    // Si ya existe waiting (worker instalada y esperando): mostrar banner
+    function maybeShowForWaiting(registration) {
+      const waiting = registration?.waiting;
+      if (waiting) {
+        LOG('found waiting worker -> show banner');
+        createUpdateBanner({
+          message: 'Hay una nueva versión disponible. Reinicia para aplicar los cambios.',
+          onConfirm: () => {
+            // Pedir al SW que se active
+            postToWorker(waiting, { type: 'SKIP_WAITING' });
+          },
+          onLater: () => {
+            // lo que quieras; por ahora solo cerramos banner
+            LOG('user postponed update');
+          }
+        });
+        return true;
+      }
+      return false;
+    }
+
+    // Comprueba ahora mismo
+    if (maybeShowForWaiting(reg)) return;
+
+    // Escuchar updatefound (nueva instalación)
+    reg.addEventListener && reg.addEventListener('updatefound', () => {
+      LOG('registration.updatefound -> nueva installing worker');
+      const installing = reg.installing;
+      if (!installing) return;
+
+      installing.addEventListener('statechange', () => {
+        LOG('installing statechange ->', installing.state);
+        // 'installed' significa que la worker está lista; si hay clientes controlados, probablemente quede en waiting
+        if (installing.state === 'installed') {
+          // re-evaluar waiting
+          maybeShowForWaiting(reg);
+        }
+      });
+    });
+
+    // También vigilar las workers "activas" que se transformen en waiting por alguna razón
+    // y comprobar periódicamente (robustez)
+    const periodicCheck = setInterval(async () => {
+      const r = await getRegistration();
+      if (!r) return;
+      if (r.waiting) {
+        LOG('periodicCheck -> waiting found');
+        clearInterval(periodicCheck);
+        maybeShowForWaiting(r);
+      }
+    }, 1000);
+
+    // Exponer helpers para depuración manual
+    window.__SW_UPDATE_HELPERS = {
+      createBanner: (opts) => createUpdateBanner(opts || {}),
+      getRegistration: getRegistration,
+      forceCheck: async () => {
+        try {
+          const rg = await getRegistration();
+          if (!rg) return null;
+          await rg.update();
+          LOG('forced update() done');
+          return rg;
+        } catch (e) {
+          LOG('forceCheck error', e);
+          return null;
+        }
+      },
+    };
+
+    LOG('sw-runtime-updates initialized');
+  })();
 })();
-// --- FIN sw-runtime-updates.js ---
+// fin sw-runtime-updates.js  
