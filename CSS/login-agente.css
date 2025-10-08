@@ -21,6 +21,7 @@
   --radius: 14px;
   --shadow-sm: 0 3px 10px rgba(0,0,0,0.08);
   --shadow-md: 0 8px 24px rgba(0,0,0,0.10);
+  --anim-duration: 0.45s;
 }
 
 /* =========
@@ -58,7 +59,6 @@ body {
   overflow: hidden;
 }
 
-/* sutil “header line” decorativa */
 .login-container::before{
   content:"";
   position:absolute;
@@ -76,7 +76,6 @@ h2 {
   font-size: 1.35rem;
 }
 
-/* subtítulo opcional (si existe en el HTML) */
 .subtitle{
   color: var(--muted);
   font-size: .95rem;
@@ -128,7 +127,7 @@ input:disabled{
   margin-top: .25rem;
 }
 
-/* Ayuda debajo de inputs (si la usas) */
+/* Ayuda debajo de inputs */
 .hint{
   display: block;
   margin-top: .35rem;
@@ -145,7 +144,6 @@ input:disabled{
   gap: .6rem;
 }
 
-/* en pantallas anchas, botones principales lado a lado */
 @media (min-width: 460px){
   .buttons{
     grid-template-columns: 1fr 1fr;
@@ -163,12 +161,10 @@ button {
   box-shadow: var(--shadow-sm);
 }
 
-/* efecto “press” */
 button:active:not(:disabled){
   transform: translateY(1px);
 }
 
-/* Estados comunes */
 button:disabled {
   background: #e5e7eb;
   color: #9ca3af;
@@ -180,7 +176,6 @@ button:hover:not(:disabled) {
   opacity: .95;
 }
 
-/* Botones por ID (mantengo tus IDs) */
 #btnValidar { background: var(--primary); color: white; }
 #btnValidar:hover{ background: var(--primary-dark); }
 
@@ -195,7 +190,6 @@ button:hover:not(:disabled) {
 }
 #btnIngresarPin:hover{ background: var(--warning-dark); }
 
-/* Botón ancho inferior */
 .btn-volver {
   margin-top: 1rem;
   background: var(--neutral);
@@ -215,7 +209,6 @@ button:hover:not(:disabled) {
   margin-top: 1rem;
 }
 
-/* separadores suaves */
 .divider{
   height:1px;
   width:100%;
@@ -241,7 +234,6 @@ button:hover:not(:disabled) {
 }
 .registro-link a:hover{ text-decoration: underline; }
 
-/* mensajes de error/success si los usas como bloques */
 .alert{
   padding: .75rem .9rem;
   border-radius: 10px;
@@ -260,14 +252,11 @@ button:hover:not(:disabled) {
 }
 
 /* =========
-   Modal de cámara (login) — VERSIÓN ÚNICA Y CENTRADA
+   Modal de cámara
 =========== */
-
-/* overlay a pantalla completa */
 .cam-backdrop{
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
-  /* usar svh si está disponible, con fallback a vh */
   min-height: 100vh;
   height: 100svh;
   display: flex;
@@ -276,10 +265,9 @@ button:hover:not(:disabled) {
   padding: env(safe-area-inset-top) env(safe-area-inset-right)
            env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: rgba(0,0,0,.55);
-  z-index: 2147483647; /* por encima de todo */
+  z-index: 2147483647;
 }
 
-/* tarjeta del modal */
 .cam-dialog{
   position: relative;
   background: #fff;
@@ -294,13 +282,11 @@ button:hover:not(:disabled) {
   overflow: hidden;
 }
 
-/* contenedor del video (para posicionar guía y contador sobre el mismo) */
 .cam-video-wrap{
   position: relative;
   width: 100%;
 }
 
-/* video ocupa todo el ancho disponible */
 #camVideoLogin{
   width: 100%;
   height: auto;
@@ -309,7 +295,6 @@ button:hover:not(:disabled) {
   background: #000;
 }
 
-/* aro guía centrado sobre el video */
 .face-guide{
   position: absolute;
   left: 50%;
@@ -325,7 +310,6 @@ button:hover:not(:disabled) {
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 
-/* globo del 3-2-1, centrado sobre el video */
 #countdownBubble{
   position: absolute;
   left: 50%;
@@ -339,12 +323,10 @@ button:hover:not(:disabled) {
   display: none;
 }
 
-/* acciones */
 .cam-actions{ display: flex; gap:.5rem; justify-content: center; }
 
 .cam-hint{ font-size: .9rem; color: #333; }
 
-/* tamaños responsivos del aro en móviles angostos */
 @media (max-width: 380px){
   .face-guide{ width: 200px; height: 200px; }
   #countdownBubble{ top: calc(50% - 120px); }
@@ -352,4 +334,46 @@ button:hover:not(:disabled) {
 @media (max-width: 330px){
   .face-guide{ width: 180px; height: 180px; }
   #countdownBubble{ top: calc(50% - 110px); }
+}
+
+/* =========
+   NUEVOS ESTILOS PARA HU LOGIN
+=========== */
+#login-message {
+  position: absolute;
+  top: 10%;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--primary);
+  color: white;
+  padding: .9rem 1.2rem;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 1rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: all var(--anim-duration) ease;
+  z-index: 5000;
+}
+
+#login-message.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+#pin-container {
+  transition: max-height 0.35s ease, opacity 0.35s ease, padding 0.35s ease;
+  overflow: hidden;
+}
+
+#pin-container.hidden {
+  max-height: 0;
+  opacity: 0;
+  padding: 0 0;
+}
+
+#pin-container.visible {
+  max-height: 150px; /* ajustar según contenido */
+  opacity: 1;
+  padding: .5rem 0;
 }
