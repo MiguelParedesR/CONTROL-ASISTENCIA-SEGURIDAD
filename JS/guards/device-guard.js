@@ -1,10 +1,10 @@
 // /js/guards/device-guard.js
 // -----------------------------------------------------------------------------
-// Endurecido persistente — versión reforzada 2025-10
-// Evita bloqueos falsos tras horas de uso o actualizaciones silenciosas.
-// Mantiene sincronía entre cookie, localStorage y Supabase.
-// Ahora con integración directa con el SW (SYNC_SESSION).
+// Endurecido persistente — versión final 2025-10
+// Evita bloqueos falsos tras actualizaciones o reinicios de cache.
+// Reenlaza tokens existentes, mantiene sincronía entre cookie, localStorage y Supabase.
 // -----------------------------------------------------------------------------
+
 
 (async () => {
   const { supabase } = await import("../../config.js");
@@ -17,37 +17,67 @@
   const BLOCK_PAGE = "./device-block.html";
   const SW_SCOPE = "/HTML/";
   const RENEW_INTERVAL_MS = 60 * 60 * 1000; // 1 hora
+  const SYNC_DELAY_MS = 800; // Espera para sincronizar SW y Fingerprint
   const logError = (...a) => console.error("[GUARD ERROR]", ...a);
 
   // -------------------- UTILIDADES --------------------
-  const delay = (ms) => new Promise(res => setTimeout(res, ms));
-  const uuidv4 = () => crypto.randomUUID?.() ||
-    ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c =>
-      (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4))).toString(16)
+  const delay = (ms) => new Promise((res) => setTimeout(res, ms));
+  const uuidv4 = () =>
+    crypto.randomUUID?.() ||
+    ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) =>
+      (
+        c ^
+        (crypto.getRandomValues(new Uint8Array(1))[0] &
+          (15 >> (c / 4)))
+      ).toString(16)
     );
 
   // -------------------- COOKIES --------------------
   function setCookie(name, value, days = COOKIE_TTL_DAYS) {
     try {
       const maxAge = days * 86400;
-      document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${maxAge}; Path=${COOKIE_PATH}; SameSite=Lax; Secure`;
-    } catch (e) { logError("setCookie", e); }
+      document.cookie = `${name}=${encodeURIComponent(
+        value
+      )}; Max-Age=${maxAge}; Path=${COOKIE_PATH}; SameSite=Lax; Secure`;
+    } catch (e) {
+      logError("setCookie", e);
+    }
   }
   function getCookie(name) {
     try {
       const ck = document.cookie || "";
       const m = ck.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
       return m ? decodeURIComponent(m[1]) : null;
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   }
   function delCookie(name) {
-    try { document.cookie = `${name}=; Max-Age=0; Path=${COOKIE_PATH}`; } catch (e) { logError("delCookie", e); }
+    try {
+      document.cookie = `${name}=; Max-Age=0; Path=${COOKIE_PATH}`;
+    } catch (e) {
+      logError("delCookie", e);
+    }
   }
 
   // -------------------- LOCAL STORAGE --------------------
-  const readLocalToken = () => { try { return localStorage.getItem(TOKEN_KEY) || null; } catch { return null; } };
-  const saveLocalToken = (t) => { try { if (t) localStorage.setItem(TOKEN_KEY, t); } catch { } };
-  const clearLocalToken = () => { try { localStorage.removeItem(TOKEN_KEY); } catch { } };
+  const readLocalToken = () => {
+    try {
+      return localStorage.getItem(TOKEN_KEY) || null;
+    } catch {
+      return null;
+    }
+  };
+  const saveLocalToken = (t) => {
+    try {
+      if (t) localStorage.setItem(TOKEN_KEY, t);
+    } catch { }
+  };
+  const clearLocalToken = () => {
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+    } catch { }
+  };
 
   // -------------------- FINGERPRINT --------------------
   async function waitForFP(maxMs = 5000) {
@@ -58,6 +88,7 @@
     }
     return true;
   }
+
   async function getVisitorId() {
     try {
       const ready = await waitForFP();
@@ -65,7 +96,10 @@
       const fp = await window.FingerprintJS.load();
       const { visitorId } = await fp.get();
       return visitorId || null;
-    } catch (e) { logError("getVisitorId", e); return null; }
+    } catch (e) {
+      logError("getVisitorId", e);
+      return null;
+    }
   }
 
   // -------------------- SUPABASE --------------------
@@ -79,7 +113,10 @@
         .maybeSingle();
       if (error) throw error;
       return data || null;
-    } catch (e) { logError("fetchTokenRow", e); return null; }
+    } catch (e) {
+      logError("fetchTokenRow", e);
+      return null;
+    }
   }
 
   async function isAllowlisted(fp) {
@@ -93,7 +130,9 @@
         .maybeSingle();
       if (error) return false;
       return !!data;
-    } catch { return false; }
+    } catch {
+      return false;
+    }
   }
 
   async function mintToken(fp) {
@@ -106,24 +145,36 @@
       saveLocalToken(tok);
       setCookie(COOKIE_NAME, tok);
       return tok;
-    } catch (e) { logError("mintToken", e); return null; }
+    } catch (e) {
+      logError("mintToken", e);
+      return null;
+    }
   }
 
   async function rebindTokenToFP(token, fp) {
     try {
       const { error } = await supabase
         .from("device_tokens")
-        .update({ device_id_last: fp, last_seen: new Date().toISOString() })
+        .update({
+          device_id_last: fp,
+          last_seen: new Date().toISOString(),
+        })
         .eq("device_token", token);
       return !error;
-    } catch (e) { logError("rebindTokenToFP", e); return false; }
+    } catch (e) {
+      logError("rebindTokenToFP", e);
+      return false;
+    }
   }
 
   async function touchToken(token, fp) {
     try {
       await supabase
         .from("device_tokens")
-        .update({ last_seen: new Date().toISOString(), device_id_last: fp || null })
+        .update({
+          last_seen: new Date().toISOString(),
+          device_id_last: fp || null,
+        })
         .eq("device_token", token);
     } catch { }
   }
@@ -133,9 +184,13 @@
     try {
       delCookie(COOKIE_NAME);
       const url = new URL(BLOCK_PAGE, window.location.href);
-      Object.entries(params).forEach(([k, v]) => v != null && url.searchParams.set(k, v));
+      Object.entries(params).forEach(
+        ([k, v]) => v != null && url.searchParams.set(k, v)
+      );
       window.location.replace(url.toString());
-    } catch (e) { logError("goBlock", e); }
+    } catch (e) {
+      logError("goBlock", e);
+    }
   }
 
   // -------------------- SW --------------------
@@ -156,21 +211,31 @@
         if (!ck && token) {
           setCookie(COOKIE_NAME, token);
         } else if (ck === token) {
-          setCookie(COOKIE_NAME, token);
+          setCookie(COOKIE_NAME, token); // renueva expiración
         }
-      } catch (e) { logError("periodicReseal", e); }
+      } catch (e) {
+        logError("periodicReseal", e);
+      }
     }, RENEW_INTERVAL_MS);
   }
 
+  // -------------------- REVALIDACIÓN SILENCIOSA --------------------
   async function silentRevalidation(fp, token) {
     try {
       const row = await fetchTokenRow(token);
       if (!row || row.active !== true) return false;
+
       if (row.device_id_last !== fp) {
         const allowed = await isAllowlisted(fp);
-        if (!allowed) return false;
-        await rebindTokenToFP(token, fp);
+        if (allowed) {
+          console.info("[GUARD] Reenlazando token existente a nuevo fingerprint...");
+          await rebindTokenToFP(token, fp);
+        } else {
+          console.warn("[GUARD] Fingerprint no permitido:", fp);
+          return false;
+        }
       }
+
       setCookie(COOKIE_NAME, token);
       await touchToken(token, fp);
       return true;
@@ -180,35 +245,12 @@
     }
   }
 
-  // -------------------- NUEVO: ESCUCHA MENSAJES DEL SW --------------------
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.addEventListener("message", async (event) => {
-      try {
-        const { type } = event.data || {};
-        if (type === "SYNC_SESSION") {
-          const fp = await getVisitorId();
-          const token = readLocalToken() || getCookie(COOKIE_NAME);
-          if (fp && token) {
-            const ok = await silentRevalidation(fp, token);
-            if (!ok) {
-              logError("SYNC_SESSION -> revalidación fallida");
-            } else {
-              console.info("[GUARD] Sesión revalidada tras actualización SW");
-            }
-          }
-        } else if (type === "SW_ACTIVATED") {
-          console.info("[GUARD] Nuevo SW activado:", event.data.payload);
-        }
-      } catch (e) {
-        logError("SW message handler", e);
-      }
-    });
-  }
-
   // -------------------- MAIN FLOW --------------------
   try {
     const here = window.location.pathname;
-    const isBlockPage = here.endsWith("/device-block.html") || here.endsWith("device-block.html");
+    const isBlockPage =
+      here.endsWith("/device-block.html") ||
+      here.endsWith("device-block.html");
     if (isBlockPage) {
       const slot = document.getElementById("deviceIdSlot");
       try {
@@ -219,12 +261,15 @@
       return;
     }
 
+    // Espera a que el SW y Fingerprint estén listos
     await ensureSWReady();
+    await delay(SYNC_DELAY_MS);
 
     const online = navigator.onLine !== false;
     const fp = await getVisitorId();
     if (!fp) {
-      clearLocalToken(); delCookie(COOKIE_NAME);
+      clearLocalToken();
+      delCookie(COOKIE_NAME);
       goBlock({ err: "no_fp" });
       return;
     }
@@ -252,7 +297,8 @@
       if (online) {
         const ok = await silentRevalidation(fp, token);
         if (!ok) {
-          clearLocalToken(); delCookie(COOKIE_NAME);
+          clearLocalToken();
+          delCookie(COOKIE_NAME);
           goBlock({ did: fp, err: "invalid_or_mismatch" });
           return;
         }
@@ -268,8 +314,9 @@
     goBlock({ did: fp, err: "unhandled" });
   } catch (e) {
     logError("main exception", e);
-    clearLocalToken(); delCookie(COOKIE_NAME);
+    clearLocalToken();
+    delCookie(COOKIE_NAME);
     goBlock({ err: "guard_exception" });
   }
-})(); 
-// FIN GUARD
+})();
+// fin de device-guard.js
