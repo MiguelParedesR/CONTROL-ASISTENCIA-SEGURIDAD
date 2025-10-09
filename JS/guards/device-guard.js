@@ -3,6 +3,7 @@
 // Endurecido persistente — versión reforzada 2025-10
 // Evita bloqueos falsos tras horas de uso o actualizaciones silenciosas.
 // Mantiene sincronía entre cookie, localStorage y Supabase.
+// Ahora con integración directa con el SW (SYNC_SESSION).
 // -----------------------------------------------------------------------------
 
 (async () => {
@@ -155,7 +156,6 @@
         if (!ck && token) {
           setCookie(COOKIE_NAME, token);
         } else if (ck === token) {
-          // refrezcar fecha de expiración
           setCookie(COOKIE_NAME, token);
         }
       } catch (e) { logError("periodicReseal", e); }
@@ -174,9 +174,35 @@
       setCookie(COOKIE_NAME, token);
       await touchToken(token, fp);
       return true;
-    } catch {
+    } catch (e) {
+      logError("silentRevalidation", e);
       return false;
     }
+  }
+
+  // -------------------- NUEVO: ESCUCHA MENSAJES DEL SW --------------------
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", async (event) => {
+      try {
+        const { type } = event.data || {};
+        if (type === "SYNC_SESSION") {
+          const fp = await getVisitorId();
+          const token = readLocalToken() || getCookie(COOKIE_NAME);
+          if (fp && token) {
+            const ok = await silentRevalidation(fp, token);
+            if (!ok) {
+              logError("SYNC_SESSION -> revalidación fallida");
+            } else {
+              console.info("[GUARD] Sesión revalidada tras actualización SW");
+            }
+          }
+        } else if (type === "SW_ACTIVATED") {
+          console.info("[GUARD] Nuevo SW activado:", event.data.payload);
+        }
+      } catch (e) {
+        logError("SW message handler", e);
+      }
+    });
   }
 
   // -------------------- MAIN FLOW --------------------
@@ -245,4 +271,5 @@
     clearLocalToken(); delCookie(COOKIE_NAME);
     goBlock({ err: "guard_exception" });
   }
-})();
+})(); 
+// FIN GUARD
