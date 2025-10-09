@@ -732,4 +732,4 @@ document.addEventListener("DOMContentLoaded", async () => {
   await renderReglas();
   await renderDotacion();
 });
-// finalconfig-servicio.js
+// final config-servicio.js
