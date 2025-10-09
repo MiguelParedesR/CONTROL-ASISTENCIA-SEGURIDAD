@@ -102,8 +102,8 @@ async function cargarPuestosEsperadosPorDiaTurno(localFiltro = "") {
   (turnos || []).forEach(t => {
     turnoIdTo[t.id] = t.codigo;
     turnosTimes[t.codigo] = {
-      hora_inicio: (t.hora_inicio || "").slice(0,5),
-      hora_fin: (t.hora_fin || "").slice(0,5)
+      hora_inicio: (t.hora_inicio || "").slice(0, 5),
+      hora_fin: (t.hora_fin || "").slice(0, 5)
     };
   });
 
@@ -171,7 +171,7 @@ function mapAsistenciasToRegistros(asistencias, empresasDict) {
       : "Sin empresa asignada";
 
     const turno = a.turno_codigo || turnoCodigoPorHora(a.hora_ingreso || "");
-    const fTurno = fechaTurno(a.fecha_ingreso, (a.hora_ingreso || "").slice(0,5));
+    const fTurno = fechaTurno(a.fecha_ingreso, (a.hora_ingreso || "").slice(0, 5));
     const puntualidad = a.estado_ingreso === "tardanza" ? "Tardanza" : "Puntual";
 
     registros.push({
@@ -316,8 +316,8 @@ export async function buscarAsistencias({ agente, local, tipo, desde, hasta }) {
     if (agente) {
       const texto = agente.toLowerCase();
       registros = registros.filter(
-        (r) => r._tipo === "falto" ? true :
-          (r.Nombre.toLowerCase().includes(texto) || (r.DNI || "").includes(texto))
+        r._tipo !== "falto" &&
+        (r.Nombre.toLowerCase().includes(texto) || (r.DNI || "").includes(texto))
       );
     }
 
@@ -355,8 +355,8 @@ function llenarTabla(registros) {
     const isFalto = r._tipo === "falto";
     const claseEstado =
       r.Puntualidad === "Tardanza" ? "estado-tardanza"
-      : r.Puntualidad === "Falto" ? "estado-tardanza"
-      : "estado-puntual";
+        : r.Puntualidad === "Falto" ? "estado-tardanza"
+          : "estado-puntual";
 
     const tr = document.createElement("tr");
     if (isFalto) tr.className = "row-falto";
@@ -388,7 +388,7 @@ export async function exportarExcel(registros, filtroTipo) {
   let data = registros;
   if (filtroTipo === "puntual") data = registros.filter((r) => r._tipo !== "falto" && r.Puntualidad === "Puntual");
   if (filtroTipo === "tardanza") data = registros.filter((r) => r._tipo !== "falto" && r.Puntualidad === "Tardanza");
-  if (filtroTipo === "falto")   data = registros.filter((r) => r._tipo === "falto");
+  if (filtroTipo === "falto") data = registros.filter((r) => r._tipo === "falto");
 
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Asistencias", {
