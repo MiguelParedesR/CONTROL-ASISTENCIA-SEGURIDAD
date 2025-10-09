@@ -3,7 +3,7 @@
 /* =========
    Variables
 =========== */
-:root{
+:root {
   --bg: #f5f6fa;
   --card-bg: #ffffff;
   --text: #2b2f33;
@@ -17,26 +17,30 @@
   --warning-dark: #c96e15;
   --neutral: #95a5a6;
   --neutral-dark: #7f8c8d;
-  --focus: 0 0 0 4px rgba(52,152,219,.15);
+  --focus: 0 0 0 4px rgba(52, 152, 219, .15);
   --radius: 14px;
-  --shadow-sm: 0 3px 10px rgba(0,0,0,0.08);
-  --shadow-md: 0 8px 24px rgba(0,0,0,0.10);
+  --shadow-sm: 0 3px 10px rgba(0, 0, 0, 0.08);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.10);
   --anim-duration: 0.45s;
 }
 
 /* =========
    Base
 =========== */
-*{ box-sizing: border-box; }
-html, body{
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
   height: 100%;
 }
 
 body {
   font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
   background: radial-gradient(1200px 600px at 10% -10%, #eaf4ff 0%, transparent 60%),
-              radial-gradient(1200px 600px at 110% 10%, #f2fff7 0%, transparent 60%),
-              var(--bg);
+    radial-gradient(1200px 600px at 110% 10%, #f2fff7 0%, transparent 60%),
+    var(--bg);
   margin: 0;
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -59,13 +63,13 @@ body {
   overflow: hidden;
 }
 
-.login-container::before{
-  content:"";
-  position:absolute;
-  inset:0 0 auto 0;
+.login-container::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
   height: 6px;
   background: linear-gradient(90deg, var(--primary), #66d4a2);
-  opacity:.85;
+  opacity: .85;
 }
 
 h2 {
@@ -76,7 +80,7 @@ h2 {
   font-size: 1.35rem;
 }
 
-.subtitle{
+.subtitle {
   color: var(--muted);
   font-size: .95rem;
   margin: 0 0 1rem 0;
@@ -104,31 +108,31 @@ input {
   transition: box-shadow .15s ease, border-color .15s ease, transform .02s ease;
 }
 
-input::placeholder{
+input::placeholder {
   color: #9ca3af;
 }
 
-input:focus{
+input:focus {
   outline: none;
   border-color: var(--primary);
   box-shadow: var(--focus);
 }
 
-input:disabled{
+input:disabled {
   background: #f3f4f6;
   color: #6b7280;
   cursor: not-allowed;
 }
 
 /* Grupos verticales con aire entre campos */
-.form-stack{
+.form-stack {
   display: grid;
   gap: .75rem;
   margin-top: .25rem;
 }
 
 /* Ayuda debajo de inputs */
-.hint{
+.hint {
   display: block;
   margin-top: .35rem;
   color: var(--muted);
@@ -144,8 +148,12 @@ input:disabled{
   gap: .6rem;
 }
 
-@media (min-width: 460px){
-  .buttons{
+.buttons.single {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 460px) {
+  .buttons {
     grid-template-columns: 1fr 1fr;
   }
 }
@@ -161,7 +169,7 @@ button {
   box-shadow: var(--shadow-sm);
 }
 
-button:active:not(:disabled){
+button:active:not(:disabled) {
   transform: translateY(1px);
 }
 
@@ -176,11 +184,23 @@ button:hover:not(:disabled) {
   opacity: .95;
 }
 
-#btnValidar { background: var(--primary); color: white; }
-#btnValidar:hover{ background: var(--primary-dark); }
+#btnValidar {
+  background: var(--primary);
+  color: white;
+}
 
-#btnIngresar { background: var(--success); color: white; }
-#btnIngresar:hover{ background: var(--success-dark); }
+#btnValidar:hover {
+  background: var(--primary-dark);
+}
+
+#btnIngresar {
+  background: var(--success);
+  color: white;
+}
+
+#btnIngresar:hover {
+  background: var(--success-dark);
+}
 
 #btnIngresarPin {
   background: var(--warning);
@@ -188,7 +208,10 @@ button:hover:not(:disabled) {
   width: 100%;
   margin-top: .4rem;
 }
-#btnIngresarPin:hover{ background: var(--warning-dark); }
+
+#btnIngresarPin:hover {
+  background: var(--warning-dark);
+}
 
 .btn-volver {
   margin-top: 1rem;
@@ -196,7 +219,10 @@ button:hover:not(:disabled) {
   color: white;
   width: 100%;
 }
-.btn-volver:hover{ background: var(--neutral-dark); }
+
+.btn-volver:hover {
+  background: var(--neutral-dark);
+}
 
 /* =========
    Layout fino
@@ -209,9 +235,9 @@ button:hover:not(:disabled) {
   margin-top: 1rem;
 }
 
-.divider{
-  height:1px;
-  width:100%;
+.divider {
+  height: 1px;
+  width: 100%;
   background: var(--border);
   margin: 1rem 0;
   border-radius: 1px;
@@ -220,32 +246,40 @@ button:hover:not(:disabled) {
 /* =========
    Utilidades
 =========== */
-.hidden { display: none !important; }
+.hidden {
+  display: none !important;
+}
 
 .registro-link {
   margin-top: 1rem;
   font-size: 0.9rem;
   color: var(--muted);
 }
-.registro-link a{
+
+.registro-link a {
   color: var(--primary);
   text-decoration: none;
   font-weight: 600;
 }
-.registro-link a:hover{ text-decoration: underline; }
 
-.alert{
+.registro-link a:hover {
+  text-decoration: underline;
+}
+
+.alert {
   padding: .75rem .9rem;
   border-radius: 10px;
   font-size: .95rem;
   margin-top: .5rem;
 }
-.alert.error{
+
+.alert.error {
   background: #fee2e2;
   color: #991b1b;
   border: 1px solid #fecaca;
 }
-.alert.success{
+
+.alert.success {
   background: #e6f9ef;
   color: #17643b;
   border: 1px solid #c9f1db;
@@ -254,21 +288,23 @@ button:hover:not(:disabled) {
 /* =========
    Modal de cámara
 =========== */
-.cam-backdrop{
+.cam-backdrop {
   position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   min-height: 100vh;
   height: 100svh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right)
-           env(safe-area-inset-bottom) env(safe-area-inset-left);
-  background: rgba(0,0,0,.55);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: rgba(0, 0, 0, .55);
   z-index: 2147483647;
 }
 
-.cam-dialog{
+.cam-dialog {
   position: relative;
   background: #fff;
   width: min(420px, 94vw);
@@ -278,16 +314,16 @@ button:hover:not(:disabled) {
   display: grid;
   gap: .5rem;
   text-align: center;
-  box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
   overflow: hidden;
 }
 
-.cam-video-wrap{
+.cam-video-wrap {
   position: relative;
   width: 100%;
 }
 
-#camVideoLogin{
+#camVideoLogin {
   width: 100%;
   height: auto;
   display: block;
@@ -295,7 +331,7 @@ button:hover:not(:disabled) {
   background: #000;
 }
 
-.face-guide{
+.face-guide {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -303,14 +339,14 @@ button:hover:not(:disabled) {
   width: 220px;
   height: 220px;
   border-radius: 999px;
-  border: 2px dashed rgba(255,255,255,0.95);
-  box-shadow: 0 0 0 0 rgba(46,204,113,0);
+  border: 2px dashed rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 0 0 rgba(46, 204, 113, 0);
   pointer-events: none;
   z-index: 2;
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 
-#countdownBubble{
+#countdownBubble {
   position: absolute;
   left: 50%;
   top: calc(50% - 130px);
@@ -318,49 +354,97 @@ button:hover:not(:disabled) {
   font-size: 2.2rem;
   font-weight: 700;
   color: #fff;
-  text-shadow: 0 1px 3px rgba(0,0,0,.5);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .5);
   z-index: 3;
   display: none;
 }
 
-.cam-actions{ display: flex; gap:.5rem; justify-content: center; }
-
-.cam-hint{ font-size: .9rem; color: #333; }
-
-@media (max-width: 380px){
-  .face-guide{ width: 200px; height: 200px; }
-  #countdownBubble{ top: calc(50% - 120px); }
+.cam-actions {
+  display: flex;
+  gap: .5rem;
+  justify-content: center;
 }
-@media (max-width: 330px){
-  .face-guide{ width: 180px; height: 180px; }
-  #countdownBubble{ top: calc(50% - 110px); }
+
+.cam-hint {
+  font-size: .9rem;
+  color: #333;
+}
+
+@media (max-width: 380px) {
+  .face-guide {
+    width: 200px;
+    height: 200px;
+  }
+
+  #countdownBubble {
+    top: calc(50% - 120px);
+  }
+}
+
+@media (max-width: 330px) {
+  .face-guide {
+    width: 180px;
+    height: 180px;
+  }
+
+  #countdownBubble {
+    top: calc(50% - 110px);
+  }
 }
 
 /* =========
    NUEVOS ESTILOS PARA HU LOGIN
 =========== */
+
+/* --- Overlay tipo splash PWA --- */
 #login-message {
-  position: absolute;
-  top: 10%;
-  left: 50%;
-  transform: translateX(-50%) translateY(20px);
-  background: var(--primary);
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: white;
-  padding: .9rem 1.2rem;
-  border-radius: 12px;
-  font-weight: 600;
-  font-size: 1rem;
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: .4px;
+  z-index: 9999;
   opacity: 0;
   pointer-events: none;
-  transition: all var(--anim-duration) ease;
-  z-index: 5000;
+  transform: scale(1.05);
+  transition: opacity .4s ease, transform .4s ease;
 }
 
 #login-message.show {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: scale(1);
+  pointer-events: all;
+  animation: hideSplash 2s ease forwards;
 }
 
+@keyframes hideSplash {
+  0% {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+
+  10% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  80% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* --- PIN container dinámico --- */
 #pin-container {
   transition: max-height 0.35s ease, opacity 0.35s ease, padding 0.35s ease;
   overflow: hidden;
@@ -373,7 +457,31 @@ button:hover:not(:disabled) {
 }
 
 #pin-container.visible {
-  max-height: 150px; /* ajustar según contenido */
+  max-height: 150px;
   opacity: 1;
   padding: .5rem 0;
+}
+
+/* Estado PIN */
+#pin-status {
+  margin-top: .5rem;
+  font-size: .9rem;
+  text-align: center;
+  transition: all .3s ease;
+}
+
+#pin-status.error {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: .5rem;
+}
+
+#pin-status.success {
+  background: #e6f9ef;
+  color: #17643b;
+  border: 1px solid #c9f1db;
+  border-radius: 8px;
+  padding: .5rem;
 }
