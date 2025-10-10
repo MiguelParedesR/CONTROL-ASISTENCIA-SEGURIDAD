@@ -201,7 +201,7 @@
         .from("device_tokens")
         .update({ last_seen: new Date().toISOString(), device_id_last: fp })
         .eq("device_token", token);
-    } catch {}
+    } catch { }
   }
 
   // -------------------- BLOQUEO --------------------
