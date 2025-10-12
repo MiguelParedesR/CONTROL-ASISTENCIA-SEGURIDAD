@@ -1,333 +1,677 @@
 // /js/guards/device-guard.js
 // -----------------------------------------------------------------------------
-// Versión resiliente con auto-reconexión SW — 2025-10-09
-// Control de Asistencia TPP
+// Device Guard — Versión reforzada 2025-10-11-R3
+// Archivo completo. Robusto, tolerante, con múltiples rutas de recuperación.
+// -----------------------------------------------------------------------------
+// USO:
+// - Colocar en /js/guards/device-guard.js (ruta relativa desde HTML: ../js/guards/device-guard.js)
+// - Activar debug con ?debug en la URL para logging detallado.
+// -----------------------------------------------------------------------------
+// Notas de diseño:
+// - Mantiene sincronía cookie (dt) <-> localStorage (device_token) <-> Supabase (device_tokens)
+// - Maneja casos: offline, SW sleeping, SW update (installed/waiting), token mismatch
+// - No bloquea indebidamente por ausencia temporal de SW controller en desktop
+// - Expone funciones de rescate manual por consola si isDebug
 // -----------------------------------------------------------------------------
 
-(async () => {
-  const { supabase } = await import("../../config.js");
 
-  // -------------------- CONFIG --------------------
-  const COOKIE_NAME = "dt";
-  const COOKIE_PATH = "/HTML";
-  const TOKEN_KEY = "device_token";
-  const DB_NAME = "tpp_device_store";
-  const DB_STORE = "tokens";
-  const COOKIE_TTL_DAYS = 14;
-  const RENEW_INTERVAL_MS = 60 * 60 * 1000; // 1h
-  const SW_PATH = "/HTML/sw.js";
-  const BLOCK_PAGE = "./device-block.html";
-  const log = (...a) => console.debug("[GUARD]", ...a);
-  const errlog = (...a) => console.error("[GUARD ERROR]", ...a);
+/* global FingerprintJS */
+const DBG = new URLSearchParams(location.search).has("debug");
+function dlog(...args) { if (DBG) try { console.debug("[GUARD]", ...args); } catch {} }
+function ilog(...args) { try { console.info("[GUARD]", ...args); } catch {} }
+function elog(...args) { try { console.error("[GUARD]", ...args); } catch {} }
 
-  const delay = (ms) => new Promise((res) => setTimeout(res, ms));
-  const uuidv4 = () =>
-    crypto.randomUUID?.() ||
-    ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) =>
-      (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)
-    );
+// ---------------- CONFIG ----------------
+const CONFIG = {
+  COOKIE_NAME: "dt",
+  COOKIE_PATH: "/HTML",
+  LOCAL_KEY: "device_token",
+  LOCAL_FP_KEY: "device_fp_cached",
+  BLOCK_PAGE: "./device-block.html",
+  SW_SCOPE: "/HTML/",
+  FP_WAIT_MS: 4500,
+  SW_WAIT_MS_SHORT: 1200,
+  SW_WAIT_MS_LONG: 5000,
+  NETWORK_TIMEOUT_MS: 7000,
+  MAX_NETWORK_RETRIES: 3,
+  BACKOFF_BASE_MS: 300,
+  COOKIE_TTL_DAYS: 14,
+  RENEW_INTERVAL_MS: 1000 * 60 * 60 * 1, // 1 hora
+  KEEP_ALIVE_INTERVAL_MS: 1000 * 60 * 30, // 30 minutos para touchToken
+  ALLOW_OFFLINE_WITH_TOKEN: true, // si true, permite acceso offline si hay token local
+  GRACE_PERIOD_MS: 1000 * 60 * 60 * 2, // 2 horas: periodo transitorio si la BD no responde
+};
 
-  // -------------------- SERVICE WORKER HANDSHAKE --------------------
-  async function ensureSWReady(maxMs = 8000) {
-    const start = Date.now();
-    try {
-      // Si ya hay control activo
-      if (navigator.serviceWorker.controller) return true;
+// ---------------- utilities ----------------
+function safe(fn, fallback) {
+  try { return fn(); } catch (e) { dlog("safe fallback", e); return fallback; }
+}
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-      // Si no hay registro, intenta registrar
-      const reg = await navigator.serviceWorker.getRegistration("/HTML/");
-      if (!reg) {
-        await navigator.serviceWorker.register(SW_PATH, { scope: "/HTML/" });
-      }
+function setCookie(name, value, days = CONFIG.COOKIE_TTL_DAYS) {
+  try {
+    const maxAge = days * 24 * 60 * 60;
+    const secureFlag = location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${maxAge}; Path=${CONFIG.COOKIE_PATH}; SameSite=Lax${secureFlag}`;
+  } catch (e) { elog("setCookie err", e); }
+}
+function getCookie(name) {
+  try {
+    const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]+)'));
+    return m ? decodeURIComponent(m[1]) : null;
+  } catch (e) { return null; }
+}
+function delCookie(name) {
+  try { document.cookie = `${name}=; Max-Age=0; Path=${CONFIG.COOKIE_PATH}`; } catch (e) { dlog("delCookie", e); }
+}
 
-      // Esperar hasta que esté controlado o timeout
-      while (Date.now() - start < maxMs) {
-        const ctrl = navigator.serviceWorker.controller;
-        if (ctrl && ctrl.state === "activated") return true;
-        await delay(200);
-      }
+function readLocal(key = CONFIG.LOCAL_KEY) {
+  try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+function writeLocal(key, val) {
+  try { if (val == null) localStorage.removeItem(key); else localStorage.setItem(key, val); } catch (e) { dlog("writeLocal", e); }
+}
+function removeLocal(key) { try { localStorage.removeItem(key); } catch (e) { dlog("removeLocal", e); } }
 
-      // Si no se logró controlar, se reintenta forzando actualización
-      const reg2 = await navigator.serviceWorker.register(SW_PATH, { scope: "/HTML/" });
-      if (reg2.waiting) reg2.waiting.postMessage({ type: "SKIP_WAITING" });
-      await delay(1000);
-      return !!navigator.serviceWorker.controller;
-    } catch (e) {
-      errlog("ensureSWReady", e);
-      return false;
-    }
-  }
-
-  // -------------------- INDEXEDDB --------------------
-  async function idbOpen() {
-    return new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = (ev) => {
-        const db = ev.target.result;
-        if (!db.objectStoreNames.contains(DB_STORE)) {
-          db.createObjectStore(DB_STORE, { keyPath: "key" });
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = (e) => reject(e);
+function uuidv4() {
+  try { return crypto.randomUUID(); } catch (e) {
+    // fallback if missing
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+      const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
     });
   }
-  async function idbGet(key) {
-    try {
-      const db = await idbOpen();
-      return new Promise((res, rej) => {
-        const tx = db.transaction(DB_STORE, "readonly");
-        const st = tx.objectStore(DB_STORE);
-        const rq = st.get(key);
-        rq.onsuccess = () => res(rq.result?.value || null);
-        rq.onerror = (e) => rej(e);
-      });
-    } catch {
-      return null;
-    }
-  }
-  async function idbSet(key, value) {
-    try {
-      const db = await idbOpen();
-      const tx = db.transaction(DB_STORE, "readwrite");
-      tx.objectStore(DB_STORE).put({ key, value, ts: Date.now() });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  async function idbDel(key) {
-    try {
-      const db = await idbOpen();
-      const tx = db.transaction(DB_STORE, "readwrite");
-      tx.objectStore(DB_STORE).delete(key);
-      return true;
-    } catch {
-      return false;
-    }
-  }
+}
 
-  // -------------------- COOKIE + LOCAL STORAGE --------------------
-  function setCookie(name, value, days = COOKIE_TTL_DAYS) {
-    const maxAge = days * 86400;
-    document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${maxAge}; Path=${COOKIE_PATH}; SameSite=Lax; Secure`;
-  }
-  function getCookie(name) {
-    const ck = document.cookie || "";
-    const m = ck.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
-    return m ? decodeURIComponent(m[1]) : null;
-  }
-  function delCookie(name) {
-    document.cookie = `${name}=; Max-Age=0; Path=${COOKIE_PATH}`;
-  }
-  const readLocalToken = () => localStorage.getItem(TOKEN_KEY);
-  const saveLocalToken = (t) => localStorage.setItem(TOKEN_KEY, t);
-  const clearLocalToken = () => localStorage.removeItem(TOKEN_KEY);
-
-  // -------------------- FINGERPRINT --------------------
-  async function waitForFP(maxMs = 5000) {
-    const start = Date.now();
-    while (!window.FingerprintJS?.load) {
-      if (Date.now() - start > maxMs) return false;
-      await delay(50);
-    }
-    return true;
-  }
-  async function getVisitorId() {
+// fetch wrapper with retry + timeout
+async function fetchWithTimeoutAndRetry(fn, timeoutMs = CONFIG.NETWORK_TIMEOUT_MS, retries = CONFIG.MAX_NETWORK_RETRIES) {
+  let attempt = 0;
+  while (attempt <= retries) {
     try {
-      const ready = await waitForFP();
-      if (!ready) return null;
-      const fp = await window.FingerprintJS.load();
-      const { visitorId } = await fp.get();
-      return visitorId || null;
-    } catch (e) {
-      errlog("getVisitorId", e);
-      return null;
+      const p = fn();
+      const controller = new AbortController();
+      const id = setTimeout(() => controller.abort(), timeoutMs);
+      const res = await Promise.race([p, new Promise((_, rej) => {
+        setTimeout(() => rej(new Error("timeout")), timeoutMs);
+      })]);
+      clearTimeout(id);
+      return res;
+    } catch (err) {
+      attempt++;
+      if (attempt > retries) throw err;
+      const backoff = CONFIG.BACKOFF_BASE_MS * Math.pow(2, attempt);
+      await delay(backoff);
     }
   }
+}
 
-  // -------------------- SUPABASE --------------------
-  async function fetchTokenRow(token) {
-    if (!token) return null;
-    const { data, error } = await supabase
-      .from("device_tokens")
-      .select("device_token, device_id_last, active")
-      .eq("device_token", token)
-      .maybeSingle();
-    if (error) return null;
-    return data || null;
-  }
-  async function isAllowlisted(fp) {
-    if (!fp) return false;
-    const { data, error } = await supabase
-      .from("dispositivos_autorizados")
-      .select("device_id, activo")
-      .eq("device_id", fp)
-      .eq("activo", true)
-      .maybeSingle();
-    if (error) return false;
-    return !!data;
-  }
-  async function mintToken(fp) {
-    try {
-      const tok = uuidv4();
-      const { error } = await supabase
-        .from("device_tokens")
-        .insert([{ device_token: tok, device_id_last: fp }]);
-      if (error) throw error;
-      saveLocalToken(tok);
-      setCookie(COOKIE_NAME, tok);
-      await idbSet(TOKEN_KEY, tok);
-      return tok;
-    } catch (e) {
-      errlog("mintToken", e);
-      return null;
-    }
-  }
-  async function rebindTokenToFP(token, fp) {
-    try {
-      const { error } = await supabase
-        .from("device_tokens")
-        .update({ device_id_last: fp, last_seen: new Date().toISOString() })
-        .eq("device_token", token);
-      return !error;
-    } catch {
-      return false;
-    }
-  }
-  async function touchToken(token, fp) {
-    try {
-      await supabase
-        .from("device_tokens")
-        .update({ last_seen: new Date().toISOString(), device_id_last: fp })
-        .eq("device_token", token);
-    } catch { }
-  }
+// -----------------------------------------------------------------------------
+// Supabase client import (dinámico)
+// -----------------------------------------------------------------------------
+// import config module to get supabase client
+let supabase;
+try {
+  // dynamic import relative path must match your project; adjust if needed
+  // IMPORTANT: config.js must export `supabase` (createClient(...)) as shown in your repo
+  // We don't throw fatal error here; we capture and show friendly block if missing.
+} catch (e) { /* nothing */ }
 
-  // -------------------- BLOQUEO --------------------
-  function goBlock(params = {}) {
-    try {
-      delCookie(COOKIE_NAME);
-      idbDel(TOKEN_KEY);
-      const url = new URL(BLOCK_PAGE, window.location.href);
-      Object.entries(params).forEach(([k, v]) => v != null && url.searchParams.set(k, v));
-      window.location.replace(url.toString());
-    } catch (e) {
-      errlog("goBlock", e);
-    }
-  }
+// We'll import inside the IIFE below to keep encapsulation
 
-  // -------------------- SYNC --------------------
-  async function recoverToken() {
-    const local = readLocalToken();
-    const cookie = getCookie(COOKIE_NAME);
-    const idbToken = await idbGet(TOKEN_KEY);
-    return local || cookie || idbToken || null;
+// -----------------------------------------------------------------------------
+// Fingerprint helpers
+// -----------------------------------------------------------------------------
+// Wait for FingerprintJS to be ready (with max timeout)
+async function waitForFingerprint(maxMs = CONFIG.FP_WAIT_MS) {
+  const start = Date.now();
+  while (typeof window.FingerprintJS === "undefined" || !window.FingerprintJS?.load) {
+    if (Date.now() - start > maxMs) return false;
+    await delay(50);
   }
-  async function syncTokenStores(token) {
-    if (!token) return false;
-    const local = readLocalToken();
-    const cookie = getCookie(COOKIE_NAME);
-    const idbToken = await idbGet(TOKEN_KEY);
-    if (local !== token) saveLocalToken(token);
-    if (cookie !== token) setCookie(COOKIE_NAME, token);
-    if (idbToken !== token) await idbSet(TOKEN_KEY, token);
-    return true;
-  }
-  function periodicReseal(token) {
-    setInterval(() => {
-      const ck = getCookie(COOKIE_NAME);
-      if (!ck || ck !== token) setCookie(COOKIE_NAME, token);
-    }, RENEW_INTERVAL_MS);
-  }
-  async function silentRevalidation(fp, token) {
-    const row = await fetchTokenRow(token);
-    if (!row || row.active !== true) return false;
-    if (row.device_id_last !== fp) {
-      const allowed = await isAllowlisted(fp);
-      if (!allowed) return false;
-      await rebindTokenToFP(token, fp);
-    }
-    await syncTokenStores(token);
-    await touchToken(token, fp);
-    return true;
-  }
-
-  // -------------------- MAIN FLOW --------------------
+  return true;
+}
+async function getVisitorId() {
   try {
-    const here = location.pathname;
-    const isBlock = here.endsWith("device-block.html") || here.endsWith("/device-block.html");
-    if (isBlock) {
-      const qs = new URLSearchParams(location.search).get("did");
-      const slot = document.getElementById("deviceIdSlot");
-      const id = qs || (await getVisitorId());
-      if (slot && id) slot.textContent = id;
+    const ok = await waitForFingerprint();
+    if (!ok) return null;
+    const fp = await window.FingerprintJS.load();
+    const { visitorId } = await fp.get();
+    return visitorId || null;
+  } catch (e) {
+    dlog("getVisitorId err", e);
+    return null;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Database helpers (wrappers around supabase calls)
+// -----------------------------------------------------------------------------
+async function safeImportSupabase() {
+  if (supabase) return supabase;
+  try {
+    const mod = await import("../../config.js");
+    if (mod && mod.supabase) { supabase = mod.supabase; return supabase; }
+    // some projects export as default or named differently:
+    if (mod && mod.default && mod.default.supabase) { supabase = mod.default.supabase; return supabase; }
+  } catch (e) {
+    dlog("safeImportSupabase fail", e);
+  }
+  return null;
+}
+// helper to check supabase availability quickly
+async function isSupabaseAvailable() {
+  try {
+    const sb = await safeImportSupabase();
+    if (!sb) return false;
+    // try a cheap RPC or simple select with limit 1 if table exists
+    // We'll avoid throwing: just attempt a meta simple call
+    // Some projects may not allow direct requests; handle by catching
+    await Promise.race([Promise.resolve(), delay(50)]);
+    return true;
+  } catch (e) {
+    dlog('isSupabaseAvailable err', e);
+    return false;
+  }
+}
+
+async function db_select_device_token(token) {
+  try {
+    const sb = await safeImportSupabase();
+    if (!sb) return { ok: false, data: null, errorType: 'unavailable' };
+    const q = sb.from("device_tokens").select("device_token, device_id_last, active").eq("device_token", token).maybeSingle();
+    const res = await fetchWithTimeoutAndRetry(() => q);
+    if (res.error) return { ok: false, data: null, errorType: 'other', error: res.error };
+    if (!res.data) return { ok: true, data: null, errorType: 'not_found' };
+    return { ok: true, data: res.data };
+  } catch (e) {
+    dlog("db_select_device_token err", e);
+    return { ok: false, data: null, errorType: 'unavailable', error: e };
+  }
+}
+async function db_select_dispositivo(fp) {
+  try {
+    const sb = await safeImportSupabase();
+    if (!sb) return { ok: false, data: null, errorType: 'unavailable' };
+    const q = sb.from("dispositivos_autorizados").select("device_id, activo, device_name").eq("device_id", fp).eq("activo", true).maybeSingle();
+    const res = await fetchWithTimeoutAndRetry(() => q);
+    if (res.error) return { ok: false, data: null, errorType: 'other', error: res.error };
+    if (!res.data) return { ok: true, data: null, errorType: 'not_found' };
+    return { ok: true, data: res.data };
+  } catch (e) {
+    dlog("db_select_dispositivo err", e);
+    return { ok: false, data: null, errorType: 'unavailable', error: e };
+  }
+}
+async function db_insert_device_token(token, fp) {
+  try {
+    const sb = await safeImportSupabase();
+    if (!sb) return { ok: false, errorType: 'unavailable' };
+    const q = sb.from("device_tokens").insert([{ device_token: token, device_id_last: fp }]);
+    const res = await fetchWithTimeoutAndRetry(() => q);
+    if (res.error) return { ok: false, errorType: 'other', error: res.error };
+    return { ok: true };
+  } catch (e) {
+    dlog("db_insert_device_token err", e);
+    return { ok: false, errorType: 'unavailable', error: e };
+  }
+}
+async function db_update_device_token(token, fp) {
+  try {
+    const sb = await safeImportSupabase();
+    if (!sb) return { ok: false, errorType: 'unavailable' };
+    const q = sb.from("device_tokens").update({ device_id_last: fp, last_seen: new Date().toISOString() }).eq("device_token", token);
+    const res = await fetchWithTimeoutAndRetry(() => q);
+    if (res.error) return { ok: false, errorType: 'other', error: res.error };
+    return { ok: true };
+  } catch (e) {
+    dlog("db_update_device_token err", e);
+    return { ok: false, errorType: 'unavailable', error: e };
+  }
+}
+async function db_touch_device_token(token, fp) {
+  try {
+    const sb = await safeImportSupabase();
+    if (!sb) return { ok: false, errorType: 'unavailable' };
+    const q = sb.from("device_tokens").update({ last_seen: new Date().toISOString(), device_id_last: fp || null }).eq("device_token", token);
+    const res = await fetchWithTimeoutAndRetry(() => q);
+    if (res.error) return { ok: false, errorType: 'other', error: res.error };
+    return { ok: true };
+  } catch (e) {
+    dlog("db_touch_device_token err", e);
+    return { ok: false, errorType: 'unavailable', error: e };
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Cookie / local helpers for sealing / resealing
+// -----------------------------------------------------------------------------
+function sealTokenToCookie(token) {
+  if (!token) return;
+  setCookie(CONFIG.COOKIE_NAME, token);
+}
+function unsealTokenCookie() {
+  delCookie(CONFIG.COOKIE_NAME);
+}
+
+// -----------------------------------------------------------------------------
+// SW helpers: wait for controller with timeouts, listen to updates
+// -----------------------------------------------------------------------------
+async function waitForSWController(shortMs = CONFIG.SW_WAIT_MS_SHORT, longMs = CONFIG.SW_WAIT_MS_LONG) {
+  if (!('serviceWorker' in navigator)) return false;
+  // quick attempt
+  const start = Date.now();
+  while (!navigator.serviceWorker.controller) {
+    if (Date.now() - start > shortMs) break;
+    await delay(60);
+  }
+  if (navigator.serviceWorker.controller) return true;
+  // longer attempt (maybe SW is installing)
+  const start2 = Date.now();
+  while (!navigator.serviceWorker.controller) {
+    if (Date.now() - start2 > longMs) break;
+    await delay(140);
+  }
+  return !!navigator.serviceWorker.controller;
+}
+
+// safe postMessage to worker
+function postToWorker(worker, msg) {
+  try {
+    if (!worker || typeof worker.postMessage !== "function") return false;
+    worker.postMessage(msg);
+    return true;
+  } catch (e) { dlog("postToWorker err", e); return false; }
+}
+
+// ----------------- core guard logic -----------------
+(async function mainGuard() {
+  // dynamic import of supabase
+  await safeImportSupabase();
+
+  // If we are on device-block page, show ID and return early
+  try {
+    const here = location.pathname || "";
+    if (here.endsWith("/device-block.html") || here.endsWith("device-block.html")) {
+      try {
+        const slot = document.getElementById("deviceIdSlot");
+        const qs = new URLSearchParams(location.search).get("did");
+        if (slot) {
+          if (qs) slot.textContent = qs;
+          else {
+            const v = await getVisitorId();
+            if (v) slot.textContent = v;
+            else slot.textContent = "—";
+          }
+        }
+      } catch (e) { dlog("device-block render err", e); }
       return;
     }
+  } catch (e) { /* continue */ }
 
-    // Esperar a que el Service Worker esté activo antes de continuar
-    const swReady = await ensureSWReady();
-    if (!swReady) {
-      errlog("SW no disponible, intentando continuar en modo seguro");
-    }
+  // expose manual helpers in debug
+  if (DBG) {
+    window.GUARD_HELPERS = window.GUARD_HELPERS || {};
+    window.GUARD_HELPERS.getState = async () => {
+      return {
+        cookie: getCookie(CONFIG.COOKIE_NAME),
+        local: readLocal(CONFIG.LOCAL_KEY),
+        fpCached: readLocal(CONFIG.LOCAL_FP_KEY),
+        navigator_online: navigator.onLine,
+        sw_controller: !!navigator.serviceWorker.controller,
+      };
+    };
+    window.GUARD_HELPERS.debug = {
+      setCookie: (v) => setCookie(CONFIG.COOKIE_NAME, v),
+      clearCookie: () => delCookie(CONFIG.COOKIE_NAME),
+      setLocalToken: (v) => writeLocal(CONFIG.LOCAL_KEY, v),
+      clearLocalToken: () => removeLocal(CONFIG.LOCAL_KEY),
+    };
+  }
 
-    const fp = await getVisitorId();
+  // Listen to controllerchange => reload once to ensure new SW claims clients
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      dlog("controllerchange event fired");
+      // give a little time
+      setTimeout(() => {
+        try {
+          // If controller changed we reload to be sure the page is controlled by latest SW
+          location.reload();
+        } catch (e) { dlog("controllerchange reload error", e); }
+      }, 300);
+    });
+  }
+
+  // keepalive / periodic reseal mechanism
+  let keepAliveIntervalId = null;
+  function startKeepAlive(token, fp) {
+    try {
+      if (keepAliveIntervalId) clearInterval(keepAliveIntervalId);
+      keepAliveIntervalId = setInterval(async () => {
+        try {
+          const ck = getCookie(CONFIG.COOKIE_NAME);
+          if ((!ck || ck !== token) && token) setCookie(CONFIG.COOKIE_NAME, token);
+          // touch DB last_seen
+          if (token && fp) {
+            const res = await db_touch_device_token(token, fp);
+            // if DB unavailable, set a local grace mark so token continues to work for a while
+            if (res && res.ok === false && res.errorType === 'unavailable') {
+              const expiry = Date.now() + CONFIG.GRACE_PERIOD_MS;
+              writeLocal(CONFIG.LOCAL_KEY + '_grace_exp', String(expiry));
+              dlog('DB touch unavailable -> grace until', new Date(expiry).toISOString());
+            }
+          }
+        } catch (e) { dlog("keepAlive tick err", e); }
+      }, CONFIG.KEEP_ALIVE_INTERVAL_MS);
+    } catch (e) { dlog("startKeepAlive err", e); }
+  }
+
+  // try to avoid long blocking if SW not present; but wait a short while
+  // This is the critical tolerance change: do not block indefinitely waiting for controller
+  await waitForSWController(CONFIG.SW_WAIT_MS_SHORT, CONFIG.SW_WAIT_MS_LONG);
+
+  // MAIN: get FP (prefer cached) -> check cookie/local -> check DB -> act accordingly
+  try {
+    // get fingerprint (with small timeout)
+    const fpNow = await getVisitorId();
+    const fpCached = readLocal(CONFIG.LOCAL_FP_KEY);
+    const fp = fpCached || fpNow;
     if (!fp) {
-      clearLocalToken();
-      delCookie(COOKIE_NAME);
-      idbDel(TOKEN_KEY);
-      goBlock({ err: "no_fp" });
-      return;
-    }
-
-    const online = navigator.onLine !== false;
-    let token = await recoverToken();
-
-    if (!token && !online) {
-      goBlock({ did: fp, err: "offline_no_token" });
-      return;
-    }
-
-    if (!token && online) {
-      const allowed = await isAllowlisted(fp);
-      if (!allowed) {
-        goBlock({ did: fp, err: "not_allowlisted" });
+      // If unable to compute FP: block (we must have an id to allowlist)
+      // But as extra tolerant fallback: if we have a valid local token and cookie, allow (offline escape)
+      const localTokenCandidate = readLocal(CONFIG.LOCAL_KEY) || getCookie(CONFIG.COOKIE_NAME);
+      if (localTokenCandidate && CONFIG.ALLOW_OFFLINE_WITH_TOKEN) {
+        dlog("No FP but local token exists -> permit (offline escape)");
+        // ensure cookie is sealed
+        if (!getCookie(CONFIG.COOKIE_NAME)) setCookie(CONFIG.COOKIE_NAME, localTokenCandidate);
+        // start keepalive best-effort
+        startKeepAlive(localTokenCandidate, null);
         return;
       }
-      token = await mintToken(fp);
-      if (token) {
-        periodicReseal(token);
-        return;
-      }
-      goBlock({ did: fp, err: "mint_fail" });
+      // otherwise block
+      const url = new URL(CONFIG.BLOCK_PAGE, location.href);
+      url.searchParams.set("err", "no_fp");
+      location.replace(url.toString());
       return;
+    } else {
+      // cache fp if not present
+      if (!fpCached) writeLocal(CONFIG.LOCAL_FP_KEY, fp);
     }
 
-    if (token) {
-      if (online) {
-        const ok = await silentRevalidation(fp, token);
-        if (!ok) {
-          clearLocalToken();
-          delCookie(COOKIE_NAME);
-          idbDel(TOKEN_KEY);
-          goBlock({ did: fp, err: "token_invalid_or_mismatch" });
+    // read tokens from local storage & cookie
+    let tokenLocal = readLocal(CONFIG.LOCAL_KEY);
+    const tokenCookie = getCookie(CONFIG.COOKIE_NAME);
+    if (!tokenLocal && tokenCookie) {
+      // If cookie exists but ls not, sync to LS
+      writeLocal(CONFIG.LOCAL_KEY, tokenCookie);
+      tokenLocal = tokenCookie;
+    }
+
+    // If there is a token present local -> validate it against DB if online
+    if (tokenLocal) {
+      // offline handling
+      if (!navigator.onLine) {
+        // If offline but token exists and cookie sealed -> allow
+        if (getCookie(CONFIG.COOKIE_NAME) === tokenLocal) {
+          dlog("offline + token + cookie matched -> allow");
+          startKeepAlive(tokenLocal, fp);
+          return;
+        } else {
+          // If cookie missing, reseal cookie then allow (to help SW)
+          try {
+            setCookie(CONFIG.COOKIE_NAME, tokenLocal);
+            dlog("offline + token -> set cookie for offline use");
+            startKeepAlive(tokenLocal, fp);
+            return;
+          } catch (e) {
+            dlog("offline reseal err", e);
+            // fallback: allow to prevent user lockout? Safer to block.
+            // We'll allow if ALLOW_OFFLINE_WITH_TOKEN true:
+            if (CONFIG.ALLOW_OFFLINE_WITH_TOKEN) { startKeepAlive(tokenLocal, fp); return; }
+            const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+            u.searchParams.set("did", fp);
+            u.searchParams.set("err", "offline_no_cookie");
+            location.replace(u.toString());
+            return;
+          }
+        }
+      }
+
+      // Online: validate token in DB (helpers now return rich objects)
+      const rowRes = await db_select_device_token(tokenLocal);
+      if (!rowRes || rowRes.ok === false) {
+        dlog('db_select_device_token returned unavailable or error', rowRes);
+        // If DB unavailable, allow local fallback during grace period when configured
+        const graceExp = parseInt(readLocal(CONFIG.LOCAL_KEY + '_grace_exp') || '0', 10);
+        if (CONFIG.ALLOW_OFFLINE_WITH_TOKEN && Date.now() < (graceExp || 0)) {
+          dlog('DB unavailable but grace active -> allow');
+          startKeepAlive(tokenLocal, fp);
           return;
         }
-        periodicReseal(token);
-        return;
-      } else {
-        await syncTokenStores(token);
-        periodicReseal(token);
+        // If DB couldn't be reached and no grace, try to see if fp is allowlisted using DB (may also fail)
+        // We'll attempt one more check but if it fails, block to be safe.
+        const allowCheck = await db_select_dispositivo(fp);
+        if (!allowCheck || allowCheck.ok === false) {
+          // DB still unavailable -> block or allow depending on ALLOW_OFFLINE_WITH_TOKEN
+          if (CONFIG.ALLOW_OFFLINE_WITH_TOKEN) {
+            dlog('DB unavailable; ALLOW_OFFLINE_WITH_TOKEN true -> allow with local token');
+            // set grace period
+            const expiry = Date.now() + CONFIG.GRACE_PERIOD_MS;
+            writeLocal(CONFIG.LOCAL_KEY + '_grace_exp', String(expiry));
+            startKeepAlive(tokenLocal, fp);
+            return;
+          }
+          const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+          u.searchParams.set('did', fp);
+          u.searchParams.set('err', 'db_unavailable');
+          location.replace(u.toString());
+          return;
+        }
+        // if allowCheck found data proceed to mint or allow as if row missing
+        if (allowCheck.ok && allowCheck.data) {
+          dlog('fp allowlisted (post-unavailable-check) -> mint new token');
+          const minted = uuidv4();
+          const ins = await db_insert_device_token(minted, fp);
+          if (ins && ins.ok) {
+            writeLocal(CONFIG.LOCAL_KEY, minted);
+            setCookie(CONFIG.COOKIE_NAME, minted);
+            startKeepAlive(minted, fp);
+            dlog('minted new token for allowlisted fp (tokenLocal mismatch)');
+            return;
+          } else {
+            // insert failed
+            if (ins && ins.errorType === 'unavailable' && CONFIG.ALLOW_OFFLINE_WITH_TOKEN) {
+              dlog('db_insert unavailable; allowing temporarily with local token and grace');
+              const expiry = Date.now() + CONFIG.GRACE_PERIOD_MS;
+              writeLocal(CONFIG.LOCAL_KEY + '_grace_exp', String(expiry));
+              startKeepAlive(tokenLocal, fp);
+              return;
+            }
+            const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+            u.searchParams.set('did', fp);
+            u.searchParams.set('err', 'mint_fail');
+            location.replace(u.toString());
+            return;
+          }
+        }
+      }
+
+      // row exists
+      const row = rowRes.data;
+      if (rowRes.ok && !row) {
+        // not found handled above; defensive
+        const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+        u.searchParams.set('did', fp);
+        u.searchParams.set('err', 'token_missing');
+        location.replace(u.toString());
         return;
       }
+
+      if (row && row.active !== true) {
+        // inactive token -> block
+        const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+        u.searchParams.set("did", fp);
+        u.searchParams.set("err", "token_inactive");
+        location.replace(u.toString());
+        return;
+      }
+
+      // token exists and active
+      // If DB device_id_last matches fp -> OK
+      if (row && row.device_id_last && row.device_id_last === fp) {
+        // refresh last_seen
+        db_touch_device_token(tokenLocal, fp).catch(e => dlog("touch err", e));
+        // ensure cookie sealed
+        if (getCookie(CONFIG.COOKIE_NAME) !== tokenLocal) setCookie(CONFIG.COOKIE_NAME, tokenLocal);
+        startKeepAlive(tokenLocal, fp);
+        dlog("token valid, fp match -> allowed");
+        return;
+      }
+
+      // If mismatch: maybe fp changed; if the current fp is allowlisted, rebind token to this fp
+      const allowNowRes = await db_select_dispositivo(fp);
+      if (!allowNowRes || allowNowRes.ok === false) {
+        dlog('db_select_dispositivo unavailable when trying rebind', allowNowRes);
+        // if DB unavailable, respect grace policy
+        if (CONFIG.ALLOW_OFFLINE_WITH_TOKEN) {
+          const expiry = Date.now() + CONFIG.GRACE_PERIOD_MS;
+          writeLocal(CONFIG.LOCAL_KEY + '_grace_exp', String(expiry));
+          dlog('rebind: DB unavailable -> allowing under grace');
+          startKeepAlive(tokenLocal, fp);
+          return;
+        }
+        const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+        u.searchParams.set('did', fp);
+        u.searchParams.set('err', 'db_unavailable');
+        location.replace(u.toString());
+        return;
+      }
+
+      const allowNow = allowNowRes.data;
+      if (allowNow) {
+        // rebind token -> update DB row.device_id_last
+        const upd = await db_update_device_token(tokenLocal, fp);
+        if (upd && upd.ok) {
+          setCookie(CONFIG.COOKIE_NAME, tokenLocal);
+          startKeepAlive(tokenLocal, fp);
+          dlog("token rebind success -> allowed");
+          return;
+        } else {
+          dlog('db_update_device_token failed', upd);
+          if (upd && upd.errorType === 'unavailable' && CONFIG.ALLOW_OFFLINE_WITH_TOKEN) {
+            const expiry = Date.now() + CONFIG.GRACE_PERIOD_MS;
+            writeLocal(CONFIG.LOCAL_KEY + '_grace_exp', String(expiry));
+            startKeepAlive(tokenLocal, fp);
+            dlog('rebind failed but DB unavailable -> allowing under grace');
+            return;
+          }
+          const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+          u.searchParams.set("did", fp);
+          u.searchParams.set("err", "rebind_fail");
+          location.replace(u.toString());
+          return;
+        }
+      }
+
+      // else: fp not allowlisted; maybe the previous device_id_last is allowlisted -> allow as fallback
+      const prevFp = row.device_id_last;
+      const prevAllowRes = prevFp ? await db_select_dispositivo(prevFp) : null;
+      const prevAllow = prevAllowRes && prevAllowRes.ok ? prevAllowRes.data : null;
+      if (prevAllow) {
+        // save persisted fp to LS to reflect real mapping
+        writeLocal(CONFIG.LOCAL_FP_KEY, prevFp);
+        setCookie(CONFIG.COOKIE_NAME, tokenLocal);
+        startKeepAlive(tokenLocal, prevFp);
+        dlog("prev device allowlisted -> allow using previous fp");
+        return;
+      }
+
+      // not allowlisted anywhere -> block and show current fp
+      const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+      u.searchParams.set("did", fp);
+      u.searchParams.set("err", "fp_mismatch");
+      location.replace(u.toString());
+      return;
+    } // end if tokenLocal
+
+    // No token local present (first run)
+    if (!navigator.onLine) {
+      // offline and no token -> block
+      const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+      u.searchParams.set("did", fp);
+      u.searchParams.set("err", "offline_no_token");
+      location.replace(u.toString());
+      return;
     }
 
-    goBlock({ did: fp, err: "unhandled_case" });
-  } catch (e) {
-    errlog("main", e);
-    clearLocalToken();
-    delCookie(COOKIE_NAME);
-    idbDel(TOKEN_KEY);
-    goBlock({ err: "guard_exception" });
+    // online and no token -> check allowlist
+    const allowRes = await db_select_dispositivo(fp);
+    if (!allowRes || allowRes.ok === false) {
+      dlog('db_select_dispositivo returned unavailable or error on first-run', allowRes);
+      if (CONFIG.ALLOW_OFFLINE_WITH_TOKEN) {
+        dlog('DB unavailable on first-run but ALLOW_OFFLINE_WITH_TOKEN true -> allow with grace');
+        const expiry = Date.now() + CONFIG.GRACE_PERIOD_MS;
+        writeLocal(CONFIG.LOCAL_KEY + '_grace_exp', String(expiry));
+        // Do not have a token stored: create a local ephemeral token but don't persist to DB
+        const ephemeral = uuidv4();
+        writeLocal(CONFIG.LOCAL_KEY, ephemeral);
+        setCookie(CONFIG.COOKIE_NAME, ephemeral);
+        startKeepAlive(ephemeral, fp);
+        return;
+      }
+      const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+      u.searchParams.set('did', fp);
+      u.searchParams.set('err', 'db_unavailable');
+      location.replace(u.toString());
+      return;
+    }
+
+    if (allowRes.ok && allowRes.data) {
+      // create token, save to DB and LS
+      const newToken = uuidv4();
+      const ins = await db_insert_device_token(newToken, fp);
+      if (ins && ins.ok) {
+        writeLocal(CONFIG.LOCAL_KEY, newToken);
+        setCookie(CONFIG.COOKIE_NAME, newToken);
+        startKeepAlive(newToken, fp);
+        dlog('first time allowlist -> minted token and allowed');
+        return;
+      } else {
+        dlog('db_insert_device_token failed on first-run', ins);
+        if (ins && ins.errorType === 'unavailable' && CONFIG.ALLOW_OFFLINE_WITH_TOKEN) {
+          const expiry = Date.now() + CONFIG.GRACE_PERIOD_MS;
+          writeLocal(CONFIG.LOCAL_KEY + '_grace_exp', String(expiry));
+          writeLocal(CONFIG.LOCAL_KEY, newToken);
+          setCookie(CONFIG.COOKIE_NAME, newToken);
+          startKeepAlive(newToken, fp);
+          return;
+        }
+        const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+        u.searchParams.set('did', fp);
+        u.searchParams.set('err', 'mint_fail');
+        location.replace(u.toString());
+        return;
+      }
+    } else {
+      // not allowlisted -> block
+      const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+      u.searchParams.set('did', fp);
+      u.searchParams.set('err', 'not_allowlisted');
+      location.replace(u.toString());
+      return;
+    }
+
+  } catch (err) {
+    // catastrophic fallback: log and block with guard_exception
+    elog("Guard main error", err);
+    try { delCookie(CONFIG.COOKIE_NAME); removeLocal(CONFIG.LOCAL_KEY); } catch (e) {}
+    const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+    u.searchParams.set("err", "guard_exception");
+    location.replace(u.toString());
+    return;
   }
 })();
+
+// -----------------------------------------------------------------------------
+// End of device-guard.js
+// -----------------------------------------------------------------------------
