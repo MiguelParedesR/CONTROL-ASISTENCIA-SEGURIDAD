@@ -202,6 +202,19 @@ async function db_select_dispositivo(fp) {
     return { ok: false, data: null, errorType: 'unavailable', error: e };
   }
 }
+// -------------------- Local allowlist cache helpers --------------------
+function allowCacheKey(fp) {
+  return `allowlist_${fp}`;
+}
+function writeAllowCache(fp) {
+  try { writeLocal(allowCacheKey(fp), '1'); } catch (e) { dlog('writeAllowCache err', e); }
+}
+function isAllowCached(fp) {
+  try { return readLocal(allowCacheKey(fp)) === '1'; } catch (e) { return false; }
+}
+function clearAllowCache(fp) {
+  try { removeLocal(allowCacheKey(fp)); } catch (e) { dlog('clearAllowCache err', e); }
+}
 async function db_insert_device_token(token, fp) {
   try {
     const sb = await safeImportSupabase();
@@ -452,7 +465,12 @@ function postToWorker(worker, msg) {
         // We'll attempt one more check but if it fails, block to be safe.
         const allowCheck = await db_select_dispositivo(fp);
         if (!allowCheck || allowCheck.ok === false) {
-          // DB still unavailable -> block or allow depending on ALLOW_OFFLINE_WITH_TOKEN
+          // DB still unavailable -> fall back to local allow cache or ALLOW_OFFLINE_WITH_TOKEN
+          if (isAllowCached(fp)) {
+            dlog('DB unavailable but fp found in local allow cache -> allow');
+            startKeepAlive(tokenLocal, fp);
+            return;
+          }
           if (CONFIG.ALLOW_OFFLINE_WITH_TOKEN) {
             dlog('DB unavailable; ALLOW_OFFLINE_WITH_TOKEN true -> allow with local token');
             // set grace period
@@ -473,6 +491,8 @@ function postToWorker(worker, msg) {
           const minted = uuidv4();
           const ins = await db_insert_device_token(minted, fp);
           if (ins && ins.ok) {
+            // cache allow for offline resilience
+            try { writeAllowCache(fp); } catch (e) { dlog('allowCache write err', e); }
             writeLocal(CONFIG.LOCAL_KEY, minted);
             setCookie(CONFIG.COOKIE_NAME, minted);
             startKeepAlive(minted, fp);
@@ -631,6 +651,8 @@ function postToWorker(worker, msg) {
       const newToken = uuidv4();
       const ins = await db_insert_device_token(newToken, fp);
       if (ins && ins.ok) {
+        // cache allow for offline resilience
+        try { writeAllowCache(fp); } catch (e) { dlog('allowCache write err', e); }
         writeLocal(CONFIG.LOCAL_KEY, newToken);
         setCookie(CONFIG.COOKIE_NAME, newToken);
         startKeepAlive(newToken, fp);
