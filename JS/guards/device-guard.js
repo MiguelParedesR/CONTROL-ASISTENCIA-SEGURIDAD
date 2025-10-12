@@ -1,106 +1,162 @@
 // /js/guards/device-guard.js
-// Endurecido + Plan B + cookie-sello para SW.
-// - Si el dispositivo está autorizado, sellamos con cookie `dt=<token>` (path=/HTML; SameSite=Lax; Max-Age 14d).
-// - Si hay bloqueo o error, limpiamos cookie `dt`.
-// - El SW, para cualquier navegación distinta de login y device-block, exige ese cookie para servir la página.
-
-const DEBUG = new URLSearchParams(location.search).has("debug");
-function dlog(...a) { if (DEBUG) console.log("[GUARD]", ...a); }
+// -----------------------------------------------------------------------------
+// Versión resiliente con auto-reconexión SW — 2025-10-09
+// Control de Asistencia TPP
+// -----------------------------------------------------------------------------
 
 (async () => {
   const { supabase } = await import("../../config.js");
 
-  const here = window.location.pathname;
-  const inAdmin = /\/dashboard-admin\//i.test(here);
-  const BLOCK_PATH = inAdmin ? "../device-block.html" : "./device-block.html";
+  // -------------------- CONFIG --------------------
+  const COOKIE_NAME = "dt";
+  const COOKIE_PATH = "/HTML";
+  const TOKEN_KEY = "device_token";
+  const DB_NAME = "tpp_device_store";
+  const DB_STORE = "tokens";
+  const COOKIE_TTL_DAYS = 14;
+  const RENEW_INTERVAL_MS = 60 * 60 * 1000; // 1h
+  const SW_PATH = "/HTML/sw.js";
+  const BLOCK_PAGE = "./device-block.html";
+  const log = (...a) => console.debug("[GUARD]", ...a);
+  const errlog = (...a) => console.error("[GUARD ERROR]", ...a);
 
-  // ---------- Cookies (para el SW) ----------
-  function setCookie(name, value, opts = {}) {
-    const {
-      days = 14,
-      path = "/HTML",
-      sameSite = "Lax",
-      secure = location.protocol === "https:"
-    } = opts;
-    const maxAge = days * 24 * 60 * 60;
-    document.cookie =
-      `${name}=${encodeURIComponent(value)}; Max-Age=${maxAge}; Path=${path}; SameSite=${sameSite}` +
-      (secure ? "; Secure" : "");
+  const delay = (ms) => new Promise((res) => setTimeout(res, ms));
+  const uuidv4 = () =>
+    crypto.randomUUID?.() ||
+    ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) =>
+      (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)
+    );
+
+  // -------------------- SERVICE WORKER HANDSHAKE --------------------
+  async function ensureSWReady(maxMs = 8000) {
+    const start = Date.now();
+    try {
+      // Si ya hay control activo
+      if (navigator.serviceWorker.controller) return true;
+
+      // Si no hay registro, intenta registrar
+      const reg = await navigator.serviceWorker.getRegistration("/HTML/");
+      if (!reg) {
+        await navigator.serviceWorker.register(SW_PATH, { scope: "/HTML/" });
+      }
+
+      // Esperar hasta que esté controlado o timeout
+      while (Date.now() - start < maxMs) {
+        const ctrl = navigator.serviceWorker.controller;
+        if (ctrl && ctrl.state === "activated") return true;
+        await delay(200);
+      }
+
+      // Si no se logró controlar, se reintenta forzando actualización
+      const reg2 = await navigator.serviceWorker.register(SW_PATH, { scope: "/HTML/" });
+      if (reg2.waiting) reg2.waiting.postMessage({ type: "SKIP_WAITING" });
+      await delay(1000);
+      return !!navigator.serviceWorker.controller;
+    } catch (e) {
+      errlog("ensureSWReady", e);
+      return false;
+    }
   }
-  function delCookie(name, opts = {}) {
-    const { path = "/HTML" } = opts;
-    document.cookie = `${name}=; Max-Age=0; Path=${path}`;
+
+  // -------------------- INDEXEDDB --------------------
+  async function idbOpen() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = (ev) => {
+        const db = ev.target.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) {
+          db.createObjectStore(DB_STORE, { keyPath: "key" });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = (e) => reject(e);
+    });
+  }
+  async function idbGet(key) {
+    try {
+      const db = await idbOpen();
+      return new Promise((res, rej) => {
+        const tx = db.transaction(DB_STORE, "readonly");
+        const st = tx.objectStore(DB_STORE);
+        const rq = st.get(key);
+        rq.onsuccess = () => res(rq.result?.value || null);
+        rq.onerror = (e) => rej(e);
+      });
+    } catch {
+      return null;
+    }
+  }
+  async function idbSet(key, value) {
+    try {
+      const db = await idbOpen();
+      const tx = db.transaction(DB_STORE, "readwrite");
+      tx.objectStore(DB_STORE).put({ key, value, ts: Date.now() });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  async function idbDel(key) {
+    try {
+      const db = await idbOpen();
+      const tx = db.transaction(DB_STORE, "readwrite");
+      tx.objectStore(DB_STORE).delete(key);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // -------------------- COOKIE + LOCAL STORAGE --------------------
+  function setCookie(name, value, days = COOKIE_TTL_DAYS) {
+    const maxAge = days * 86400;
+    document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${maxAge}; Path=${COOKIE_PATH}; SameSite=Lax; Secure`;
   }
   function getCookie(name) {
     const ck = document.cookie || "";
     const m = ck.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
     return m ? decodeURIComponent(m[1]) : null;
   }
-
-  // ---------- Helpers ----------
-  function uuidv4() {
-    return crypto.randomUUID
-      ? crypto.randomUUID()
-      : ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) =>
-        (
-          c ^
-          (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))
-        ).toString(16)
-      );
+  function delCookie(name) {
+    document.cookie = `${name}=; Max-Age=0; Path=${COOKIE_PATH}`;
   }
+  const readLocalToken = () => localStorage.getItem(TOKEN_KEY);
+  const saveLocalToken = (t) => localStorage.setItem(TOKEN_KEY, t);
+  const clearLocalToken = () => localStorage.removeItem(TOKEN_KEY);
 
-  function waitForFP(maxMs = 4000) {
-    return new Promise((resolve, reject) => {
-      const t0 = Date.now();
-      (function poll() {
-        if (window.FingerprintJS?.load) return resolve();
-        if (Date.now() - t0 > maxMs) return reject(new Error("FingerprintJS no disponible"));
-        setTimeout(poll, 50);
-      })();
-    });
+  // -------------------- FINGERPRINT --------------------
+  async function waitForFP(maxMs = 5000) {
+    const start = Date.now();
+    while (!window.FingerprintJS?.load) {
+      if (Date.now() - start > maxMs) return false;
+      await delay(50);
+    }
+    return true;
   }
-
   async function getVisitorId() {
     try {
-      await waitForFP().catch(() => { });
-      if (!window.FingerprintJS?.load) return null;
+      const ready = await waitForFP();
+      if (!ready) return null;
       const fp = await window.FingerprintJS.load();
       const { visitorId } = await fp.get();
       return visitorId || null;
-    } catch {
+    } catch (e) {
+      errlog("getVisitorId", e);
       return null;
     }
   }
 
-  function readLocalToken() { try { return localStorage.getItem("device_token") || null; } catch { return null; } }
-  function saveLocalToken(token) { try { if (token) localStorage.setItem("device_token", token); } catch { } }
-  function clearLocalToken() { try { localStorage.removeItem("device_token"); } catch { } }
-
-  function seal(token) {
-    if (token) setCookie("dt", token, { days: 14 });
-  }
-  function unseal() {
-    delCookie("dt");
-  }
-
-  function goBlock(params = {}) {
-    unseal();
-    const url = new URL(BLOCK_PATH, window.location.href);
-    Object.entries(params).forEach(([k, v]) => { if (v != null) url.searchParams.set(k, v); });
-    window.location.replace(url.toString());
-  }
-
+  // -------------------- SUPABASE --------------------
   async function fetchTokenRow(token) {
-    if (!token) return { ok: false, row: null };
+    if (!token) return null;
     const { data, error } = await supabase
       .from("device_tokens")
       .select("device_token, device_id_last, active")
       .eq("device_token", token)
       .maybeSingle();
-    if (error) return { ok: false, row: null, err: error };
-    return { ok: !!data, row: data || null };
+    if (error) return null;
+    return data || null;
   }
-
   async function isAllowlisted(fp) {
     if (!fp) return false;
     const { data, error } = await supabase
@@ -112,126 +168,166 @@ function dlog(...a) { if (DEBUG) console.log("[GUARD]", ...a); }
     if (error) return false;
     return !!data;
   }
-
-  async function rebindTokenToFP(token, fp) {
-    if (!token || !fp) return false;
-    const { error } = await supabase
-      .from("device_tokens")
-      .update({ device_id_last: fp, last_seen: new Date().toISOString() })
-      .eq("device_token", token);
-    return !error;
-  }
-
   async function mintToken(fp) {
-    const token = uuidv4();
-    const { error } = await supabase
-      .from("device_tokens")
-      .insert([{ device_token: token, device_id_last: fp }]);
-    if (error) return null;
-    saveLocalToken(token);
-    seal(token); // ← sello para el SW
-    return token;
+    try {
+      const tok = uuidv4();
+      const { error } = await supabase
+        .from("device_tokens")
+        .insert([{ device_token: tok, device_id_last: fp }]);
+      if (error) throw error;
+      saveLocalToken(tok);
+      setCookie(COOKIE_NAME, tok);
+      await idbSet(TOKEN_KEY, tok);
+      return tok;
+    } catch (e) {
+      errlog("mintToken", e);
+      return null;
+    }
   }
-
+  async function rebindTokenToFP(token, fp) {
+    try {
+      const { error } = await supabase
+        .from("device_tokens")
+        .update({ device_id_last: fp, last_seen: new Date().toISOString() })
+        .eq("device_token", token);
+      return !error;
+    } catch {
+      return false;
+    }
+  }
   async function touchToken(token, fp) {
-    if (!token) return;
     try {
       await supabase
         .from("device_tokens")
-        .update({ last_seen: new Date().toISOString(), device_id_last: fp || null })
+        .update({ last_seen: new Date().toISOString(), device_id_last: fp })
         .eq("device_token", token);
     } catch { }
   }
 
-  // Página de bloqueo: solo imprime ID si corresponde
-  if (here.endsWith("/device-block.html") || here.endsWith("device-block.html")) {
+  // -------------------- BLOQUEO --------------------
+  function goBlock(params = {}) {
     try {
-      const qs = new URLSearchParams(location.search).get("did");
-      const slot = document.getElementById("deviceIdSlot");
-      if (slot) {
-        if (qs) slot.textContent = qs;
-        else {
-          const v = await getVisitorId();
-          if (v) slot.textContent = v;
-        }
-      }
-    } catch { }
-    return;
+      delCookie(COOKIE_NAME);
+      idbDel(TOKEN_KEY);
+      const url = new URL(BLOCK_PAGE, window.location.href);
+      Object.entries(params).forEach(([k, v]) => v != null && url.searchParams.set(k, v));
+      window.location.replace(url.toString());
+    } catch (e) {
+      errlog("goBlock", e);
+    }
   }
 
-  // ---------- Flujo principal ----------
-  try {
-    const online = navigator.onLine !== false;
-    const localToken = readLocalToken();
-    const fp = await getVisitorId();
-    dlog("fp:", fp, "online:", online, "localToken:", localToken);
+  // -------------------- SYNC --------------------
+  async function recoverToken() {
+    const local = readLocalToken();
+    const cookie = getCookie(COOKIE_NAME);
+    const idbToken = await idbGet(TOKEN_KEY);
+    return local || cookie || idbToken || null;
+  }
+  async function syncTokenStores(token) {
+    if (!token) return false;
+    const local = readLocalToken();
+    const cookie = getCookie(COOKIE_NAME);
+    const idbToken = await idbGet(TOKEN_KEY);
+    if (local !== token) saveLocalToken(token);
+    if (cookie !== token) setCookie(COOKIE_NAME, token);
+    if (idbToken !== token) await idbSet(TOKEN_KEY, token);
+    return true;
+  }
+  function periodicReseal(token) {
+    setInterval(() => {
+      const ck = getCookie(COOKIE_NAME);
+      if (!ck || ck !== token) setCookie(COOKIE_NAME, token);
+    }, RENEW_INTERVAL_MS);
+  }
+  async function silentRevalidation(fp, token) {
+    const row = await fetchTokenRow(token);
+    if (!row || row.active !== true) return false;
+    if (row.device_id_last !== fp) {
+      const allowed = await isAllowlisted(fp);
+      if (!allowed) return false;
+      await rebindTokenToFP(token, fp);
+    }
+    await syncTokenStores(token);
+    await touchToken(token, fp);
+    return true;
+  }
 
+  // -------------------- MAIN FLOW --------------------
+  try {
+    const here = location.pathname;
+    const isBlock = here.endsWith("device-block.html") || here.endsWith("/device-block.html");
+    if (isBlock) {
+      const qs = new URLSearchParams(location.search).get("did");
+      const slot = document.getElementById("deviceIdSlot");
+      const id = qs || (await getVisitorId());
+      if (slot && id) slot.textContent = id;
+      return;
+    }
+
+    // Esperar a que el Service Worker esté activo antes de continuar
+    const swReady = await ensureSWReady();
+    if (!swReady) {
+      errlog("SW no disponible, intentando continuar en modo seguro");
+    }
+
+    const fp = await getVisitorId();
     if (!fp) {
       clearLocalToken();
-      unseal();
+      delCookie(COOKIE_NAME);
+      idbDel(TOKEN_KEY);
       goBlock({ err: "no_fp" });
       return;
     }
 
-    if (localToken) {
-      if (online) {
-        const { ok, row } = await fetchTokenRow(localToken);
-        dlog("token row:", ok, row);
+    const online = navigator.onLine !== false;
+    let token = await recoverToken();
 
-        if (!ok || !row || row.active !== true) {
-          clearLocalToken();
-          unseal();
-        } else {
-          const sameFP = !!row.device_id_last && row.device_id_last === fp;
-          if (sameFP) {
-            seal(localToken);    // refrezcamos sello
-            await touchToken(localToken, fp);
-            return;
-          }
-          const allowed = await isAllowlisted(fp);
-          if (allowed) {
-            await rebindTokenToFP(localToken, fp);
-            seal(localToken);
-            await touchToken(localToken, fp);
-            return;
-          }
-          unseal();
-          goBlock({ did: fp, err: "token_fp_mismatch" });
-          return;
-        }
-      } else {
-        // Offline + token local (ya sellado antes) → permitir
-        if (!getCookie("dt")) seal(localToken);
-        dlog("offline + local token → acceso offline");
-        return;
-      }
-    }
-
-    // No hay token
-    if (!online) {
-      unseal();
+    if (!token && !online) {
       goBlock({ did: fp, err: "offline_no_token" });
       return;
     }
 
-    const allowed = await isAllowlisted(fp);
-    if (allowed) {
-      const tok = await mintToken(fp);
-      if (!tok) {
-        unseal();
-        goBlock({ did: fp, err: "mint_fail" });
+    if (!token && online) {
+      const allowed = await isAllowlisted(fp);
+      if (!allowed) {
+        goBlock({ did: fp, err: "not_allowlisted" });
         return;
       }
+      token = await mintToken(fp);
+      if (token) {
+        periodicReseal(token);
+        return;
+      }
+      goBlock({ did: fp, err: "mint_fail" });
       return;
     }
 
-    clearLocalToken();
-    unseal();
-    goBlock({ did: fp, err: "not_allowlisted" });
+    if (token) {
+      if (online) {
+        const ok = await silentRevalidation(fp, token);
+        if (!ok) {
+          clearLocalToken();
+          delCookie(COOKIE_NAME);
+          idbDel(TOKEN_KEY);
+          goBlock({ did: fp, err: "token_invalid_or_mismatch" });
+          return;
+        }
+        periodicReseal(token);
+        return;
+      } else {
+        await syncTokenStores(token);
+        periodicReseal(token);
+        return;
+      }
+    }
+
+    goBlock({ did: fp, err: "unhandled_case" });
   } catch (e) {
-    console.error("[GUARD] error:", e);
+    errlog("main", e);
     clearLocalToken();
-    unseal();
+    delCookie(COOKIE_NAME);
+    idbDel(TOKEN_KEY);
     goBlock({ err: "guard_exception" });
   }
 })();

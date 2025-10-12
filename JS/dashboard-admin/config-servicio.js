@@ -1,4 +1,6 @@
-// JS/dashboard-admin/config-servicio.js
+/* ============================================================
+   JS/dashboard-admin/config-servicio.js (FINAL)
+   ============================================================ */
 import { supabase } from "../../config.js";
 
 /** =======================
@@ -15,15 +17,9 @@ function showToast(message, type = "info") {
 }
 
 function setActiveTab(tabId) {
-  document
-    .querySelectorAll(".tab-btn")
-    .forEach((b) => b.classList.remove("active"));
-  document
-    .querySelectorAll(".tab-panel")
-    .forEach((p) => p.classList.remove("active"));
-  document
-    .querySelector(`.tab-btn[data-tab="${tabId}"]`)
-    ?.classList.add("active");
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+  document.querySelector(`.tab-btn[data-tab="${tabId}"]`)?.classList.add("active");
   document.getElementById(tabId)?.classList.add("active");
 }
 
@@ -46,10 +42,7 @@ const state = {
  * Carga catálogos base
  * ======================= */
 async function loadLocales() {
-  const { data, error } = await supabase
-    .from("locales")
-    .select("id,codigo,nombre")
-    .order("codigo");
+  const { data, error } = await supabase.from("locales").select("id,codigo,nombre").order("codigo");
   if (error) {
     console.error("loadLocales()", error);
     showToast(`Error cargando locales: ${error.message || ""}`, "error");
@@ -60,10 +53,7 @@ async function loadLocales() {
 }
 
 async function loadPuestos(localId = null) {
-  let q = supabase
-    .from("puestos_servicio")
-    .select("id,local_id,nombre,activo")
-    .order("nombre");
+  let q = supabase.from("puestos_servicio").select("id,local_id,nombre,activo").order("nombre");
   if (localId) q = q.eq("local_id", localId);
   const { data, error } = await q;
   if (error) {
@@ -86,6 +76,14 @@ async function loadTurnos() {
     return [];
   }
   state.turnos = data || [];
+  // Para coherencia con Excel.js y validaciones de horarios bloqueados
+  state.turnosTimes = {};
+  (data || []).forEach((t) => {
+    state.turnosTimes[t.codigo] = {
+      inicio: (t.hora_inicio || "").slice(0, 5),
+      fin: (t.hora_fin || "").slice(0, 5),
+    };
+  });
   return state.turnos;
 }
 
@@ -96,30 +94,18 @@ function fillSelectLocales(selectEl, withAllOption = true) {
   if (!selectEl) return;
   const opts = [];
   if (withAllOption) opts.push(`<option value="">Todos</option>`);
-  if (!state.locales.length) {
-    opts.push(`<option value="">(sin locales)</option>`);
-  } else {
-    for (const l of state.locales) {
-      opts.push(`<option value="${l.id}">${l.codigo}</option>`);
-    }
-  }
+  if (!state.locales.length) opts.push(`<option value="">(sin locales)</option>`);
+  else for (const l of state.locales) opts.push(`<option value="${l.id}">${l.codigo}</option>`);
   selectEl.innerHTML = opts.join("");
 }
 
 function fillSelectPuestos(selectEl, localId, withAllOption = true) {
   if (!selectEl) return;
-  const filtered = localId
-    ? state.puestos.filter((p) => p.local_id === localId)
-    : state.puestos;
+  const filtered = localId ? state.puestos.filter((p) => p.local_id === localId) : state.puestos;
   const opts = [];
   if (withAllOption) opts.push(`<option value="">Todos</option>`);
-  if (!filtered.length) {
-    opts.push(`<option value="">(sin puestos)</option>`);
-  } else {
-    for (const p of filtered) {
-      opts.push(`<option value="${p.id}">${p.nombre}</option>`);
-    }
-  }
+  if (!filtered.length) opts.push(`<option value="">(sin puestos)</option>`);
+  else for (const p of filtered) opts.push(`<option value="${p.id}">${p.nombre}</option>`);
   selectEl.innerHTML = opts.join("");
 }
 
@@ -127,13 +113,8 @@ function fillSelectTurnos(selectEl, withAllOption = false) {
   if (!selectEl) return;
   const opts = [];
   if (withAllOption) opts.push(`<option value="">Todos</option>`);
-  if (!state.turnos.length) {
-    opts.push(`<option value="">(sin turnos)</option>`);
-  } else {
-    for (const t of state.turnos) {
-      opts.push(`<option value="${t.id}">${t.codigo}</option>`);
-    }
-  }
+  if (!state.turnos.length) opts.push(`<option value="">(sin turnos)</option>`);
+  else for (const t of state.turnos) opts.push(`<option value="${t.id}">${t.codigo}</option>`);
   selectEl.innerHTML = opts.join("");
 }
 
@@ -157,7 +138,7 @@ function diaSemanaLabel(n) {
  * PUERTOS: Listar / Crear / Editar / Eliminar
  * ======================= */
 async function renderPuestos() {
-  const localId = byId("filtroLocalPuestos").value || null;
+  const localId = byId("filtroLocalPuestos")?.value || null;
   await loadPuestos(localId || undefined);
   const tbody = byId("tbodyPuestos");
   if (!tbody) return;
@@ -172,27 +153,19 @@ async function renderPuestos() {
     <tr>
       <td>${localName(p.local_id)}</td>
       <td>${p.nombre}</td>
-      <td>${
-        p.activo
-          ? '<span class="badge ok">Sí</span>'
-          : '<span class="badge off">No</span>'
-      }</td>
+      <td>${p.activo ? '<span class="badge ok">Sí</span>' : '<span class="badge off">No</span>'}</td>
       <td>
         <button class="btn" data-action="edit" data-id="${p.id}">Editar</button>
-        <button class="btn" data-action="del" data-id="${
-          p.id
-        }">Eliminar</button>
+        <button class="btn" data-action="del" data-id="${p.id}">Eliminar</button>
       </td>
-    </tr>
-  `
+    </tr>`
     )
     .join("");
 
-  // Actions
   tbody.querySelectorAll("button[data-action]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const id = btn.getAttribute("data-id");
-      const action = btn.getAttribute("data-action");
+      const id = btn.dataset.id;
+      const action = btn.dataset.action;
       if (action === "edit") openModalPuesto(id);
       if (action === "del") deletePuesto(id);
     });
@@ -202,8 +175,6 @@ async function renderPuestos() {
 function openModalPuesto(id = null) {
   state.editPuestoId = id;
   byId("tituloModalPuesto").textContent = id ? "Editar Puesto" : "Nuevo Puesto";
-
-  // Fill selects
   fillSelectLocales(byId("mp_local"), false);
 
   if (id) {
@@ -224,17 +195,13 @@ async function savePuesto() {
   const local_id = byId("mp_local").value;
   const nombre = byId("mp_nombre").value?.trim();
   const activo = byId("mp_activo").value === "true";
-
   if (!local_id || !nombre) {
     showToast("Completa Local y Nombre", "warning");
     return;
   }
 
   if (state.editPuestoId) {
-    const { error } = await supabase
-      .from("puestos_servicio")
-      .update({ local_id, nombre, activo })
-      .eq("id", state.editPuestoId);
+    const { error } = await supabase.from("puestos_servicio").update({ local_id, nombre, activo }).eq("id", state.editPuestoId);
     if (error) {
       console.error(error);
       showToast(`Error actualizando puesto: ${error.message || ""}`, "error");
@@ -242,9 +209,7 @@ async function savePuesto() {
     }
     showToast("Puesto actualizado", "success");
   } else {
-    const { error } = await supabase
-      .from("puestos_servicio")
-      .insert([{ local_id, nombre, activo }]);
+    const { error } = await supabase.from("puestos_servicio").insert([{ local_id, nombre, activo }]);
     if (error) {
       console.error(error);
       showToast(`Error creando puesto: ${error.message || ""}`, "error");
@@ -255,23 +220,14 @@ async function savePuesto() {
 
   byId("modalPuesto").classList.add("hidden");
   await renderPuestos();
-  // refrescar combos dependientes en otras tabs
   await loadPuestos();
   refreshReglasFilters();
   refreshDotacionFilters();
 }
 
 async function deletePuesto(id) {
-  if (
-    !confirm(
-      "¿Eliminar este puesto? (también eliminará reglas/dotaciones vinculadas)"
-    )
-  )
-    return;
-  const { error } = await supabase
-    .from("puestos_servicio")
-    .delete()
-    .eq("id", id);
+  if (!confirm("¿Eliminar este puesto? (también eliminará reglas/dotaciones vinculadas)")) return;
+  const { error } = await supabase.from("puestos_servicio").delete().eq("id", id);
   if (error) {
     console.error(error);
     showToast(`No se pudo eliminar: ${error.message || ""}`, "error");
@@ -280,6 +236,9 @@ async function deletePuesto(id) {
   showToast("Puesto eliminado", "success");
   await renderPuestos();
 }
+
+/* ======================= CONTINÚA… (mantiene estructura completa) ======================= */
+/* ======================= (continuación y final) ======================= */
 
 /** =======================
  * REGLAS: Listar / Crear / Editar / Eliminar
@@ -291,20 +250,18 @@ async function renderReglas() {
       "id,puesto_id,dia_semana,turno_base_id,horas_programadas,requiere_sustento_anticipada"
     );
 
-  const localId = byId("filtroLocalReglas").value || "";
-  const puestoId = byId("filtroPuestoReglas").value || "";
+  const localId = byId("filtroLocalReglas")?.value || "";
+  const puestoId = byId("filtroPuestoReglas")?.value || "";
 
-  if (puestoId) {
-    q = q.eq("puesto_id", puestoId);
-  } else if (localId) {
+  if (puestoId) q = q.eq("puesto_id", puestoId);
+  else if (localId) {
     const puestosFiltrados = state.puestos
       .filter((p) => p.local_id === localId)
       .map((p) => p.id);
     if (puestosFiltrados.length) q = q.in("puesto_id", puestosFiltrados);
     else {
-      // No hay puestos para ese local → lista vacía
       const tbody = byId("tbodyReglas");
-      tbody.innerHTML = `<tr><td colspan="7">Sin registros</td></tr>`;
+      if (tbody) tbody.innerHTML = `<tr><td colspan="7">Sin registros</td></tr>`;
       return;
     }
   }
@@ -315,9 +272,11 @@ async function renderReglas() {
     showToast(`Error cargando reglas: ${error.message || ""}`, "error");
     return;
   }
-  state.reglas = data || [];
 
+  state.reglas = data || [];
   const tbody = byId("tbodyReglas");
+  if (!tbody) return;
+
   if (!state.reglas.length) {
     tbody.innerHTML = `<tr><td colspan="7">Sin registros</td></tr>`;
     return;
@@ -326,28 +285,28 @@ async function renderReglas() {
   tbody.innerHTML = state.reglas
     .map((r) => {
       const p = state.puestos.find((px) => px.id === r.puesto_id);
+      const turno = turnoName(r.turno_base_id);
+      const duracion = Number(r.horas_programadas).toFixed(2);
       return `
-    <tr>
-      <td>${localName(p?.local_id)}</td>
-      <td>${puestoName(r.puesto_id)}</td>
-      <td>${diaSemanaLabel(r.dia_semana)}</td>
-      <td>${turnoName(r.turno_base_id)}</td>
-      <td>${Number(r.horas_programadas).toFixed(2)}</td>
-      <td>${r.requiere_sustento_anticipada ? "Sí" : "No"}</td>
-      <td>
-        <button class="btn" data-action="edit" data-id="${r.id}">Editar</button>
-        <button class="btn" data-action="del" data-id="${
-          r.id
-        }">Eliminar</button>
-      </td>
-    </tr>`;
+        <tr>
+          <td>${localName(p?.local_id)}</td>
+          <td>${puestoName(r.puesto_id)}</td>
+          <td>${diaSemanaLabel(r.dia_semana)}</td>
+          <td>${turno}</td>
+          <td>${duracion}</td>
+          <td>${r.requiere_sustento_anticipada ? "Sí" : "No"}</td>
+          <td>
+            <button class="btn" data-action="edit" data-id="${r.id}">Editar</button>
+            <button class="btn" data-action="del" data-id="${r.id}">Eliminar</button>
+          </td>
+        </tr>`;
     })
     .join("");
 
   tbody.querySelectorAll("button[data-action]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const id = btn.getAttribute("data-id");
-      const action = btn.getAttribute("data-action");
+      const id = btn.dataset.id;
+      const action = btn.dataset.action;
       if (action === "edit") openModalRegla(id);
       if (action === "del") deleteRegla(id);
     });
@@ -356,7 +315,7 @@ async function renderReglas() {
 
 function refreshReglasFilters() {
   fillSelectLocales(byId("filtroLocalReglas"), true);
-  const loc = byId("filtroLocalReglas").value || "";
+  const loc = byId("filtroLocalReglas")?.value || "";
   fillSelectPuestos(byId("filtroPuestoReglas"), loc || null, true);
 }
 
@@ -364,7 +323,6 @@ function openModalRegla(id = null) {
   state.editReglaId = id;
   byId("tituloModalRegla").textContent = id ? "Editar Regla" : "Nueva Regla";
 
-  // Fill combos
   fillSelectLocales(byId("mr_local"), false);
   const locDefault = byId("mr_local").value;
   fillSelectPuestos(byId("mr_puesto"), locDefault, false);
@@ -386,6 +344,7 @@ function openModalRegla(id = null) {
     byId("mr_horas").value = "12";
     byId("mr_sustento").value = "true";
   }
+
   byId("modalRegla").classList.remove("hidden");
 }
 
@@ -401,46 +360,39 @@ async function saveRegla() {
     showToast("Completa todos los campos", "warning");
     return;
   }
-  if (!(horas_programadas > 0)) {
-    showToast("Horas programadas debe ser > 0", "warning");
+
+  if (!(horas_programadas > 0 && horas_programadas <= 24)) {
+    showToast("Horas programadas deben ser >0 y <=24", "warning");
     return;
   }
+
+  const payload = {
+    puesto_id,
+    dia_semana,
+    turno_base_id,
+    horas_programadas,
+    requiere_sustento_anticipada,
+  };
 
   if (state.editReglaId) {
     const { error } = await supabase
       .from("reglas_horario_puesto")
-      .update({
-        puesto_id,
-        dia_semana,
-        turno_base_id,
-        horas_programadas,
-        requiere_sustento_anticipada,
-      })
+      .update(payload)
       .eq("id", state.editReglaId);
     if (error) {
       console.error(error);
       showToast(`Error actualizando regla: ${error.message || ""}`, "error");
       return;
     }
-    showToast("Regla actualizada", "success");
+    showToast("Regla actualizada correctamente", "success");
   } else {
-    const { error } = await supabase
-      .from("reglas_horario_puesto")
-      .insert([
-        {
-          puesto_id,
-          dia_semana,
-          turno_base_id,
-          horas_programadas,
-          requiere_sustento_anticipada,
-        },
-      ]);
+    const { error } = await supabase.from("reglas_horario_puesto").insert([payload]);
     if (error) {
       console.error(error);
       showToast(`Error creando regla: ${error.message || ""}`, "error");
       return;
     }
-    showToast("Regla creada", "success");
+    showToast("Regla creada correctamente", "success");
   }
 
   byId("modalRegla").classList.add("hidden");
@@ -449,16 +401,13 @@ async function saveRegla() {
 
 async function deleteRegla(id) {
   if (!confirm("¿Eliminar esta regla?")) return;
-  const { error } = await supabase
-    .from("reglas_horario_puesto")
-    .delete()
-    .eq("id", id);
+  const { error } = await supabase.from("reglas_horario_puesto").delete().eq("id", id);
   if (error) {
     console.error(error);
     showToast(`No se pudo eliminar: ${error.message || ""}`, "error");
     return;
   }
-  showToast("Regla eliminada", "success");
+  showToast("Regla eliminada correctamente", "success");
   await renderReglas();
 }
 
@@ -466,23 +415,22 @@ async function deleteRegla(id) {
  * DOTACIÓN: Listar / Crear / Editar / Eliminar
  * ======================= */
 async function renderDotacion() {
-  // 👇 OJO: usamos cantidad_agentes (nombre real en DB)
   let q = supabase
     .from("dotaciones_turno")
     .select("id,puesto_id,turno_base_id,cantidad_agentes");
-  const localId = byId("filtroLocalDotacion").value || "";
-  const puestoId = byId("filtroPuestoDotacion").value || "";
 
-  if (puestoId) {
-    q = q.eq("puesto_id", puestoId);
-  } else if (localId) {
+  const localId = byId("filtroLocalDotacion")?.value || "";
+  const puestoId = byId("filtroPuestoDotacion")?.value || "";
+
+  if (puestoId) q = q.eq("puesto_id", puestoId);
+  else if (localId) {
     const puestosFiltrados = state.puestos
       .filter((p) => p.local_id === localId)
       .map((p) => p.id);
     if (puestosFiltrados.length) q = q.in("puesto_id", puestosFiltrados);
     else {
       const tbody = byId("tbodyDotacion");
-      tbody.innerHTML = `<tr><td colspan="5">Sin registros</td></tr>`;
+      if (tbody) tbody.innerHTML = `<tr><td colspan="5">Sin registros</td></tr>`;
       return;
     }
   }
@@ -492,13 +440,14 @@ async function renderDotacion() {
     console.error("renderDotacion()", error);
     showToast(`Error cargando dotación: ${error.message || ""}`, "error");
     const tbody = byId("tbodyDotacion");
-    if (tbody)
-      tbody.innerHTML = `<tr><td colspan="5">Error cargando dotación</td></tr>`;
+    if (tbody) tbody.innerHTML = `<tr><td colspan="5">Error cargando dotación</td></tr>`;
     return;
   }
-  state.dotaciones = data || [];
 
+  state.dotaciones = data || [];
   const tbody = byId("tbodyDotacion");
+  if (!tbody) return;
+
   if (!state.dotaciones.length) {
     tbody.innerHTML = `<tr><td colspan="5">Sin registros</td></tr>`;
     return;
@@ -508,42 +457,38 @@ async function renderDotacion() {
     .map((d) => {
       const p = state.puestos.find((px) => px.id === d.puesto_id);
       return `
-    <tr>
-      <td>${localName(p?.local_id)}</td>
-      <td>${puestoName(d.puesto_id)}</td>
-      <td>${turnoName(d.turno_base_id)}</td>
-      <td>${d.cantidad_agentes}</td>
-      <td>
-        <button class="btn" data-action="edit" data-id="${d.id}">Editar</button>
-        <button class="btn" data-action="del" data-id="${
-          d.id
-        }">Eliminar</button>
-      </td>
-    </tr>`;
+        <tr>
+          <td>${localName(p?.local_id)}</td>
+          <td>${puestoName(d.puesto_id)}</td>
+          <td>${turnoName(d.turno_base_id)}</td>
+          <td>${d.cantidad_agentes}</td>
+          <td>
+            <button class="btn" data-action="edit" data-id="${d.id}">Editar</button>
+            <button class="btn" data-action="del" data-id="${d.id}">Eliminar</button>
+          </td>
+        </tr>`;
     })
     .join("");
 
   tbody.querySelectorAll("button[data-action]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const id = btn.getAttribute("data-id");
-      const action = btn.getAttribute("data-action");
+      const id = btn.dataset.id;
+      const action = btn.dataset.action;
       if (action === "edit") openModalDotacion(id);
-      if (action === "del") deleteDotacion(id); // ✅ ahora sí existe
+      if (action === "del") deleteDotacion(id);
     });
   });
 }
 
 function refreshDotacionFilters() {
   fillSelectLocales(byId("filtroLocalDotacion"), true);
-  const loc = byId("filtroLocalDotacion").value || "";
+  const loc = byId("filtroLocalDotacion")?.value || "";
   fillSelectPuestos(byId("filtroPuestoDotacion"), loc || null, true);
 }
 
 function openModalDotacion(id = null) {
   state.editDotacionId = id;
-  byId("tituloModalDotacion").textContent = id
-    ? "Editar Dotación"
-    : "Nueva Dotación";
+  byId("tituloModalDotacion").textContent = id ? "Editar Dotación" : "Nueva Dotación";
 
   fillSelectLocales(byId("md_local"), false);
   const locDefault = byId("md_local").value;
@@ -558,10 +503,11 @@ function openModalDotacion(id = null) {
     fillSelectPuestos(byId("md_puesto"), p?.local_id || "", false);
     byId("md_puesto").value = d.puesto_id;
     byId("md_turno").value = d.turno_base_id;
-    byId("md_cantidad").value = d.cantidad_agentes; // ✅
+    byId("md_cantidad").value = d.cantidad_agentes;
   } else {
     byId("md_cantidad").value = "1";
   }
+
   byId("modalDotacion").classList.remove("hidden");
 }
 
@@ -569,57 +515,50 @@ async function saveDotacion() {
   const local_id = byId("md_local").value;
   const puesto_id = byId("md_puesto").value;
   const turno_base_id = byId("md_turno").value;
-  const cantidad_agentes = Number(byId("md_cantidad").value); // ✅ usar nombre real de la columna
+  const cantidad_agentes = Number(byId("md_cantidad").value);
 
   if (!local_id || !puesto_id || !turno_base_id) {
     showToast("Completa Local, Puesto y Turno", "warning");
     return;
   }
-  if (!(cantidad_agentes >= 0)) {
+  if (Number.isNaN(cantidad_agentes) || cantidad_agentes < 0) {
     showToast("Cantidad inválida", "warning");
     return;
   }
 
+  const payload = { puesto_id, turno_base_id, cantidad_agentes };
+
   if (state.editDotacionId) {
-    const { error } = await supabase
-      .from("dotaciones_turno")
-      .update({ puesto_id, turno_base_id, cantidad_agentes }) // ✅
-      .eq("id", state.editDotacionId);
+    const { error } = await supabase.from("dotaciones_turno").update(payload).eq("id", state.editDotacionId);
     if (error) {
       console.error(error);
       showToast(`Error actualizando dotación: ${error.message || ""}`, "error");
       return;
     }
-    showToast("Dotación actualizada", "success");
+    showToast("Dotación actualizada correctamente", "success");
   } else {
-    const { error } = await supabase
-      .from("dotaciones_turno")
-      .insert([{ puesto_id, turno_base_id, cantidad_agentes }]); // ✅
+    const { error } = await supabase.from("dotaciones_turno").insert([payload]);
     if (error) {
       console.error(error);
       showToast(`Error creando dotación: ${error.message || ""}`, "error");
       return;
     }
-    showToast("Dotación creada", "success");
+    showToast("Dotación creada correctamente", "success");
   }
 
   byId("modalDotacion").classList.add("hidden");
   await renderDotacion();
 }
 
-// ✅ Faltaba esta función
 async function deleteDotacion(id) {
   if (!confirm("¿Eliminar esta dotación?")) return;
-  const { error } = await supabase
-    .from("dotaciones_turno")
-    .delete()
-    .eq("id", id);
+  const { error } = await supabase.from("dotaciones_turno").delete().eq("id", id);
   if (error) {
     console.error(error);
     showToast(`No se pudo eliminar: ${error.message || ""}`, "error");
     return;
   }
-  showToast("Dotación eliminada", "success");
+  showToast("Dotación eliminada correctamente", "success");
   await renderDotacion();
 }
 
@@ -628,79 +567,60 @@ async function deleteDotacion(id) {
  * ======================= */
 function wireTabButtons() {
   document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      setActiveTab(btn.dataset.tab);
-    });
+    btn.addEventListener("click", () => setActiveTab(btn.dataset.tab));
   });
 }
 
 function wireModals() {
   // Puestos
-  byId("btnNuevoPuesto").addEventListener("click", () => openModalPuesto(null));
-  byId("mp_cancelar").addEventListener("click", () =>
-    byId("modalPuesto").classList.add("hidden")
-  );
-  byId("mp_guardar").addEventListener("click", savePuesto);
+  byId("btnNuevoPuesto")?.addEventListener("click", () => openModalPuesto(null));
+  byId("mp_cancelar")?.addEventListener("click", () => byId("modalPuesto").classList.add("hidden"));
+  byId("mp_guardar")?.addEventListener("click", savePuesto);
 
   // Reglas
-  byId("btnNuevaRegla").addEventListener("click", () => openModalRegla(null));
-  byId("mr_cancelar").addEventListener("click", () =>
-    byId("modalRegla").classList.add("hidden")
-  );
-  byId("mr_guardar").addEventListener("click", saveRegla);
+  byId("btnNuevaRegla")?.addEventListener("click", () => openModalRegla(null));
+  byId("mr_cancelar")?.addEventListener("click", () => byId("modalRegla").classList.add("hidden"));
+  byId("mr_guardar")?.addEventListener("click", saveRegla);
 
   // Dotación
-  byId("btnNuevaDotacion").addEventListener("click", () =>
-    openModalDotacion(null)
-  );
-  byId("md_cancelar").addEventListener("click", () =>
-    byId("modalDotacion").classList.add("hidden")
-  );
-  byId("md_guardar").addEventListener("click", saveDotacion);
+  byId("btnNuevaDotacion")?.addEventListener("click", () => openModalDotacion(null));
+  byId("md_cancelar")?.addEventListener("click", () => byId("modalDotacion").classList.add("hidden"));
+  byId("md_guardar")?.addEventListener("click", saveDotacion);
 
-  // Selects dependientes (Reglas, Dotación)
-  byId("mr_local").addEventListener("change", () => {
+  // Dependencias dinámicas
+  byId("mr_local")?.addEventListener("change", () => {
     fillSelectPuestos(byId("mr_puesto"), byId("mr_local").value, false);
   });
-  byId("md_local").addEventListener("change", () => {
+  byId("md_local")?.addEventListener("change", () => {
     fillSelectPuestos(byId("md_puesto"), byId("md_local").value, false);
   });
-  byId("filtroLocalReglas").addEventListener("change", async () => {
-    fillSelectPuestos(
-      byId("filtroPuestoReglas"),
-      byId("filtroLocalReglas").value,
-      true
-    );
+  byId("filtroLocalReglas")?.addEventListener("change", async () => {
+    fillSelectPuestos(byId("filtroPuestoReglas"), byId("filtroLocalReglas").value, true);
     await renderReglas();
   });
-  byId("filtroLocalDotacion").addEventListener("change", async () => {
-    fillSelectPuestos(
-      byId("filtroPuestoDotacion"),
-      byId("filtroLocalDotacion").value,
-      true
-    );
+  byId("filtroLocalDotacion")?.addEventListener("change", async () => {
+    fillSelectPuestos(byId("filtroPuestoDotacion"), byId("filtroLocalDotacion").value, true);
     await renderDotacion();
   });
 }
 
 /** =======================
- * Refresh buttons per tab
+ * Refresh buttons por tab
  * ======================= */
 function wireRefreshers() {
-  byId("btnRefrescarPuestos").addEventListener("click", renderPuestos);
-  byId("btnRefrescarReglas").addEventListener("click", renderReglas);
-  byId("btnRefrescarDotacion").addEventListener("click", renderDotacion);
+  byId("btnRefrescarPuestos")?.addEventListener("click", renderPuestos);
+  byId("btnRefrescarReglas")?.addEventListener("click", renderReglas);
+  byId("btnRefrescarDotacion")?.addEventListener("click", renderDotacion);
 }
 
 /** =======================
- * Init
+ * Init general
  * ======================= */
 document.addEventListener("DOMContentLoaded", async () => {
   wireTabButtons();
   wireModals();
   wireRefreshers();
 
-  // Cargar catálogos base (primero LOCALES, luego PUESTOS, luego TURNOS)
   await loadLocales();
   fillSelectLocales(byId("filtroLocalPuestos"), true);
   fillSelectLocales(byId("filtroLocalReglas"), true);
@@ -710,26 +630,21 @@ document.addEventListener("DOMContentLoaded", async () => {
   fillSelectLocales(byId("md_local"), false);
 
   await loadPuestos();
-  fillSelectPuestos(
-    byId("filtroPuestoReglas"),
-    byId("filtroLocalReglas").value || null,
-    true
-  );
-  fillSelectPuestos(
-    byId("filtroPuestoDotacion"),
-    byId("filtroLocalDotacion").value || null,
-    true
-  );
-  fillSelectPuestos(byId("mr_puesto"), byId("mr_local").value || null, false);
-  fillSelectPuestos(byId("md_puesto"), byId("md_local").value || null, false);
+  fillSelectPuestos(byId("filtroPuestoReglas"), byId("filtroLocalReglas")?.value || null, true);
+  fillSelectPuestos(byId("filtroPuestoDotacion"), byId("filtroLocalDotacion")?.value || null, true);
+  fillSelectPuestos(byId("mr_puesto"), byId("mr_local")?.value || null, false);
+  fillSelectPuestos(byId("md_puesto"), byId("md_local")?.value || null, false);
 
   await loadTurnos();
   fillSelectTurnos(byId("mr_turno"));
   fillSelectTurnos(byId("md_turno"));
 
-  // Render inicial por tab
+  // Render inicial
   await renderPuestos();
   await renderReglas();
   await renderDotacion();
 });
-// finalconfig-servicio.js
+
+// ==========================================================
+// FINAL CONFIG-SERVICIO.JS (COMPATIBLE CON EXCEL.JS)
+// ==========================================================
