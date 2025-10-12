@@ -520,12 +520,51 @@ function postToWorker(worker, msg) {
       // row exists
       const row = rowRes.data;
       if (rowRes.ok && !row) {
-        // not found handled above; defensive
-  const u = new URL(CONFIG.BLOCK_PAGE, location.href);
-  u.searchParams.set('did', fp);
-  u.searchParams.set('err', 'token_missing');
-  redirectToBlock('token_missing', { fp, url: u.toString() });
-        return;
+        // tokenLocal present but not found in DB: try to allow/mint if fp is allowlisted
+        try {
+          const allowNowRes2 = await db_select_dispositivo(fp);
+          if (allowNowRes2 && allowNowRes2.ok && allowNowRes2.data) {
+            // fp is allowlisted -> mint a new token bound to this fp
+            const newMint = uuidv4();
+            const ins2 = await db_insert_device_token(newMint, fp);
+            if (ins2 && ins2.ok) {
+              try { writeAllowCache(fp); } catch (e) { dlog('allowCache write err', e); }
+              writeLocal(CONFIG.LOCAL_KEY, newMint);
+              setCookie(CONFIG.COOKIE_NAME, newMint);
+              startKeepAlive(newMint, fp);
+              dlog('minted new token for allowlisted fp (tokenLocal missing)');
+              return;
+            } else {
+              if (ins2 && ins2.errorType === 'unavailable' && CONFIG.ALLOW_OFFLINE_WITH_TOKEN) {
+                const expiry = Date.now() + CONFIG.GRACE_PERIOD_MS;
+                writeLocal(CONFIG.LOCAL_KEY + '_grace_exp', String(expiry));
+                // keep using existing tokenLocal as fallback
+                startKeepAlive(tokenLocal, fp);
+                dlog('db_insert unavailable; allowing temporarily with existing local token and grace');
+                return;
+              }
+              const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+              u.searchParams.set('did', fp);
+              u.searchParams.set('err', 'mint_fail');
+              redirectToBlock('mint_fail', { fp, url: u.toString() });
+              return;
+            }
+          } else {
+            // not allowlisted -> token truly missing
+            const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+            u.searchParams.set('did', fp);
+            u.searchParams.set('err', 'token_missing');
+            redirectToBlock('token_missing', { fp, url: u.toString() });
+            return;
+          }
+        } catch (e) {
+          dlog('token_missing handling err', e);
+          const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+          u.searchParams.set('did', fp);
+          u.searchParams.set('err', 'token_missing');
+          redirectToBlock('token_missing', { fp, url: u.toString() });
+          return;
+        }
       }
 
       if (row && row.active !== true) {
