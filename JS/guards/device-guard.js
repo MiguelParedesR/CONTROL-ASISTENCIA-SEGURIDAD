@@ -24,7 +24,8 @@ function elog(...args) { try { console.error("[GUARD]", ...args); } catch {} }
 // ---------------- CONFIG ----------------
 const CONFIG = {
   COOKIE_NAME: "dt",
-  COOKIE_PATH: "/HTML",
+  // Use root path so cookie is sent on pages regardless of /HTML vs /html casing
+  COOKIE_PATH: "/",
   LOCAL_KEY: "device_token",
   LOCAL_FP_KEY: "device_fp_cached",
   BLOCK_PAGE: "./device-block.html",
