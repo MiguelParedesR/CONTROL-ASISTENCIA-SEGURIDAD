@@ -671,7 +671,7 @@ function postToWorker(worker, msg) {
         const u = new URL(CONFIG.BLOCK_PAGE, location.href);
         u.searchParams.set('did', fp);
         u.searchParams.set('err', 'mint_fail');
-        location.replace(u.toString());
+  redirectToBlock('mint_fail', { fp, url: u.toString() });
         return;
       }
     } else {
@@ -679,7 +679,7 @@ function postToWorker(worker, msg) {
       const u = new URL(CONFIG.BLOCK_PAGE, location.href);
       u.searchParams.set('did', fp);
       u.searchParams.set('err', 'not_allowlisted');
-      location.replace(u.toString());
+  redirectToBlock('not_allowlisted', { fp, url: u.toString() });
       return;
     }
 
