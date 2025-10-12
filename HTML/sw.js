@@ -153,6 +153,25 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Special-case: avoid serving device-guard (and other guards) from cache to prevent stale-guard bugs
+  // Use network-first for any resource under /js/guards/
+  try {
+    if (url.pathname.startsWith('/js/guards/') || url.pathname.includes('/js/guards/')) {
+      event.respondWith((async () => {
+        try {
+          const fresh = await fetch(req);
+          // Do NOT cache guard scripts persistently; allow runtime cache update optional
+          return fresh;
+        } catch (e) {
+          // fallback to any cache if available
+          const cached = await caches.match(req);
+          return cached || new Response('Guard script unavailable', { status: 503 });
+        }
+      })());
+      return;
+    }
+  } catch (e) { elog('guard path check err', e); }
+
   // Estáticos — cache first + update silenciosa
   const STATIC_RE = /\.(?:css|js|png|jpg|jpeg|svg|webmanifest|ico|json)$/i;
   if (STATIC_RE.test(url.pathname)) {
