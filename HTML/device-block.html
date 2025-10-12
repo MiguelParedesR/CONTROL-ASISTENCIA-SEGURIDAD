@@ -51,6 +51,13 @@
     <div class="footer">Evento registrado. Seguridad de acceso activa.</div>
   </main>
 
+  <!-- Diagnostic area (populated from localStorage.guard_last_diag) -->
+  <div id="guardDiag" style="position:fixed;bottom:18px;left:18px;right:18px;max-height:200px;overflow:auto;font-size:12px;color:#fff;background:rgba(0,0,0,0.35);padding:10px;border-radius:8px;display:none;z-index:9999;">
+    <strong>Diagnóstico de bloqueo</strong>
+    <pre id="guardDiagPre" style="white-space:pre-wrap;margin-top:6px;color:#fff;font-size:12px"></pre>
+    <button id="guardDiagClear" style="margin-top:6px">Ocultar / Borrar diagnóstico</button>
+  </div>
+
   <!-- Fingerprint (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js"></script>
 
@@ -102,6 +109,21 @@
       document.getElementById('btnReintentar')?.addEventListener('click', () => {
         window.location.href = "login.html";
       });
+
+      // show guard diagnostic if present
+      try {
+        const raw = localStorage.getItem('guard_last_diag');
+        if (raw) {
+          const area = document.getElementById('guardDiag');
+          const pre = document.getElementById('guardDiagPre');
+          area.style.display = 'block';
+          try { pre.textContent = JSON.stringify(JSON.parse(raw), null, 2); } catch(e) { pre.textContent = String(raw); }
+          document.getElementById('guardDiagClear').addEventListener('click', () => {
+            try { localStorage.removeItem('guard_last_diag'); } catch(e){}
+            area.style.display = 'none';
+          });
+        }
+      } catch (e) { console.warn('diag render err', e); }
     })();
   </script>
 </body>
