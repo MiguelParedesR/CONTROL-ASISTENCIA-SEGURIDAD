@@ -402,9 +402,9 @@ function postToWorker(worker, msg) {
         return;
       }
       // otherwise block
-      const url = new URL(CONFIG.BLOCK_PAGE, location.href);
-      url.searchParams.set("err", "no_fp");
-      location.replace(url.toString());
+  const url = new URL(CONFIG.BLOCK_PAGE, location.href);
+  url.searchParams.set("err", "no_fp");
+  redirectToBlock('no_fp', { fp: null, url: url.toString() });
       return;
     } else {
       // cache fp if not present
@@ -444,7 +444,7 @@ function postToWorker(worker, msg) {
             const u = new URL(CONFIG.BLOCK_PAGE, location.href);
             u.searchParams.set("did", fp);
             u.searchParams.set("err", "offline_no_cookie");
-            location.replace(u.toString());
+            redirectToBlock('offline_no_cookie', { fp, url: u.toString() });
             return;
           }
         }
@@ -482,7 +482,7 @@ function postToWorker(worker, msg) {
           const u = new URL(CONFIG.BLOCK_PAGE, location.href);
           u.searchParams.set('did', fp);
           u.searchParams.set('err', 'db_unavailable');
-          location.replace(u.toString());
+          redirectToBlock('db_unavailable', { fp, url: u.toString() });
           return;
         }
         // if allowCheck found data proceed to mint or allow as if row missing
@@ -510,7 +510,7 @@ function postToWorker(worker, msg) {
             const u = new URL(CONFIG.BLOCK_PAGE, location.href);
             u.searchParams.set('did', fp);
             u.searchParams.set('err', 'mint_fail');
-            location.replace(u.toString());
+            redirectToBlock('mint_fail', { fp, url: u.toString() });
             return;
           }
         }
@@ -520,19 +520,19 @@ function postToWorker(worker, msg) {
       const row = rowRes.data;
       if (rowRes.ok && !row) {
         // not found handled above; defensive
-        const u = new URL(CONFIG.BLOCK_PAGE, location.href);
-        u.searchParams.set('did', fp);
-        u.searchParams.set('err', 'token_missing');
-        location.replace(u.toString());
+  const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+  u.searchParams.set('did', fp);
+  u.searchParams.set('err', 'token_missing');
+  redirectToBlock('token_missing', { fp, url: u.toString() });
         return;
       }
 
       if (row && row.active !== true) {
         // inactive token -> block
-        const u = new URL(CONFIG.BLOCK_PAGE, location.href);
-        u.searchParams.set("did", fp);
-        u.searchParams.set("err", "token_inactive");
-        location.replace(u.toString());
+  const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+  u.searchParams.set("did", fp);
+  u.searchParams.set("err", "token_inactive");
+  redirectToBlock('token_inactive', { fp, url: u.toString() });
         return;
       }
 
@@ -560,10 +560,10 @@ function postToWorker(worker, msg) {
           startKeepAlive(tokenLocal, fp);
           return;
         }
-        const u = new URL(CONFIG.BLOCK_PAGE, location.href);
-        u.searchParams.set('did', fp);
-        u.searchParams.set('err', 'db_unavailable');
-        location.replace(u.toString());
+  const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+  u.searchParams.set('did', fp);
+  u.searchParams.set('err', 'db_unavailable');
+  redirectToBlock('db_unavailable', { fp, url: u.toString() });
         return;
       }
 
@@ -588,7 +588,7 @@ function postToWorker(worker, msg) {
           const u = new URL(CONFIG.BLOCK_PAGE, location.href);
           u.searchParams.set("did", fp);
           u.searchParams.set("err", "rebind_fail");
-          location.replace(u.toString());
+          redirectToBlock('rebind_fail', { fp, url: u.toString() });
           return;
         }
       }
@@ -607,10 +607,10 @@ function postToWorker(worker, msg) {
       }
 
       // not allowlisted anywhere -> block and show current fp
-      const u = new URL(CONFIG.BLOCK_PAGE, location.href);
-      u.searchParams.set("did", fp);
-      u.searchParams.set("err", "fp_mismatch");
-      location.replace(u.toString());
+  const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+  u.searchParams.set("did", fp);
+  u.searchParams.set("err", "fp_mismatch");
+  redirectToBlock('fp_mismatch', { fp, url: u.toString() });
       return;
     } // end if tokenLocal
 
@@ -620,7 +620,7 @@ function postToWorker(worker, msg) {
       const u = new URL(CONFIG.BLOCK_PAGE, location.href);
       u.searchParams.set("did", fp);
       u.searchParams.set("err", "offline_no_token");
-      location.replace(u.toString());
+      redirectToBlock('offline_no_token', { fp, url: u.toString() });
       return;
     }
 
@@ -639,11 +639,11 @@ function postToWorker(worker, msg) {
         startKeepAlive(ephemeral, fp);
         return;
       }
-      const u = new URL(CONFIG.BLOCK_PAGE, location.href);
-      u.searchParams.set('did', fp);
-      u.searchParams.set('err', 'db_unavailable');
-      location.replace(u.toString());
-      return;
+  const u = new URL(CONFIG.BLOCK_PAGE, location.href);
+  u.searchParams.set('did', fp);
+  u.searchParams.set('err', 'db_unavailable');
+  redirectToBlock('db_unavailable', { fp, url: u.toString() });
+  return;
     }
 
     if (allowRes.ok && allowRes.data) {
@@ -689,10 +689,28 @@ function postToWorker(worker, msg) {
     try { delCookie(CONFIG.COOKIE_NAME); removeLocal(CONFIG.LOCAL_KEY); } catch (e) {}
     const u = new URL(CONFIG.BLOCK_PAGE, location.href);
     u.searchParams.set("err", "guard_exception");
-    location.replace(u.toString());
+    redirectToBlock('guard_exception', { fp: null, error: String(err), url: u.toString() });
     return;
   }
 })();
+
+// centralized diagnostic redirect helper
+function redirectToBlock(reason, extra = {}) {
+  try {
+    const diag = {
+      ts: Date.now(),
+      reason: String(reason),
+      fp: extra.fp || readLocal(CONFIG.LOCAL_FP_KEY) || null,
+      token_local: (function(){ try { return readLocal(CONFIG.LOCAL_KEY) ? 'present' : 'absent'; } catch(e){ return 'unknown'; } })(),
+      cookie_present: !!getCookie(CONFIG.COOKIE_NAME),
+      navigator_online: navigator.onLine,
+      sw_controller: !!navigator.serviceWorker && !!navigator.serviceWorker.controller,
+      extra: extra || null
+    };
+    try { writeLocal('guard_last_diag', JSON.stringify(diag)); } catch (e) { dlog('diag write fail', e); }
+  } catch (e) { dlog('redirectToBlock diag err', e); }
+  try { location.replace((extra && extra.url) ? extra.url : CONFIG.BLOCK_PAGE); } catch (e) { dlog('redirect fallback err', e); }
+}
 
 // -----------------------------------------------------------------------------
 // End of device-guard.js
