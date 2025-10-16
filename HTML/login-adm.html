@@ -7,7 +7,7 @@
   <title>Login Administrador</title>
   <meta name="theme-color" content="#0056b3" />
   <link rel="stylesheet" href="../css/login-adm.css" />
-    <script>
+   <!-- <script>
     (function () {
       try {
         // Si NO hay token y no estamos en device-block, muestra loader y evita parpadeo de pantalla.
@@ -30,7 +30,7 @@
       } catch (e) { }
     })();
   </script>
-  <!-- Fin PLAN B -->
+   Fin PLAN B -->
 </head>
 
 <body>
@@ -67,10 +67,10 @@
   </script>
   <!-- Fingerprint primero -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
-  <!-- Guard (nivel /HTML) -->
+  <!-- Guard (nivel /HTML)
    <script src="/HTML/sw-runtime-updates.js" defer></script>
 
-  <script type="module" src="../js/guards/device-guard.js"></script>
+  <script type="module" src="../js/guards/device-guard.js"></script> -->
   <!-- Tu JS -->
   <script type="module" src="../js/login-adm.js" defer></script>
 </body>

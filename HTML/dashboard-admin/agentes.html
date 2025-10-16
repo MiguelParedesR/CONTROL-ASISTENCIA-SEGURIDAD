@@ -12,7 +12,7 @@
   <!-- Ruta de bloqueo correcta desde /HTML/dashboard-admin/ -->
   <script>window.__DEVICE_BLOCK_URL__ = "../device-block.html";</script>
   <!-- Guard -->
-     <script>
+  <!--<script>
     (function () {
       try {
         // Si NO hay token y no estamos en device-block, muestra loader y evita parpadeo de pantalla.
@@ -35,47 +35,108 @@
       } catch (e) { }
     })();
   </script>
-  <!-- Fin PLAN B -->
+   Fin PLAN B -->
   <script type="module" src="../../js/guards/device-guard.js"></script>
 
   <!-- Estilos puntuales para el botón toggle y modal -->
   <style>
     .toolbar {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
     }
+
     .toggle-btn {
-      display: inline-flex; align-items: center; gap: 8px;
-      font-weight: 800; border: none; border-radius: 10px; cursor: pointer;
-      padding: .6rem .9rem; font-size: .95rem;
-      box-shadow: 0 4px 10px rgba(0,0,0,.08);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      padding: .6rem .9rem;
+      font-size: .95rem;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, .08);
     }
-    .toggle-green { background: #22c55e; color: #fff; }
-    .toggle-red   { background: #ef4444; color: #fff; }
+
+    .toggle-green {
+      background: #22c55e;
+      color: #fff;
+    }
+
+    .toggle-red {
+      background: #ef4444;
+      color: #fff;
+    }
+
     .toggle-badge {
-      background: rgba(255,255,255,.22); padding: 2px 8px; border-radius: 999px; font-size: .85rem;
+      background: rgba(255, 255, 255, .22);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: .85rem;
     }
 
     /* Modal de confirmación */
-    .confirm-modal.hidden { display: none; }
-    .confirm-modal {
-      position: fixed; inset: 0; background: rgba(2,10,40,.65);
-      display: flex; align-items: center; justify-content: center; z-index: 1200;
+    .confirm-modal.hidden {
+      display: none;
     }
+
+    .confirm-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 10, 40, .65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1200;
+    }
+
     .confirm-card {
-      width: 95%; max-width: 420px; background: #fff; border-radius: 14px;
-      border: 1px solid #e5e7eb; box-shadow: 0 20px 60px rgba(2,10,40,.4);
+      width: 95%;
+      max-width: 420px;
+      background: #fff;
+      border-radius: 14px;
+      border: 1px solid #e5e7eb;
+      box-shadow: 0 20px 60px rgba(2, 10, 40, .4);
       padding: 16px;
     }
-    .confirm-card h3 { margin: 0 0 6px 0; font-size: 1.05rem; }
-    .confirm-text { color: #6b7280; margin-bottom: 14px; }
-    .confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
-    .btn-outline {
-      border: 1px solid #e5e7eb; background: #fff; color: #111827; border-radius: 10px;
-      padding: .55rem .9rem; cursor: pointer; font-weight: 700;
+
+    .confirm-card h3 {
+      margin: 0 0 6px 0;
+      font-size: 1.05rem;
     }
+
+    .confirm-text {
+      color: #6b7280;
+      margin-bottom: 14px;
+    }
+
+    .confirm-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+
+    .btn-outline {
+      border: 1px solid #e5e7eb;
+      background: #fff;
+      color: #111827;
+      border-radius: 10px;
+      padding: .55rem .9rem;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
     .btn-danger {
-      border: none; background: #ef4444; color: #fff; border-radius: 10px;
-      padding: .55rem .9rem; cursor: pointer; font-weight: 800;
+      border: none;
+      background: #ef4444;
+      color: #fff;
+      border-radius: 10px;
+      padding: .55rem .9rem;
+      cursor: pointer;
+      font-weight: 800;
     }
   </style>
 </head>
