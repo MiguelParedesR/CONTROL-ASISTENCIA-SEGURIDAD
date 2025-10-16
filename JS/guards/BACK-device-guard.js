@@ -21,6 +21,9 @@ function dlog(...args) { if (DBG) try { console.debug("[GUARD]", ...args); } cat
 function ilog(...args) { try { console.info("[GUARD]", ...args); } catch {} }
 function elog(...args) { try { console.error("[GUARD]", ...args); } catch {} }
 
+
+
+
 // ---------------- CONFIG ----------------
 const CONFIG = {
   COOKIE_NAME: "dt",

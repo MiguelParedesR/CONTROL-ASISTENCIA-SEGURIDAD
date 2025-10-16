@@ -29,7 +29,15 @@ function dlog(...a) {
   if (self.DEBUG_MODE) console.log("[SW]", ...a);
 }
 function elog(...a) {
-  console.error("[SW ERROR]", ...a);
+  console.error("[SW ERROR]", ...a);(() => {
+  try {
+    const keys = ['guard_last_diag','device_token','device_token_grace_exp','device_fp_cached'];
+    const out = {};
+    keys.forEach(k => out[k] = localStorage.getItem(k));
+    console.log('localStorage snapshot ->', out);
+    return out;
+  } catch(e){ console.error(e); }
+})();
 }
 function isNavigation(event) {
   return (
