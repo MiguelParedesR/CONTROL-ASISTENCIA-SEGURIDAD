@@ -525,4 +525,24 @@ button:disabled,
   min-height: 44px;
   border-radius: 10px;
   font-weight: 800;
+}/* [UI UPDATE 2025-10] Cambiar operador + Logout feedback */
+.btn-mini {
+  padding: .4rem .6rem;
+  font-size: .85rem;
+  border-radius: 8px;
+  background: #eef2f7;
+  color: #1f2937;
+}
+.btn-mini:hover { background: #e6ebf3; }
+
+/* Logout visual feedback */
+#btnLogout {
+  background: #eef2f7;
+  color: #1f2937;
+}
+#btnLogout:hover { background: #e6ebf3; }
+#btnLogout:active {
+  background: #fde8e8; /* rojo suave */
+  color: #b91c1c;
+  box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.15);
 }
