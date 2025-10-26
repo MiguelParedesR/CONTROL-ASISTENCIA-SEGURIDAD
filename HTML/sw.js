@@ -1,7 +1,7 @@
 // 💡 Limpieza: se removió integración con bloqueo de dispositivos.
 // El Service Worker ahora solo gestiona cache y actualización.
 
-const APP_VERSION = "tpp-v1.0.5-R3-clean";
+const APP_VERSION = "tpp-v1.0.6";
 const BUILD_TS = Date.now();
 const PRECACHE = `precache-${APP_VERSION}-${BUILD_TS}`;
 const RUNTIME = `runtime-${APP_VERSION}-${BUILD_TS}`;
