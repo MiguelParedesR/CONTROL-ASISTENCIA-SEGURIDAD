@@ -72,17 +72,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (nuevoOperadorTurnoWrapper) nuevoOperadorTurnoWrapper.classList.add("hidden");
         if (nuevoOperadorTurnoInput) nuevoOperadorTurnoInput.value = "";
     });
-    // [UI UPDATE 2025-10] Added “Cambiar operador” button and logout visual feedback.
-    const btnCambiarOperador = byId("btnCambiarOperador");
-    btnCambiarOperador?.addEventListener("click", () => {
-        operadorTurno = null;
-        if (operadorTurnoBadge) operadorTurnoBadge.innerHTML = "";
-        // reabrir el modal para seleccionar nuevamente
-        if (modalOperadorTurno) modalOperadorTurno.classList.remove("hidden");
-        if (operadorTurnoSelect) operadorTurnoSelect.selectedIndex = 0;
-        if (nuevoOperadorTurnoWrapper) nuevoOperadorTurnoWrapper.classList.add("hidden");
-        if (nuevoOperadorTurnoInput) nuevoOperadorTurnoInput.value = "";
-    });
 
     const modalSalida = byId("modalSalida");
     const operadorSelect = byId("operadorControl");
