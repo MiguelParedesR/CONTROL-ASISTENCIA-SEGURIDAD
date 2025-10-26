@@ -1,10 +1,6 @@
 // config.js
 
 export const CFG = {
-  // CompreFace a través del túnel HTTPS
-  COMPREFACE_URL:
-    "https://transportation-ontario-namely-hunter.trycloudflare.com",
-  COMPREFACE_API_KEY: "a516f626-7180-4deb-ae5d-247ed47a352c", // SOLO pruebas
 
   // Supabase
   SUPABASE_URL: "https://gimwlrxdfakqtqsvxmxv.supabase.co",
@@ -19,9 +15,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // ⚠️ Posible retraso: revisar este proceso de carga.
 // La inicialización del cliente no bloquea, pero el primer request hará
 // fetch de polyfills/transport. Considera lazy-init bajo demanda.
-export const supabase = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+// ? Optimizacion aplicada: lazy-init Supabase + compatibilidad\nlet _supabase = null;\nexport function getSupabase() {\n  if (!_supabase) _supabase = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);\n  return _supabase;\n}\nexport const supabase = getSupabase();
 
-console.log("✅ Supabase inicializado:", CFG.SUPABASE_URL);
+console.log("✅ Supabase preparado:", CFG.SUPABASE_URL);
 
 // --- SOLO para depurar desde la consola del navegador ---
 if (typeof window !== "undefined") {

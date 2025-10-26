@@ -41,6 +41,7 @@ import {
 } from "./face-rec-v3-onnx.js";
 
 // ================= Umbrales “premium” =================
+// ?? Sugerencia: se podr�a reemplazar por un modelo unificado si se garantiza precisi�n >90%.
 const V3_COS_MIN = 0.62; // coseno (más alto = mejor)
 const V1_L2_DEFAULT = 0.28;
 const V1_COS_MIN = 0.92; // histórico tuyo
@@ -55,19 +56,16 @@ const ADV_MAX_MS = IS_MOBILE ? 9000 : 4500;
 const PER_FRAME_V3_MS = IS_MOBILE ? 1800 : 1200;
 const PER_FRAME_V2_MS = IS_MOBILE ? 1800 : 1200;
 const AUTOCAPTURE_STABLE_HITS = IS_MOBILE ? 3 : 4; // hits para anillo verde y countdown
-const AUTOCAPTURE_TICK_MS = 700;
+const AUTOCAPTURE_TICK_MS = IS_MOBILE ? 900 : 800; // ? Optimizacion aplicada: menor frecuencia de sondeo
 
 // ================= Precargas (mejor UX) =================
 // ?? Posible retraso: revisar este proceso de carga.
-// Las precargas de modelos (V1/V2/V3) disparadas en cuanto se importa el m�dulo pueden competir
+// Las precargas de modelos (V1/V2/V3) disparadas en cuanto se importa el m�dulo pueden competir
 // con el rendimiento inicial. Considera diferir hasta el primer intento de login.
-ensureFaceModels().catch((e) => console.error("Precarga modelos V1 falló:", e));
-ensureOnnxV3({ loadTimeoutMs: 3000 }).catch((e) =>
-  console.warn("Precarga V3 falló:", e?.message || e)
-);
-ensureFaceApi({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" }).catch(
-  () => {}
-);
+// ? Optimizacion aplicada: diferir precargas a idle (sin bloquear UI)
+if ('requestIdleCallback' in window) {
+  requestIdleCallback(() => { ensureFaceModels().catch(() => { }); ensureOnnxV3({ loadTimeoutMs: 3000 }).catch(() => { }); ensureFaceApi({ timeoutMs: 2500, baseUrl: '/libs/faceapi/models' }).catch(() => { }); });
+} else { setTimeout(() => { ensureFaceModels().catch(() => { }); ensureOnnxV3({ loadTimeoutMs: 3000 }).catch(() => { }); ensureFaceApi({ timeoutMs: 2500, baseUrl: '/libs/faceapi/models' }).catch(() => { }); }, 1500); }
 
 // ================= Utils DOM/UI =================
 const $ = (s) => document.querySelector(s);
@@ -119,7 +117,7 @@ async function playBeep(freq = 880, dur = 0.15, vol = 0.2) {
       );
       osc.stop(__audioCtx.currentTime + 0.05);
     }, dur * 1000);
-  } catch (_) {}
+  } catch (_) { }
 }
 
 // ================= Helpers =================
@@ -136,7 +134,7 @@ function parseVec(maybe) {
     try {
       const j = JSON.parse(maybe);
       if (Array.isArray(j)) return j.map(Number);
-    } catch (_) {}
+    } catch (_) { }
     if (maybe.startsWith("{") && maybe.endsWith("}")) {
       const inner = maybe.slice(1, -1);
       if (!inner.trim()) return [];
@@ -151,7 +149,7 @@ function parseVec(maybe) {
     ) {
       return Array.from(maybe).map(Number);
     }
-  } catch (_) {}
+  } catch (_) { }
   return null;
 }
 async function updateFaceDescriptorV3(userId, vec) {
@@ -283,17 +281,16 @@ function openCameraModalLogin() {
       if (!video || video.readyState < 2) return;
 
       // Frame reducido para detección rápida V1
-      const w = Math.max(320, Math.min(480, video.videoWidth || 480));
-      const h = Math.max(240, Math.min(360, video.videoHeight || 360));
+      const w = 320; const h = 240; // ? Optimizacion aplicada: frame reducido fijo
       canvas.width = w;
       canvas.height = h;
       canvas.getContext("2d").drawImage(video, 0, 0, w, h);
       const blob = await new Promise((res) =>
-        canvas.toBlob(res, "image/jpeg", 0.75)
+        canvas.toBlob(res, "image/jpeg", 0.6) // ? Optimizacion aplicada: calidad menor para estabilidad
       );
       // ?? Posible retraso: revisar este proceso de carga.
       // Llamadas intensivas por frame (toBlob + descriptor) durante autocaptura.
-      // Ajustar frecuencia/compresi�n o usar worker puede mejorar latencia.
+      // Ajustar frecuencia/compresi�n o usar worker puede mejorar latencia.
       const desc = await raceTimeout(mpDescriptorFromBlob(blob), 800);
       const ok = Array.isArray(desc) && desc.length > 0;
       if (ok) {
@@ -372,7 +369,7 @@ let rostroFallido = false;
 
 // Trae todo lo necesario (V1, V2, V3, foto_url)
 // ?? Posible retraso: revisar este proceso de carga.
-// Consulta a Supabase en tiempo de login; cachea por DNI y evita m�ltiples llamadas concurrentes.
+// Consulta a Supabase en tiempo de login; cachea por DNI y evita m�ltiples llamadas concurrentes.
 async function fetchUsuario(dni) {
   const { data, error } = await supabase
     .from("usuarios")
@@ -387,7 +384,6 @@ async function fetchUsuario(dni) {
 
 // ================= Lógica de verificación =================
 async function loginV3FromBlobs(blobs) {
-  await ensureOnnxV3({ loadTimeoutMs: 3000 }).catch(() => null);
   const rs = await Promise.allSettled(
     blobs.map((b) => onnxDescriptorFromBlob(b, PER_FRAME_V3_MS))
   );
@@ -435,10 +431,10 @@ document.addEventListener("DOMContentLoaded", () => {
   // HU: ocultar botones de "Ingresar" y "Ingresar con PIN" del flujo primario
   // (se mantienen por compatibilidad, pero no visibles).
   if (btnIngresar) {
-    try { btnIngresar.style.display = "none"; } catch (_) {}
+    try { btnIngresar.style.display = "none"; } catch (_) { }
   }
   if (btnIngresarPin) {
-    try { btnIngresarPin.style.display = "none"; } catch (_) {}
+    try { btnIngresarPin.style.display = "none"; } catch (_) { }
   }
 
   if (btnIngresar) btnIngresar.disabled = true;
@@ -559,7 +555,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         if (Array.isArray(refV2url))
                           await updateFaceDescriptorV2(usuario.id, refV2url);
                       }
-                    } catch (_) {}
+                    } catch (_) { }
                   }
                 })();
 
@@ -614,7 +610,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         await updateFaceDescriptorV2(usuario.id, refV2);
                     }
                   }
-                } catch (_) {}
+                } catch (_) { }
               })();
 
               doAutoLoginAfterFace(usuario, `✅ Rostro válido (V1, L2 ${d.toFixed(3)}, cos ${c.toFixed(3)}).`);
@@ -656,7 +652,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (sim >= V3_COS_MIN)
                   return { ok: true, via: "V3_URL", refV3 };
               }
-            } catch (_) {}
+            } catch (_) { }
           }
           if (!Array.isArray(v2db) && Array.isArray(descV2)) {
             try {
@@ -668,7 +664,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 const d2u = faceApiDistance(descV2, refV2);
                 if (d2u < V2_L2_MAX) return { ok: true, via: "V2_URL", refV2 };
               }
-            } catch (_) {}
+            } catch (_) { }
           }
         }
 
@@ -700,7 +696,7 @@ document.addEventListener("DOMContentLoaded", () => {
               if (Array.isArray(v2d))
                 await updateFaceDescriptorV2(usuario.id, v2d);
             }
-          } catch (_) {}
+          } catch (_) { }
         })();
 
         doAutoLoginAfterFace(usuario, "✅ Rostro válido (verificación avanzada).");
@@ -854,7 +850,7 @@ function doAutoLoginAfterFace(usuario, statusMessage) {
   try {
     const pinContainer = document.getElementById("pin-container");
     pinContainer && pinContainer.classList.add("hidden");
-  } catch (_) {}
+  } catch (_) { }
   showStatus(statusMessage || "Ingreso correcto. Redirigiendo...", "success");
 
   // animación/modal de bienvenida (primer nombre)
@@ -863,7 +859,7 @@ function doAutoLoginAfterFace(usuario, statusMessage) {
   // Guardar y redirigir tras 1.8s (≤2s como solicitaste)
   try {
     localStorage.setItem("agente", JSON.stringify(usuario));
-  } catch (_) {}
+  } catch (_) { }
   setTimeout(() => {
     window.location.href = "../html/dashboard-age.html";
   }, 1800);
@@ -875,12 +871,12 @@ function doAutoLoginAfterPin(usuario) {
   try {
     const pinContainer = document.getElementById("pin-container");
     pinContainer && pinContainer.classList.add("hidden");
-  } catch (_) {}
+  } catch (_) { }
   showStatus("Acceso concedido. Redirigiendo...", "success");
   showWelcomeFirstName(usuario.nombre);
   try {
     localStorage.setItem("agente", JSON.stringify(usuario));
-  } catch (_) {}
+  } catch (_) { }
   setTimeout(() => {
     window.location.href = "../html/dashboard-age.html";
   }, 1800);
@@ -943,7 +939,7 @@ function showWelcomeFirstName(nombre) {
     card.style.transform = "translateY(-8px) scale(.98)";
     card.style.opacity = "0";
     setTimeout(() => {
-      try { el.remove(); } catch (_) {}
+      try { el.remove(); } catch (_) { }
     }, 300);
   }, 1600);
 }
@@ -988,7 +984,7 @@ function showPinIncorrectModal() {
   btn.addEventListener("click", () => {
     try {
       root.remove();
-    } catch (_) {}
+    } catch (_) { }
     const pinInput = document.getElementById("pin");
     if (pinInput) {
       pinInput.focus();
