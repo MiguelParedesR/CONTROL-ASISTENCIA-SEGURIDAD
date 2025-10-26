@@ -569,3 +569,13 @@ button:disabled,
 #btnLogout { background: #eef2f7; color: #1f2937; }
 #btnLogout:hover { background: #e6ebf3; }
 #btnLogout:active { background: #fde8e8; color: #b91c1c; box-shadow: 0 0 0 6px rgba(239,68,68,.15); }
+/* [UI UPDATE 2025-10] Icon wiggle animation */
+.icon-btn svg { width: 18px; height: 18px; pointer-events: none; }
+.icon-btn:hover svg { animation: icon-wiggle .7s ease-in-out; }
+@keyframes icon-wiggle {
+  0% { transform: rotate(0deg); }
+  25% { transform: rotate(-12deg); }
+  50% { transform: rotate(0deg); }
+  75% { transform: rotate(12deg); }
+  100% { transform: rotate(0deg); }
+}

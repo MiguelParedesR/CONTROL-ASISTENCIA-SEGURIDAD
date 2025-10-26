@@ -63,6 +63,33 @@ document.addEventListener("DOMContentLoaded", async () => {
     const btnElegirOperador = byId("btnElegirOperador");
     const operadorTurnoBadge = byId("operadorTurnoBadge");
     // [UI UPDATE 2025-10] Added “Cambiar operador” button and logout visual feedback.
+    // [UI UPDATE 2025-10] Added “Cambiar operador” button and logout visual feedback.
+    function cambiarOperadorHandler() {
+        operadorTurno = null;
+        if (operadorTurnoBadge) operadorTurnoBadge.innerHTML = "";
+        if (modalOperadorTurno) modalOperadorTurno.classList.remove("hidden");
+        if (operadorTurnoSelect) operadorTurnoSelect.selectedIndex = 0;
+        if (nuevoOperadorTurnoWrapper) nuevoOperadorTurnoWrapper.classList.add("hidden");
+        if (nuevoOperadorTurnoInput) nuevoOperadorTurnoInput.value = "";
+        const btn = byId("btnCambiarOperador");
+        btn?.classList.add("hidden");
+    }
+    function ensureCambiarBtnVisible() {
+        let btn = byId("btnCambiarOperador");
+        if (!btn) {
+            btn = document.createElement("button");
+            btn.id = "btnCambiarOperador";
+            btn.type = "button";
+            btn.className = "icon-btn";
+            btn.title = "Cambiar operador";
+            btn.setAttribute("aria-label", "Cambiar operador");
+            btn.innerHTML = "<svg viewBox=\\\"0 0 24 24\\\" width=\\\"18\\\" height=\\\"18\\\" aria-hidden=\\\"true\\\" focusable=\\\"false\\\"><path fill=\\\"currentColor\\\" d=\\\"M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm2.92 2.33H5v-.92l8.06-8.06.92.92L5.92 19.58zM20.71 7.04a1.003 1.003 0 0 0 0-1.42L18.37 3.29a1.003 1.003 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.83z\\\"/></svg>";
+            operadorTurnoBadge?.appendChild(btn);
+            btn.addEventListener("click", cambiarOperadorHandler);
+        } else {
+            btn.classList.remove("hidden");
+        }
+    }
     const btnCambiarOperador = byId("btnCambiarOperador");
     btnCambiarOperador?.addEventListener("click", () => {
         operadorTurno = null;
@@ -364,7 +391,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     btnOperadorTurnoCancelar.addEventListener("click", () => {
-        modalOperadorTurno.classList.add("hidden");
+        ensureCambiarBtnVisible();
     });
 
     btnOperadorTurnoConfirmar.addEventListener("click", async () => {
@@ -393,6 +420,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         operadorTurno = elegido;
         operadorTurnoBadge.innerHTML = `<span class="badge badge-cc">${elegido}</span>`;
         btnCambiarOperador?.classList.remove("hidden");
+        ensureCambiarBtnVisible();
         modalOperadorTurno.classList.add("hidden");
     });
 
