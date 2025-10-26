@@ -1,0 +1,185 @@
+<!-- ?? Archivo original del sistema de bloqueo de dispositivos. Actualmente no usado en el proyecto principal. -->\n<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Marcación de Asistencia</title>
+  <!-- PLAN B: Micro-gate anti-parpadeo (inline) -->
+  <script>
+    (function () {
+      try {
+        // Si NO hay token y no estamos en device-block, muestra loader y evita parpadeo de pantalla.
+        var here = location.pathname || "";
+        var isBlock = here.endsWith("/device-block.html") || here.endsWith("device-block.html");
+        var tok = localStorage.getItem("device_token");
+
+        if (!tok && !isBlock) {
+          // Oculta el body y muestra un loader mínimo hasta que device-guard resuelva.
+          var style = document.createElement("style");
+          style.textContent = "html,body{background:#0b1220;color:#cbd5e1;margin:0;height:100%}body{display:flex;align-items:center;justify-content:center;font-family:system-ui,Segoe UI,Roboto,sans-serif}#dg_loader{font-weight:700;letter-spacing:.2px}";
+          document.head.appendChild(style);
+          var div = document.createElement("div");
+          div.id = "dg_loader";
+          div.textContent = "Verificando dispositivo...";
+          document.addEventListener("DOMContentLoaded", function () {
+            document.body.innerHTML = ""; document.body.appendChild(div);
+          }, { once: true });
+        }
+      } catch (e) { }
+    })();
+  </script>
+  <!-- Fin PLAN B -->
+
+  <!-- PWA -->
+  <meta name="theme-color" content="#0056b3" />
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+
+  <!-- Estilos -->
+  <link rel="stylesheet" href="../CSS/dashboard-age.css">
+
+  <!-- Config global (Supabase, CFG) -->
+  <script type="module" src="../config.js"></script>
+</head>
+
+<body>
+  <div id="toastContainer" class="toast-container"></div>
+
+  <main class="container">
+    <header class="header">
+      <h1>Marcación de Asistencia</h1>
+      <div class="reloj" id="reloj">--:--:--</div>
+    </header>
+
+    <section class="card">
+      <!-- Operador de Turno (badge + cambiar) -->
+      <div class="field">
+        <label>Operador de turno (Centro de Control)</label>
+        <div id="operadorTurnoBadge" class="hint">
+          <button id="btnElegirOperador" class="btn btn-secondary" type="button">Seleccionar operador</button>
+        </div>
+      </div>
+
+      <hr />
+
+      <!-- Local -->
+      <div class="field">
+        <label for="local">Local</label>
+        <select id="local">
+          <option value="" disabled selected>Selecciona un local</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="puesto">Puesto</label>
+        <select id="puesto" disabled>
+          <option value="" disabled selected>Selecciona un local primero</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="observacion">Observación (opcional)</label>
+        <textarea id="observacion" rows="2" placeholder="Escribe una observación..."></textarea>
+      </div>
+
+      <div class="actions">
+        <button id="btnIngreso" class="btn btn-primary">Marcar Ingreso</button>
+        <button id="btnSalida" class="btn btn-danger hidden">Marcar Salida</button>
+      </div>
+    </section>
+
+    <!-- Modal de operador de turno -->
+    <div id="modalOperadorTurno" class="modal hidden">
+      <div class="modal-content">
+        <h3>Selecciona operador de turno</h3>
+        <div class="field">
+          <label for="operadorTurnoSelect">Operador de control</label>
+          <select id="operadorTurnoSelect">
+            <option value="" disabled selected>Selecciona un operador</option>
+            <option value="Otro">Agregar otro operador</option>
+          </select>
+        </div>
+        <div class="field hidden" id="nuevoOperadorTurnoWrapper">
+          <label for="nuevoOperadorTurno">Nuevo operador</label>
+          <input id="nuevoOperadorTurno" type="text" placeholder="Nombre del operador" />
+        </div>
+        <div class="actions">
+          <button id="btnOperadorTurnoConfirmar" class="btn btn-primary" type="button">Confirmar</button>
+          <button id="btnOperadorTurnoCancelar" class="btn btn-ghost" type="button">Cancelar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal de salida anticipada -->
+    <div id="modalSalida" class="modal hidden">
+      <div class="modal-content">
+        <h3>Salida anticipada</h3>
+        <div class="field">
+          <label for="operadorControl">Operador de control</label>
+          <select id="operadorControl">
+            <option value="" disabled selected>Selecciona un operador</option>
+            <option value="Otro">Agregar otro operador</option>
+          </select>
+        </div>
+        <div class="field hidden" id="nuevoOperadorWrapper">
+          <label for="nuevoOperador">Nuevo operador</label>
+          <input id="nuevoOperador" type="text" placeholder="Nombre del operador" />
+        </div>
+        <div class="field">
+          <label for="observacionSalida">Observación</label>
+          <textarea id="observacionSalida" rows="3" placeholder="Describe el motivo..."></textarea>
+        </div>
+        <div class="actions">
+          <button id="btnConfirmarSalida" class="btn btn-primary" type="button">Confirmar</button>
+          <button id="btnCancelar" class="btn btn-ghost" type="button">Cancelar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal de puesto NO programado -->
+    <div id="modalPuestoNoProgramado" class="modal hidden">
+      <div class="modal-content">
+        <div class="mpnp-title">
+          <h3>Puesto no programado</h3>
+        </div>
+        <!-- El mensaje lo inyecta JS (evita duplicados) -->
+        <div id="mpnpMensaje" class="mpnp-alert"></div>
+        <div class="modal-actions">
+          <button id="btnPuestoConfirmar" class="btn btn-confirm" type="button">Confirmar</button>
+          <button id="btnPuestoReelegir" class="btn btn-gray" type="button">Seleccionar otro puesto</button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Fingerprint primero (para que el guard lo use) -->
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+  <!-- Guard (nivel /HTML) -->
+  <script type="module" src="../js/guards/device-guard.js"></script>
+  <script src="/HTML/sw-runtime-updates.js" defer></script>
+  <!-- Tu JS -->
+  <script type="module" src="../JS/dashboard-age.js"></script>
+
+  <!-- Registro del Service Worker (scope: /HTML) -->
+  <script>
+    (function () {
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js', { scope: './' })
+            .then(reg => {
+              console.log('🛰️ SW registrado (HTML):', reg.scope);
+            })
+            .catch(err => {
+              console.warn('SW no se pudo registrar:', err);
+            });
+        });
+      }
+    })();
+  </script>
+</body>
+
+</html>
+<!-- dashboard-age.html -->
+<!-- Fin dashboard-age.html -->

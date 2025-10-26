@@ -7,26 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="stylesheet" href="../css/login-agente.css">
   <meta name="theme-color" content="#2c77f4" />
- <!-- <script>
-    (function () {
-      try {
-        var here = location.pathname || "";
-        var isBlock = here.endsWith("/device-block.html") || here.endsWith("device-block.html");
-        var tok = localStorage.getItem("device_token");
-        if (!tok && !isBlock) {
-          var style = document.createElement("style");
-          style.textContent = "html,body{background:#0b1220;color:#cbd5e1;margin:0;height:100%}body{display:flex;align-items:center;justify-content:center;font-family:system-ui,Segoe UI,Roboto,sans-serif}#dg_loader{font-weight:700;letter-spacing:.2px}";
-          document.head.appendChild(style);
-          var div = document.createElement("div");
-          div.id = "dg_loader";
-          div.textContent = "Verificando dispositivo...";
-          document.addEventListener("DOMContentLoaded", function () {
-            document.body.innerHTML = ""; document.body.appendChild(div);
-          }, { once: true });
-        }
-      } catch (e) { }
-    })();
-  </script> -->
+  <!-- ?? Limpieza: eliminada dependencia del bloqueo de dispositivos. La app ahora funciona sin restricciones de autorización por ID. -->
 
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
@@ -71,7 +52,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
 
   <!-- Guard 
-  <script type="module" src="../js/guards/device-guard.js"></script>
 
    Service Worker 
   <script src="/HTML/sw-runtime-updates.js" defer></script>-->

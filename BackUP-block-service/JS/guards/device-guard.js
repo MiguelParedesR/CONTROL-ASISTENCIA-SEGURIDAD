@@ -1,4 +1,4 @@
-// /js/guards/device-guard.js
+// ?? Archivo original del sistema de bloqueo de dispositivos.\n// Actualmente no usado en el proyecto principal.\n// /js/guards/device-guard.js
 // -----------------------------------------------------------------------------
 // Device Guard — Versión reforzada 2025-10-11-R3
 // Archivo completo. Robusto, tolerante, con múltiples rutas de recuperación.

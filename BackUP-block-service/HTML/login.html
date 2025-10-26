@@ -1,0 +1,63 @@
+<!-- ?? Archivo original del sistema de bloqueo de dispositivos. Actualmente no usado en el proyecto principal. -->\n<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Control de Asistencia - Login</title>
+
+  <!-- PWA -->
+  <meta name="theme-color" content="#2c5364">
+  <link rel="manifest" href="/HTML/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+ <!-- <script> 
+    (function () {
+      try {
+        // Si NO hay token y no estamos en device-block, muestra loader y evita parpadeo de pantalla.
+        var here = location.pathname || "";
+        var isBlock = here.endsWith("/device-block.html") || here.endsWith("device-block.html");
+        var tok = localStorage.getItem("device_token");
+
+        if (!tok && !isBlock) {
+          // Oculta el body y muestra un loader mínimo hasta que device-guard resuelva.
+          var style = document.createElement("style");
+          style.textContent = "html,body{background:#0b1220;color:#cbd5e1;margin:0;height:100%}body{display:flex;align-items:center;justify-content:center;font-family:system-ui,Segoe UI,Roboto,sans-serif}#dg_loader{font-weight:700;letter-spacing:.2px}";
+          document.head.appendChild(style);
+          var div = document.createElement("div");
+          div.id = "dg_loader";
+          div.textContent = "Verificando dispositivo...";
+          document.addEventListener("DOMContentLoaded", function () {
+            document.body.innerHTML = ""; document.body.appendChild(div);
+          }, { once: true });
+        }
+      } catch (e) { }
+    })();
+    -->
+  </script>
+  <!-- Fin PLAN B -->
+  <!-- Estilos -->
+  <link rel="stylesheet" href="../css/login.css">
+</head>
+
+<body>
+  <div class="login-container">
+    <h1 class="titulo">CONTROL DE ASISTENCIA</h1>
+    <h2 class="subtitulo">Seleccione su tipo de acceso</h2>
+
+    <div class="botones">
+      <button id="btnAdmin" class="btn admin">Administrador</button>
+      <button id="btnAgente" class="btn agente">Agente de Seguridad</button>
+    </div>
+  </div>
+
+  <!-- Fingerprint primero -->
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+  <!-- Guard (nivel /HTML)
+  <script type="module" src="../js/guards/device-guard.js"></script>
+  <script src="/HTML/sw-runtime-updates.js" defer></script> -->
+  <!-- Tu JS -->
+  <script type="module" src="../js/login.js"></script>
+</body>
+
+</html>
+<!-- login.html -->

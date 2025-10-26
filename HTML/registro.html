@@ -11,30 +11,7 @@
   <!-- Optimiza acceso a CDN (opcionales) -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-  <!--<script>
-    (function () {
-      try {
-        // Si NO hay token y no estamos en device-block, muestra loader y evita parpadeo de pantalla.
-        var here = location.pathname || "";
-        var isBlock = here.endsWith("/device-block.html") || here.endsWith("device-block.html");
-        var tok = localStorage.getItem("device_token");
-
-        if (!tok && !isBlock) {
-          // Oculta el body y muestra un loader m√≠nimo hasta que device-guard resuelva.
-          var style = document.createElement("style");
-          style.textContent = "html,body{background:#0b1220;color:#cbd5e1;margin:0;height:100%}body{display:flex;align-items:center;justify-content:center;font-family:system-ui,Segoe UI,Roboto,sans-serif}#dg_loader{font-weight:700;letter-spacing:.2px}";
-          document.head.appendChild(style);
-          var div = document.createElement("div");
-          div.id = "dg_loader";
-          div.textContent = "Verificando dispositivo...";
-          document.addEventListener("DOMContentLoaded", function () {
-            document.body.innerHTML = ""; document.body.appendChild(div);
-          }, { once: true });
-        }
-      } catch (e) { }
-    })();
-  </script>
-   Fin PLAN B -->
+  <!-- ?? Limpieza: eliminada dependencia del bloqueo de dispositivos. La app ahora funciona sin restricciones de autorizaciÛn por ID. -->
   <!-- (Eliminado) Preload del modelo/WASM -->
 </head>
 
@@ -90,7 +67,6 @@
   <!-- Fingerprint -->
   <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
   <!-- Guard -->
-  <script type="module" src="../js/guards/device-guard.js"></script>
   <!-- Tu JS -->
   <script type="module" src="../js/registro.js"></script>
 

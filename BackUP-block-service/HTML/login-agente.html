@@ -1,0 +1,86 @@
+<!-- ?? Archivo original del sistema de bloqueo de dispositivos. Actualmente no usado en el proyecto principal. -->\n<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <title>Login Agente</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="../css/login-agente.css">
+  <meta name="theme-color" content="#2c77f4" />
+ <!-- <script>
+    (function () {
+      try {
+        var here = location.pathname || "";
+        var isBlock = here.endsWith("/device-block.html") || here.endsWith("device-block.html");
+        var tok = localStorage.getItem("device_token");
+        if (!tok && !isBlock) {
+          var style = document.createElement("style");
+          style.textContent = "html,body{background:#0b1220;color:#cbd5e1;margin:0;height:100%}body{display:flex;align-items:center;justify-content:center;font-family:system-ui,Segoe UI,Roboto,sans-serif}#dg_loader{font-weight:700;letter-spacing:.2px}";
+          document.head.appendChild(style);
+          var div = document.createElement("div");
+          div.id = "dg_loader";
+          div.textContent = "Verificando dispositivo...";
+          document.addEventListener("DOMContentLoaded", function () {
+            document.body.innerHTML = ""; document.body.appendChild(div);
+          }, { once: true });
+        }
+      } catch (e) { }
+    })();
+  </script> -->
+
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+</head>
+
+<body>
+  <div id="login-message">Bienvenido</div>
+
+  <div class="login-container" id="loginContainer">
+    <h2>Acceso Agente</h2>
+
+    <label for="dni">DNI</label>
+    <input type="text" id="dni" maxlength="8" placeholder="Ingrese su DNI">
+
+    <!-- Botón principal simplificado -->
+    <div class="buttons single">
+      <button type="button" id="btnValidar" class="btn-principal">Validar Rostro</button>
+    </div>
+
+    <!-- Contenedor del PIN (aparece automáticamente si rostro falla) -->
+    <div id="pin-container" class="hidden">
+      <label for="pin">PIN de respaldo</label>
+      <input type="password" id="pin" maxlength="4" placeholder="Ingrese su PIN">
+      <!-- Sin botón extra; ingreso automático con PIN correcto -->
+      <div id="pin-status" class="alert hidden"></div>
+    </div>
+
+    <p class="registro-link">
+      ¿Nuevo aquí? <a href="registro.html">Registrar nuevo agente</a>
+    </p>
+
+    <button type="button" id="btnVolver" class="btn-volver">Volver</button>
+  </div>
+
+  <!-- Modal de cámara -->
+  <div id="camera-modal-root" aria-hidden="true"></div>
+
+  <!-- Librerías -->
+  <script src="/libs/onnx/ort.min.js" defer></script>
+  <script src="/libs/faceapi/face-api.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+
+  <!-- Guard 
+  <script type="module" src="../js/guards/device-guard.js"></script>
+
+   Service Worker 
+  <script src="/HTML/sw-runtime-updates.js" defer></script>-->
+
+  <!-- Script principal del login -->
+  <script type="module" src="../js/login-agente.js"></script>
+
+  <noscript>Para validar el rostro, habilita JavaScript en tu navegador.</noscript>
+</body>
+
+</html>
+<!-- login-agente.html actualizado para HU -->

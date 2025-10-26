@@ -1,4 +1,4 @@
-// /HTML/sw-runtime-updates.js
+// ?? Archivo original del sistema de bloqueo de dispositivos.\n// Actualmente no usado en el proyecto principal.\n// /HTML/sw-runtime-updates.js
 // Actualización runtime segura + compatible con device-guard.js y sw.js R3.
 // v1.0.5-R3 — 2025-10-11
 // Incluir antes de </body>:

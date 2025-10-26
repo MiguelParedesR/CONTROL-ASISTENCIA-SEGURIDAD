@@ -1,0 +1,79 @@
+<!-- ?? Archivo original del sistema de bloqueo de dispositivos. Actualmente no usado en el proyecto principal. -->\n<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Login Administrador</title>
+  <meta name="theme-color" content="#0056b3" />
+  <link rel="stylesheet" href="../css/login-adm.css" />
+   <!-- <script>
+    (function () {
+      try {
+        // Si NO hay token y no estamos en device-block, muestra loader y evita parpadeo de pantalla.
+        var here = location.pathname || "";
+        var isBlock = here.endsWith("/device-block.html") || here.endsWith("device-block.html");
+        var tok = localStorage.getItem("device_token");
+
+        if (!tok && !isBlock) {
+          // Oculta el body y muestra un loader mínimo hasta que device-guard resuelva.
+          var style = document.createElement("style");
+          style.textContent = "html,body{background:#0b1220;color:#cbd5e1;margin:0;height:100%}body{display:flex;align-items:center;justify-content:center;font-family:system-ui,Segoe UI,Roboto,sans-serif}#dg_loader{font-weight:700;letter-spacing:.2px}";
+          document.head.appendChild(style);
+          var div = document.createElement("div");
+          div.id = "dg_loader";
+          div.textContent = "Verificando dispositivo...";
+          document.addEventListener("DOMContentLoaded", function () {
+            document.body.innerHTML = ""; document.body.appendChild(div);
+          }, { once: true });
+        }
+      } catch (e) { }
+    })();
+  </script>
+   Fin PLAN B -->
+</head>
+
+<body>
+  <div class="login-container" role="main" aria-labelledby="titulo-admin">
+    <h2 id="titulo-admin">Panel Administrador</h2>
+    <p class="subtitle">Ingrese sus credenciales para acceder</p>
+
+    <form id="formLoginAdm" autocomplete="on">
+      <div class="input-group">
+        <label for="usuario">Usuario</label>
+        <input type="text" id="usuario" placeholder="Ingrese usuario" required />
+      </div>
+
+      <div class="input-group">
+        <label for="clave">Clave</label>
+        <input type="password" id="clave" placeholder="Ingrese clave" required />
+      </div>
+
+      <button type="submit">Ingresar</button>
+      <a href="login.html" class="link-volver">← Volver al Login</a>
+    </form>
+
+    <p id="msg" class="error-msg"></p>
+
+    <p class="footer" aria-hidden="true">© <span id="y"></span> Control de Asistencia</p>
+  </div>
+
+  <script>
+    (function () {
+      try {
+        document.getElementById('y').textContent = new Date().getFullYear();
+      } catch (e) { }
+    })();
+  </script>
+  <!-- Fingerprint primero -->
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
+  <!-- Guard (nivel /HTML)
+   <script src="/HTML/sw-runtime-updates.js" defer></script>
+
+  <script type="module" src="../js/guards/device-guard.js"></script> -->
+  <!-- Tu JS -->
+  <script type="module" src="../js/login-adm.js" defer></script>
+</body>
+
+</html>
+<!-- login-adm.html -->

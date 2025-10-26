@@ -12,24 +12,7 @@
       try {
         // Si NO hay token y no estamos en device-block, muestra loader y evita parpadeo de pantalla.
         var here = location.pathname || "";
-        var isBlock = here.endsWith("/device-block.html") || here.endsWith("device-block.html");
-        var tok = localStorage.getItem("device_token");
-
-        if (!tok && !isBlock) {
-          // Oculta el body y muestra un loader m√≠nimo hasta que device-guard resuelva.
-          var style = document.createElement("style");
-          style.textContent = "html,body{background:#0b1220;color:#cbd5e1;margin:0;height:100%}body{display:flex;align-items:center;justify-content:center;font-family:system-ui,Segoe UI,Roboto,sans-serif}#dg_loader{font-weight:700;letter-spacing:.2px}";
-          document.head.appendChild(style);
-          var div = document.createElement("div");
-          div.id = "dg_loader";
-          div.textContent = "Verificando dispositivo...";
-          document.addEventListener("DOMContentLoaded", function () {
-            document.body.innerHTML = ""; document.body.appendChild(div);
-          }, { once: true });
-        }
-      } catch (e) { }
-    })();
-  </script>
+  <!-- ?? Limpieza: eliminada dependencia del bloqueo de dispositivos. La app ahora funciona sin restricciones de autorizaciÛn por ID. -->
    Fin PLAN B -->
 </head>
 
@@ -70,7 +53,6 @@
   <!-- Guard (nivel /HTML)
    <script src="/HTML/sw-runtime-updates.js" defer></script>
 
-  <script type="module" src="../js/guards/device-guard.js"></script> -->
   <!-- Tu JS -->
   <script type="module" src="../js/login-adm.js" defer></script>
 </body>

@@ -1,4 +1,4 @@
--- ensure_device_token_trigger.sql
+-- ?? Archivo original del sistema de bloqueo de dispositivos. Actualmente no usado en el proyecto principal.\n-- ensure_device_token_trigger.sql
 -- 2025-10-12
 -- Crear/asegurar trigger que genera un device_token cuando un dispositivo es autorizado
 -- Diseñado para Supabase / Postgres
