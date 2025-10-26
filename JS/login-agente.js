@@ -58,6 +58,9 @@ const AUTOCAPTURE_STABLE_HITS = IS_MOBILE ? 3 : 4; // hits para anillo verde y c
 const AUTOCAPTURE_TICK_MS = 700;
 
 // ================= Precargas (mejor UX) =================
+// ?? Posible retraso: revisar este proceso de carga.
+// Las precargas de modelos (V1/V2/V3) disparadas en cuanto se importa el módulo pueden competir
+// con el rendimiento inicial. Considera diferir hasta el primer intento de login.
 ensureFaceModels().catch((e) => console.error("Precarga modelos V1 fallÃ³:", e));
 ensureOnnxV3({ loadTimeoutMs: 3000 }).catch((e) =>
   console.warn("Precarga V3 fallÃ³:", e?.message || e)
@@ -288,6 +291,9 @@ function openCameraModalLogin() {
       const blob = await new Promise((res) =>
         canvas.toBlob(res, "image/jpeg", 0.75)
       );
+      // ?? Posible retraso: revisar este proceso de carga.
+      // Llamadas intensivas por frame (toBlob + descriptor) durante autocaptura.
+      // Ajustar frecuencia/compresión o usar worker puede mejorar latencia.
       const desc = await raceTimeout(mpDescriptorFromBlob(blob), 800);
       const ok = Array.isArray(desc) && desc.length > 0;
       if (ok) {
@@ -365,6 +371,8 @@ let rostroValidado = false;
 let rostroFallido = false;
 
 // Trae todo lo necesario (V1, V2, V3, foto_url)
+// ?? Posible retraso: revisar este proceso de carga.
+// Consulta a Supabase en tiempo de login; cachea por DNI y evita múltiples llamadas concurrentes.
 async function fetchUsuario(dni) {
   const { data, error } = await supabase
     .from("usuarios")

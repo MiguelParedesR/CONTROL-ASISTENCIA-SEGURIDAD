@@ -274,10 +274,15 @@ function openCameraModal() {
 }
 
 // =================== PRECARGA ===================
+// ?? Posible retraso: revisar este proceso de carga.
+// Precargar modelos de rostro en DOMContentLoaded puede competir con recursos
+// del hilo principal. Considera diferir hasta interacción del usuario.
 const MODELS_READY = ensureFaceModels().catch((e) =>
   console.error("Precarga modelos V1 fallÃ³:", e)
 );
 document.addEventListener("DOMContentLoaded", () => {
+  // ?? Posible retraso: revisar este proceso de carga.
+  // Cargar V2/V3 en paralelo al render puede causar jank en dispositivos lentos.
   ensureFaceApi({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" }).catch(
     () => {}
   );
