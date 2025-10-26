@@ -1,7 +1,8 @@
 // 💡 Limpieza: se removió integración con bloqueo de dispositivos.
 // El Service Worker ahora solo gestiona cache y actualización.
 
-const APP_VERSION = "tpp-v1.0.12";
+// [UI UPDATE 2025-10] Version bump to force SW update
+const APP_VERSION = "tpp-v1.0.13";
 const BUILD_TS = Date.now();
 const PRECACHE = `precache-${APP_VERSION}-${BUILD_TS}`;
 const RUNTIME = `runtime-${APP_VERSION}-${BUILD_TS}`;
@@ -181,4 +182,3 @@ self.addEventListener("message", (event) => {
 });
 
 dlog(`SW ${APP_VERSION} listo. Build: ${new Date(BUILD_TS).toISOString()}`);
-

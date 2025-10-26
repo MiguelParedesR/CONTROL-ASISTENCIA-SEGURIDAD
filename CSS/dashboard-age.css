@@ -546,3 +546,26 @@ button:disabled,
   color: #b91c1c;
   box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.15);
 }
+/* [UI UPDATE 2025-10] Icon-only change operator button */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #eef2f7;
+  color: #0f172a;
+  box-shadow: 0 1px 0 rgba(0,0,0,0.02), inset 0 -1px 0 rgba(255,255,255,0.6);
+  transition: background .2s ease, color .2s ease, box-shadow .2s ease, transform .06s ease;
+}
+.icon-btn:hover { background: #e6ebf3; }
+.icon-btn:active { transform: translateY(1px); background: #dfe7f3; }
+.icon-btn:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(14,165,233,.25); }
+
+/* [UI UPDATE 2025-10] Logout press feedback (red) */
+#btnLogout { background: #eef2f7; color: #1f2937; }
+#btnLogout:hover { background: #e6ebf3; }
+#btnLogout:active { background: #fde8e8; color: #b91c1c; box-shadow: 0 0 0 6px rgba(239,68,68,.15); }

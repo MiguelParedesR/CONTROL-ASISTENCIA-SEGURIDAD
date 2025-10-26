@@ -392,6 +392,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         operadorTurno = elegido;
         operadorTurnoBadge.innerHTML = `<span class="badge badge-cc">${elegido}</span>`;
+        btnCambiarOperador?.classList.remove("hidden");
         modalOperadorTurno.classList.add("hidden");
     });
 
