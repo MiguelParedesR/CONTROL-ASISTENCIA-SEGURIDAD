@@ -55,10 +55,10 @@ const modelStatus = $("#modelStatus");
 const backLink = $("#backLink");
 
 function setButton(text, disabled = false) {
-  if (btnValidar) {
-    btnValidar.textContent = text;
-    btnValidar.disabled = disabled;
-  }
+  if (!btnValidar) return;
+  btnValidar.textContent = text;
+  btnValidar.disabled = disabled;
+  btnValidar.setAttribute("aria-busy", disabled ? "true" : "false");
 }
 
 function togglePinContainer(show) {
@@ -363,6 +363,10 @@ function enablePinFallback(message) {
   if (pinInput) pinInput.value = "";
   setButton("Validar PIN", false);
   showPinStatus("error", message || "Usa tu PIN de respaldo para continuar.");
+  if (modelStatus) {
+    modelStatus.textContent =
+      "Reconocimiento facial no disponible. Ingresa tu PIN de respaldo.";
+  }
   pinInput?.focus();
 }
 
@@ -374,6 +378,9 @@ function resetState() {
   showPinStatus();
   showMessage();
   setButton("Validar Rostro", false);
+  if (modelStatus) {
+    modelStatus.textContent = "Cargando reconocimiento facial…";
+  }
 }
 
 function completeLogin(usuario) {
@@ -385,8 +392,9 @@ function completeLogin(usuario) {
   showPinStatus();
   showMessage("success", `✅ Bienvenido ${usuario.nombre}`);
   setButton("Validar Rostro", true);
-  state.redirectTimer = setTimeout(() => {
-    window.location.href = "dashboard-age.html";
+  state.redirectTimer = window.setTimeout(() => {
+    state.redirectTimer = null;
+    window.location.href = "../HTML/dashboard-age.html";
   }, 1200);
 }
 
