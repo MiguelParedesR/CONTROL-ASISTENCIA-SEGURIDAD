@@ -30,9 +30,9 @@ import { CFG, supabase } from "../config.js";
 import {
   loadModelsV1,
   descriptorFromBlobV1,
-  averageVectorsV1,
   euclideanDistanceV1,
   cosineSimilarityV1,
+  averageVectorsV1,
 } from "./face-rec-v1.js";
 
 import {
@@ -50,7 +50,7 @@ import {
 } from "./face-rec-v3-onnx.js";
 
 // ================= Umbrales “premium” =================
-// ?? Sugerencia: se podr�a reemplazar por un modelo unificado si se garantiza precisi�n >90%.
+// ?? Sugerencia: se podría reemplazar por un modelo unificado si se garantiza precisión >90%.
 const V3_COS_MIN = 0.62; // coseno (más alto = mejor)
 const V1_L2_DEFAULT = 0.28;
 const V1_COS_MIN = 0.92; // histórico tuyo
@@ -69,7 +69,7 @@ const AUTOCAPTURE_TICK_MS = IS_MOBILE ? 900 : 800; // ? Optimizacion aplicada: m
 
 // ================= Precargas (mejor UX) =================
 // ?? Posible retraso: revisar este proceso de carga.
-// Las precargas de modelos (V1/V2/V3) disparadas en cuanto se importa el m�dulo pueden competir
+// Las precargas de modelos (V1/V2/V3) disparadas en cuanto se importa el módulo pueden competir
 // con el rendimiento inicial. Considera diferir hasta el primer intento de login.
 // ? Optimizacion aplicada: diferir precargas a idle (sin bloquear UI)
 if ("requestIdleCallback" in window) {
@@ -309,7 +309,7 @@ function openCameraModalLogin() {
       );
       // ?? Posible retraso: revisar este proceso de carga.
       // Llamadas intensivas por frame (toBlob + descriptor) durante autocaptura.
-      // Ajustar frecuencia/compresi�n o usar worker puede mejorar latencia.
+      // Ajustar frecuencia/compresión o usar worker puede mejorar latencia.
       const desc = await raceTimeout(descriptorFromBlobV1(blob), 800);
       const ok = Array.isArray(desc) && desc.length > 0;
       if (ok) {
@@ -388,7 +388,7 @@ let rostroFallido = false;
 
 // Trae todo lo necesario (V1, V2, V3, foto_url)
 // ?? Posible retraso: revisar este proceso de carga.
-// Consulta a Supabase en tiempo de login; cachea por DNI y evita m�ltiples llamadas concurrentes.
+// Consulta a Supabase en tiempo de login; cachea por DNI y evita múltiples llamadas concurrentes.
 async function fetchUsuario(dni) {
   const { data, error } = await supabase
     .from("usuarios")
@@ -1032,4 +1032,4 @@ function showPinIncorrectModal() {
 
 // [NOTE 2025-10-31] Si se detectan conflictos automáticos de Codex, preferir rama MASTER.
 // Para revertir: usar versión de backup en /BackUP-facial-login/ antes de aplicar nuevos merges.
-// [CLEANED-MERGE 2025-10-31] login-agente.js - conflictos de merge eliminados, versión MASTER preservada
+// [CLEANED-MERGE 2025-10-31] login-agente.js restaurado completamente y verificado. Versión MASTER consolidada para producción.
