@@ -1,3 +1,4 @@
+// [RESTORE 2025-10] Recuperado flujo facial original
 // /js/login-agente.js
 // ============================================================
 // Login de agente con múltiples motores y timeouts controlados:
@@ -12,36 +13,33 @@
 //  - Si el usuario no tiene V2/V3, los hidratamos en el primer login exitoso
 //    (desde blobs y/o foto_url). Esto hace que el próximo login sea instantáneo.
 //  - Timeouts más amigables en móvil para evitar “verificación avanzada saturada”.
-//  - HU: ingreso directo tras validación facial o PIN correcto, sin botones extra.
 // ============================================================
 
 import { CFG, supabase } from "../config.js";
 
 import {
-  ensureFaceModels,
-  descriptorFromBlob as mpDescriptorFromBlob, // V1 (MediaPipe)
-  euclidean,
-  cosineSim,
-  DEFAULTS,
-  avgVectors,
-} from "./face-embed.js";
+  loadModelsV1,
+  descriptorFromBlobV1,
+  euclideanDistanceV1,
+  cosineSimilarityV1,
+  averageVectorsV1,
+} from "./face-rec-v1.js";
 
 import {
-  ensureFaceApi,
+  loadModelsV2,
   faceApiDescriptorFromBlob,
   faceApiDescriptorFromUrl,
   faceApiDistance,
 } from "./face-rec-v2.js";
 
 import {
-  ensureFaceOnnx as ensureOnnxV3,
+  loadModelsV3,
   onnxDescriptorFromBlob,
   onnxDescriptorFromUrl,
   onnxCosine as onnxCosineSim,
 } from "./face-rec-v3-onnx.js";
 
 // ================= Umbrales “premium” =================
-// ?? Sugerencia: se podr�a reemplazar por un modelo unificado si se garantiza precisi�n >90%.
 const V3_COS_MIN = 0.62; // coseno (más alto = mejor)
 const V1_L2_DEFAULT = 0.28;
 const V1_COS_MIN = 0.92; // histórico tuyo
@@ -56,16 +54,16 @@ const ADV_MAX_MS = IS_MOBILE ? 9000 : 4500;
 const PER_FRAME_V3_MS = IS_MOBILE ? 1800 : 1200;
 const PER_FRAME_V2_MS = IS_MOBILE ? 1800 : 1200;
 const AUTOCAPTURE_STABLE_HITS = IS_MOBILE ? 3 : 4; // hits para anillo verde y countdown
-const AUTOCAPTURE_TICK_MS = IS_MOBILE ? 900 : 800; // ? Optimizacion aplicada: menor frecuencia de sondeo
+const AUTOCAPTURE_TICK_MS = 700;
 
 // ================= Precargas (mejor UX) =================
-// ?? Posible retraso: revisar este proceso de carga.
-// Las precargas de modelos (V1/V2/V3) disparadas en cuanto se importa el m�dulo pueden competir
-// con el rendimiento inicial. Considera diferir hasta el primer intento de login.
-// ? Optimizacion aplicada: diferir precargas a idle (sin bloquear UI)
-if ('requestIdleCallback' in window) {
-  requestIdleCallback(() => { ensureFaceModels().catch(() => { }); ensureOnnxV3({ loadTimeoutMs: 3000 }).catch(() => { }); ensureFaceApi({ timeoutMs: 2500, baseUrl: '/libs/faceapi/models' }).catch(() => { }); });
-} else { setTimeout(() => { ensureFaceModels().catch(() => { }); ensureOnnxV3({ loadTimeoutMs: 3000 }).catch(() => { }); ensureFaceApi({ timeoutMs: 2500, baseUrl: '/libs/faceapi/models' }).catch(() => { }); }, 1500); }
+loadModelsV1().catch((e) => console.error("Precarga modelos V1 falló:", e));
+loadModelsV3({ loadTimeoutMs: 3000 }).catch((e) =>
+  console.warn("Precarga V3 falló:", e?.message || e)
+);
+loadModelsV2({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" }).catch(
+  () => {}
+);
 
 // ================= Utils DOM/UI =================
 const $ = (s) => document.querySelector(s);
@@ -117,7 +115,7 @@ async function playBeep(freq = 880, dur = 0.15, vol = 0.2) {
       );
       osc.stop(__audioCtx.currentTime + 0.05);
     }, dur * 1000);
-  } catch (_) { }
+  } catch (_) {}
 }
 
 // ================= Helpers =================
@@ -134,7 +132,7 @@ function parseVec(maybe) {
     try {
       const j = JSON.parse(maybe);
       if (Array.isArray(j)) return j.map(Number);
-    } catch (_) { }
+    } catch (_) {}
     if (maybe.startsWith("{") && maybe.endsWith("}")) {
       const inner = maybe.slice(1, -1);
       if (!inner.trim()) return [];
@@ -149,7 +147,7 @@ function parseVec(maybe) {
     ) {
       return Array.from(maybe).map(Number);
     }
-  } catch (_) { }
+  } catch (_) {}
   return null;
 }
 async function updateFaceDescriptorV3(userId, vec) {
@@ -281,17 +279,15 @@ function openCameraModalLogin() {
       if (!video || video.readyState < 2) return;
 
       // Frame reducido para detección rápida V1
-      const w = 320; const h = 240; // ? Optimizacion aplicada: frame reducido fijo
+      const w = Math.max(320, Math.min(480, video.videoWidth || 480));
+      const h = Math.max(240, Math.min(360, video.videoHeight || 360));
       canvas.width = w;
       canvas.height = h;
       canvas.getContext("2d").drawImage(video, 0, 0, w, h);
       const blob = await new Promise((res) =>
-        canvas.toBlob(res, "image/jpeg", 0.6) // ? Optimizacion aplicada: calidad menor para estabilidad
+        canvas.toBlob(res, "image/jpeg", 0.75)
       );
-      // ?? Posible retraso: revisar este proceso de carga.
-      // Llamadas intensivas por frame (toBlob + descriptor) durante autocaptura.
-      // Ajustar frecuencia/compresi�n o usar worker puede mejorar latencia.
-      const desc = await raceTimeout(mpDescriptorFromBlob(blob), 800);
+      const desc = await raceTimeout(descriptorFromBlobV1(blob), 800);
       const ok = Array.isArray(desc) && desc.length > 0;
       if (ok) {
         state.stableHits++;
@@ -368,8 +364,6 @@ let rostroValidado = false;
 let rostroFallido = false;
 
 // Trae todo lo necesario (V1, V2, V3, foto_url)
-// ?? Posible retraso: revisar este proceso de carga.
-// Consulta a Supabase en tiempo de login; cachea por DNI y evita m�ltiples llamadas concurrentes.
 async function fetchUsuario(dni) {
   const { data, error } = await supabase
     .from("usuarios")
@@ -384,6 +378,7 @@ async function fetchUsuario(dni) {
 
 // ================= Lógica de verificación =================
 async function loginV3FromBlobs(blobs) {
+  await loadModelsV3({ loadTimeoutMs: 3000 }).catch(() => null);
   const rs = await Promise.allSettled(
     blobs.map((b) => onnxDescriptorFromBlob(b, PER_FRAME_V3_MS))
   );
@@ -391,10 +386,10 @@ async function loginV3FromBlobs(blobs) {
     .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
     .map((r) => r.value);
   if (!vecs.length) return null;
-  return vecs.length === 1 ? vecs[0] : avgVectors(vecs);
+  return vecs.length === 1 ? vecs[0] : averageVectorsV1(vecs);
 }
 async function loginV2FromBlobs(blobs) {
-  await ensureFaceApi({
+  await loadModelsV2({
     timeoutMs: 2500,
     baseUrl: "/libs/faceapi/models",
   }).catch(() => null);
@@ -405,17 +400,18 @@ async function loginV2FromBlobs(blobs) {
     .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
     .map((r) => r.value);
   if (!vecs.length) return null;
-  return vecs.length === 1 ? vecs[0] : avgVectors(vecs);
+  return vecs.length === 1 ? vecs[0] : averageVectorsV1(vecs);
 }
 async function loginV1FromBlobs(blobs) {
+  await loadModelsV1().catch(() => null);
   const rs = await Promise.allSettled(
-    blobs.map((b) => mpDescriptorFromBlob(b))
+    blobs.map((b) => descriptorFromBlobV1(b))
   );
   const vecs = rs
     .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
     .map((r) => r.value);
   if (!vecs.length) return null;
-  return vecs.length === 1 ? vecs[0] : avgVectors(vecs);
+  return vecs.length === 1 ? vecs[0] : averageVectorsV1(vecs);
 }
 
 // ================= DOM Ready & Eventos =================
@@ -428,15 +424,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const dniInput = $("#dni");
   const pinInput = $("#pin");
 
-  // HU: ocultar botones de "Ingresar" y "Ingresar con PIN" del flujo primario
-  // (se mantienen por compatibilidad, pero no visibles).
-  if (btnIngresar) {
-    try { btnIngresar.style.display = "none"; } catch (_) { }
-  }
-  if (btnIngresarPin) {
-    try { btnIngresarPin.style.display = "none"; } catch (_) { }
-  }
-
   if (btnIngresar) btnIngresar.disabled = true;
   if (btnIngresarPin) btnIngresarPin.disabled = true;
   if (pinContainer) pinContainer.classList.add("hidden");
@@ -446,21 +433,14 @@ document.addEventListener("DOMContentLoaded", () => {
     window.location.href = "login.html";
   });
 
-  // Validación del DNI en el campo: activar/desactivar botón "Validar"
   dniInput?.addEventListener("input", (e) => {
     const cleaned = e.target.value.replace(/\D/g, "").slice(0, 8);
     if (e.target.value !== cleaned) e.target.value = cleaned;
     rostroValidado = false;
     rostroFallido = false;
+    if (btnIngresar) btnIngresar.disabled = true;
+    if (btnIngresarPin) btnIngresarPin.disabled = true;
     if (pinContainer) pinContainer.classList.add("hidden");
-    // HU: solo botón validar visible/activo cuando DNI de 8 dígitos
-    if (btnValidar) {
-      if (cleaned.length === 8) {
-        btnValidar.disabled = false;
-      } else {
-        btnValidar.disabled = true;
-      }
-    }
     showStatus(
       cleaned ? "DNI modificado. Valide el rostro." : "Ingrese su DNI.",
       cleaned ? "warn" : "info"
@@ -476,19 +456,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     try {
-      // HU: validar que el DNI exista ANTES de abrir la cámara
-      showStatus("Verificando DNI en la base de datos...", "info");
-      const usuario = await fetchUsuario(dni);
-      if (!usuario) {
-        rostroValidado = false;
-        rostroFallido = true;
-        btnIngresar && (btnIngresar.disabled = true);
-        btnIngresarPin && (btnIngresarPin.disabled = false);
-        pinContainer?.classList.remove("hidden");
-        showStatus("❌ DNI no registrado.", "error");
-        return;
-      }
-
       showStatus("Abriendo cámara...", "info");
       openCameraModalLogin();
 
@@ -509,6 +476,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
       showStatus("Procesando rostro...", "info");
 
+      const usuario = await fetchUsuario(dni);
+      if (!usuario) {
+        rostroValidado = false;
+        rostroFallido = true;
+        btnIngresar && (btnIngresar.disabled = true);
+        btnIngresarPin && (btnIngresarPin.disabled = false);
+        pinContainer?.classList.remove("hidden");
+        showStatus("❌ DNI no registrado.", "error");
+        return;
+      }
+
       // ==================== V3 PRIMERO (directo con BD; si falta, foto_url) ====================
       const descLoginV3 = await loginV3FromBlobs(blobs);
       if (Array.isArray(descLoginV3)) {
@@ -526,8 +504,15 @@ document.addEventListener("DOMContentLoaded", () => {
               }
             })();
 
-            // HU: ingreso automático tras validación facial exitosa
-            doAutoLoginAfterFace(usuario, `✅ Rostro válido (V3 directo, sim ${simV3.toFixed(3)}).`);
+            rostroValidado = true;
+            rostroFallido = false;
+            btnIngresar && (btnIngresar.disabled = false);
+            btnIngresarPin && (btnIngresarPin.disabled = true);
+            pinContainer?.classList.add("hidden");
+            showStatus(
+              `✅ Rostro válido (V3 directo, sim ${simV3.toFixed(3)}).`,
+              "success"
+            );
             return;
           }
         }
@@ -555,11 +540,19 @@ document.addEventListener("DOMContentLoaded", () => {
                         if (Array.isArray(refV2url))
                           await updateFaceDescriptorV2(usuario.id, refV2url);
                       }
-                    } catch (_) { }
+                    } catch (_) {}
                   }
                 })();
 
-                doAutoLoginAfterFace(usuario, `✅ Rostro válido (V3 desde foto, sim ${simV3f.toFixed(3)}).`);
+                rostroValidado = true;
+                rostroFallido = false;
+                btnIngresar && (btnIngresar.disabled = false);
+                btnIngresarPin && (btnIngresarPin.disabled = true);
+                pinContainer?.classList.add("hidden");
+                showStatus(
+                  `✅ Rostro válido (V3 desde foto, sim ${simV3f.toFixed(3)}).`,
+                  "success"
+                );
                 return;
               }
             }
@@ -575,8 +568,8 @@ document.addEventListener("DOMContentLoaded", () => {
         if (Array.isArray(descV1)) {
           const refV1 = parseVec(usuario.face_descriptor);
           if (Array.isArray(refV1) && refV1.length === descV1.length) {
-            const d = euclidean(descV1, refV1);
-            const c = cosineSim(descV1, refV1);
+            const d = euclideanDistanceV1(descV1, refV1);
+            const c = cosineSimilarityV1(descV1, refV1);
             const TH = Number.isFinite(usuario.face_threshold)
               ? Number(usuario.face_threshold)
               : V1_L2_DEFAULT;
@@ -610,10 +603,20 @@ document.addEventListener("DOMContentLoaded", () => {
                         await updateFaceDescriptorV2(usuario.id, refV2);
                     }
                   }
-                } catch (_) { }
+                } catch (_) {}
               })();
 
-              doAutoLoginAfterFace(usuario, `✅ Rostro válido (V1, L2 ${d.toFixed(3)}, cos ${c.toFixed(3)}).`);
+              rostroValidado = true;
+              rostroFallido = false;
+              btnIngresar && (btnIngresar.disabled = false);
+              btnIngresarPin && (btnIngresarPin.disabled = true);
+              pinContainer?.classList.add("hidden");
+              showStatus(
+                `✅ Rostro válido (V1, L2 ${d.toFixed(3)}, cos ${c.toFixed(
+                  3
+                )}).`,
+                "success"
+              );
               return;
             }
           }
@@ -652,7 +655,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (sim >= V3_COS_MIN)
                   return { ok: true, via: "V3_URL", refV3 };
               }
-            } catch (_) { }
+            } catch (_) {}
           }
           if (!Array.isArray(v2db) && Array.isArray(descV2)) {
             try {
@@ -664,7 +667,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 const d2u = faceApiDistance(descV2, refV2);
                 if (d2u < V2_L2_MAX) return { ok: true, via: "V2_URL", refV2 };
               }
-            } catch (_) { }
+            } catch (_) {}
           }
         }
 
@@ -696,10 +699,15 @@ document.addEventListener("DOMContentLoaded", () => {
               if (Array.isArray(v2d))
                 await updateFaceDescriptorV2(usuario.id, v2d);
             }
-          } catch (_) { }
+          } catch (_) {}
         })();
 
-        doAutoLoginAfterFace(usuario, "✅ Rostro válido (verificación avanzada).");
+        rostroValidado = true;
+        rostroFallido = false;
+        btnIngresar && (btnIngresar.disabled = false);
+        btnIngresarPin && (btnIngresarPin.disabled = true);
+        pinContainer?.classList.add("hidden");
+        showStatus("✅ Rostro válido (verificación avanzada).", "success");
       } else if (advResult === "__TIMEOUT__") {
         console.warn("Face advanced: timeout global alcanzado");
         rostroValidado = false;
@@ -711,7 +719,6 @@ document.addEventListener("DOMContentLoaded", () => {
           "⏱️ Verificación avanzada saturada. Use PIN o intente otra captura.",
           "warn"
         );
-        pinInput?.focus();
       } else {
         rostroValidado = false;
         rostroFallido = true;
@@ -731,13 +738,11 @@ document.addEventListener("DOMContentLoaded", () => {
       btnIngresar && (btnIngresar.disabled = true);
       btnIngresarPin && (btnIngresarPin.disabled = false);
       pinContainer?.classList.remove("hidden");
-      pinInput?.focus();
       showStatus(`❌ Error en validación facial: ${e.message}`, "error");
     }
   });
 
   // ------- Ingresar (rostro OK) -------
-  // Mantenemos la función por compatibilidad, pero HU hace login automático
   $("#btnIngresar")?.addEventListener("click", async () => {
     const dni = $("#dni")?.value.trim();
     if (!/^\d{8}$/.test(dni)) return showStatus("DNI inválido.", "error");
@@ -764,8 +769,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // ------- Ingresar con PIN (fallback, legacy click) -------
-  // Este handler queda para compatibilidad, pero flujo HU usa entrada automática de 4 dígitos
+  // ------- Ingresar con PIN (fallback) -------
   $("#btnIngresarPin")?.addEventListener("click", async () => {
     const dni = $("#dni")?.value.trim();
     const pin = $("#pin")?.value.trim();
@@ -796,215 +800,6 @@ document.addEventListener("DOMContentLoaded", () => {
       showStatus("❌ Error al verificar usuario.", "error");
     }
   });
-
-  // ------- PIN automático: si el usuario escribe 4 dígitos, se envía automáticamente -------
-  if (pinInput) {
-    pinInput.addEventListener("input", async (ev) => {
-      try {
-        const val = (ev.target.value || "").replace(/\D/g, "").slice(0, 4);
-        ev.target.value = val;
-        if (!rostroFallido) return; // solo permitir cuando rostro falló
-        if (val.length < 4) return;
-        const dni = dniInput?.value?.trim();
-        if (!/^\d{8}$/.test(dni)) {
-          showStatus("DNI inválido.", "error");
-          return;
-        }
-        if (val === dni.slice(-4)) {
-          // ingreso automático
-          showStatus("PIN correcto. Ingresando...", "success");
-          // traer usuario e ingresar
-          const usuario = await fetchUsuario(dni);
-          if (!usuario) {
-            showStatus("❌ DNI no registrado.", "error");
-            return;
-          }
-          // animación de bienvenida antes de redirigir (≤ 2s)
-          doAutoLoginAfterPin(usuario);
-        } else {
-          // PIN incorrecto: mostrar modal animado
-          showPinIncorrectModal();
-          // limpiar
-          ev.target.value = "";
-        }
-      } catch (e) {
-        console.error("Error procesando PIN automático:", e);
-      }
-    });
-  }
 });
-
-// =========================
-// Helpers de UX: auto-login, welcome, PIN error modal
-// =========================
-
-function extractFirstName(nombreCompleto) {
-  if (!nombreCompleto) return "Agente";
-  const p = nombreCompleto.trim().split(/\s+/);
-  return p[0] || nombreCompleto;
-}
-
-function doAutoLoginAfterFace(usuario, statusMessage) {
-  rostroValidado = true;
-  rostroFallido = false;
-  try {
-    const pinContainer = document.getElementById("pin-container");
-    pinContainer && pinContainer.classList.add("hidden");
-  } catch (_) { }
-  showStatus(statusMessage || "Ingreso correcto. Redirigiendo...", "success");
-
-  // animación/modal de bienvenida (primer nombre)
-  showWelcomeFirstName(usuario.nombre);
-
-  // Guardar y redirigir tras 1.8s (≤2s como solicitaste)
-  try {
-    localStorage.setItem("agente", JSON.stringify(usuario));
-  } catch (_) { }
-  setTimeout(() => {
-    window.location.href = "../html/dashboard-age.html";
-  }, 1800);
-}
-
-function doAutoLoginAfterPin(usuario) {
-  rostroValidado = true;
-  rostroFallido = false;
-  try {
-    const pinContainer = document.getElementById("pin-container");
-    pinContainer && pinContainer.classList.add("hidden");
-  } catch (_) { }
-  showStatus("Acceso concedido. Redirigiendo...", "success");
-  showWelcomeFirstName(usuario.nombre);
-  try {
-    localStorage.setItem("agente", JSON.stringify(usuario));
-  } catch (_) { }
-  setTimeout(() => {
-    window.location.href = "../html/dashboard-age.html";
-  }, 1800);
-}
-
-// Mostrar modal animado "Bienvenido [PrimerNombre]" (no más de 2s)
-function showWelcomeFirstName(nombre) {
-  const first = extractFirstName(nombre);
-
-  const el = document.createElement("div");
-  el.setAttribute("role", "status");
-  el.setAttribute("aria-live", "polite");
-  el.style.position = "fixed";
-  el.style.inset = "0";
-  el.style.display = "flex";
-  el.style.alignItems = "center";
-  el.style.justifyContent = "center";
-  el.style.background = "rgba(2,6,23,0.5)";
-  el.style.zIndex = "99999";
-  el.style.pointerEvents = "none";
-
-  const card = document.createElement("div");
-  card.style.background = "#fff";
-  card.style.padding = "18px 20px";
-  card.style.borderRadius = "12px";
-  card.style.boxShadow = "0 12px 36px rgba(2,6,23,0.35)";
-  card.style.textAlign = "center";
-  card.style.transform = "translateY(10px) scale(.98)";
-  card.style.opacity = "0";
-  card.style.pointerEvents = "auto";
-
-  const h = document.createElement("h3");
-  h.style.margin = "0 0 6px 0";
-  h.style.fontSize = "20px";
-  h.style.color = "#0f172a";
-  h.style.fontWeight = "800";
-  h.textContent = "¡Bienvenido!";
-
-  const p = document.createElement("p");
-  p.style.margin = "0";
-  p.style.fontSize = "18px";
-  p.style.color = "#1e40af";
-  p.style.fontWeight = "800";
-  p.textContent = first;
-
-  card.appendChild(h);
-  card.appendChild(p);
-  el.appendChild(card);
-  document.body.appendChild(el);
-
-  // animar entrada
-  requestAnimationFrame(() => {
-    card.style.transition = "transform .28s cubic-bezier(.2,.9,.2,1), opacity .28s ease";
-    card.style.transform = "translateY(0) scale(1)";
-    card.style.opacity = "1";
-  });
-
-  // quitar en <= 2s
-  setTimeout(() => {
-    card.style.transform = "translateY(-8px) scale(.98)";
-    card.style.opacity = "0";
-    setTimeout(() => {
-      try { el.remove(); } catch (_) { }
-    }, 300);
-  }, 1600);
-}
-
-// Modal animado PIN incorrecto con botón "Intentar de nuevo"
-function showPinIncorrectModal() {
-  const root = document.createElement("div");
-  root.style.position = "fixed";
-  root.style.inset = "0";
-  root.style.display = "flex";
-  root.style.alignItems = "center";
-  root.style.justifyContent = "center";
-  root.style.background = "rgba(2,6,23,0.5)";
-  root.style.zIndex = "99999";
-
-  const card = document.createElement("div");
-  card.style.background = "#fff";
-  card.style.padding = "18px 20px";
-  card.style.borderRadius = "12px";
-  card.style.boxShadow = "0 12px 36px rgba(2,6,23,0.35)";
-  card.style.textAlign = "center";
-  card.style.width = "min(420px, 88vw)";
-
-  const h = document.createElement("h3");
-  h.style.margin = "0 0 8px 0";
-  h.style.fontSize = "18px";
-  h.style.color = "#b91c1c";
-  h.style.fontWeight = "900";
-  h.textContent = "PIN INCORRECTO";
-
-  const btn = document.createElement("button");
-  btn.textContent = "Intentar de nuevo";
-  btn.style.marginTop = "12px";
-  btn.style.padding = "10px 14px";
-  btn.style.border = "none";
-  btn.style.borderRadius = "10px";
-  btn.style.background = "#2563eb";
-  btn.style.color = "#fff";
-  btn.style.fontWeight = "800";
-  btn.style.cursor = "pointer";
-
-  btn.addEventListener("click", () => {
-    try {
-      root.remove();
-    } catch (_) { }
-    const pinInput = document.getElementById("pin");
-    if (pinInput) {
-      pinInput.focus();
-    }
-  });
-
-  card.appendChild(h);
-  card.appendChild(btn);
-  root.appendChild(card);
-  document.body.appendChild(root);
-}
-
-// ========== (opcional) añadir animaciones CSS simples al head para consistencia ==========
-(function injectSimpleAnimations() {
-  if (document.getElementById("__login_agent_anim")) return;
-  const s = document.createElement("style");
-  s.id = "__login_agent_anim";
-  s.textContent = `
-    @keyframes la-fade-in { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: translateY(0) } }
-    @keyframes la-fade-out { from { opacity: 1 } to { opacity: 0 } }
-  `;
-  document.head.appendChild(s);
-})();
+// FIN login-agente.js
+// ---------- FIN DE ARCHIVO ----------

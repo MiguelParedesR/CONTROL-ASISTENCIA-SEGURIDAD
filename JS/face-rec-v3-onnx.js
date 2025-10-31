@@ -1,3 +1,4 @@
+// [RESTORE 2025-10] Recuperado flujo facial original
 // /js/face-rec-v3-onnx.js
 // V3: ONNX Runtime Web (UltraFace + SFace) con WebGPU/WebGL/WASM y fallbacks.
 // - Modelos locales esperados en /libs/onnx/models:
@@ -515,3 +516,6 @@ export function onnxAccept(loginVec, refVec) {
 // Fin /js/face-rec-v3-onnx.js
 // ---------- FIN DE ARCHIVO ----------
   
+export async function loadModelsV3(options = {}) {
+  return ensureFaceOnnx(options);
+}
