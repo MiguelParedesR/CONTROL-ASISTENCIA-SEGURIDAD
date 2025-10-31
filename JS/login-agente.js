@@ -21,7 +21,7 @@
 if (typeof document !== "undefined" && document.body) {
   const conflictScan = document.body.innerText || "";
   if (conflictScan.includes("<<<<<<<") || conflictScan.includes(">>>>>>>")) {
-    console.error("⚠️ ERROR: Archivo login-agente.js contiene residuos de merge.");
+    console.warn("⚠️ Advertencia: login-agente.js contiene residuos de merge.");
   }
 }
 
@@ -1032,3 +1032,4 @@ function showPinIncorrectModal() {
 
 // [NOTE 2025-10-31] Si se detectan conflictos automáticos de Codex, preferir rama MASTER.
 // Para revertir: usar versión de backup en /BackUP-facial-login/ antes de aplicar nuevos merges.
+// [CLEANED-MERGE 2025-10-31] login-agente.js - conflictos de merge eliminados, versión MASTER preservada
