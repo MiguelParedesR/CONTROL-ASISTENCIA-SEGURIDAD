@@ -1,154 +1,195 @@
-<!-- ?? Archivo original del sistema de bloqueo de dispositivos. Actualmente no usado en el proyecto principal. -->\n<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
-
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <!-- [UI PATCH 2025-10] Ajustes visuales en dashboard-age -->
-      <div class="header-status">
-        <div class="reloj" id="reloj">--:--:--</div>
-        <button id="btnIniciarSesion" class="btn btn-login" type="button">Iniciar sesin</button>
-      </div>
-          <!-- [UI FIX 2025-10] Restaurado icono de edicin de operador -->
-          <button id="btnEditarOperador" class="icon-btn hidden" type="button" aria-label="Cambiar operador" title="Cambiar operador"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm2.92 2.33H5v-.92l8.06-8.06.92.92L5.92 19.58zM20.71 7.04a1.003 1.003 0 0 0 0-1.42L18.37 3.29a1.003 1.003 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.83z"/></svg></button>
-  <!-- PWA -->
-  <meta name="theme-color" content="#0056b3" />
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-
-  <!-- Estilos -->
-  <link rel="stylesheet" href="../CSS/dashboard-age.css">
-
-  <!-- Config global (Supabase, CFG) -->
-  <script type="module" src="../config.js"></script>
-</head>
-
-<body>
-  <div id="toastContainer" class="toast-container"></div>
-
-  <main class="container">
-    <header class="header">
-      <h1>MarcaciÃ³n de Asistencia</h1>
-      <div class="reloj" id="reloj">--:--:--</div>
-    </header>
-
-    <section class="card">
-      <!-- Operador de Turno (badge + cambiar) -->
-      <div class="field">
-        <label>Operador de turno (Centro de Control)</label>
-        <div id="operadorTurnoBadge" class="hint">
-          <button id="btnElegirOperador" class="btn btn-secondary" type="button">Seleccionar operador</button>
-          <!-- [UI UPDATE 2025-10] Added “Cambiar operador” button -->
-          <!-- [UI UPDATE 2025-10] Added icon-only “Cambiar operador” button (hidden until seleccionado) -->
-          <button id="btnCambiarOperador" class="icon-btn hidden" type="button" aria-label="Cambiar operador" title="Cambiar operador"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm2.92 2.33H5v-.92l8.06-8.06.92.92L5.92 19.58zM20.71 7.04a1.003 1.003 0 0 0 0-1.42L18.37 3.29a1.003 1.003 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.83z"/></svg></button>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Marcación de Asistencia</title>
+    <meta name="theme-color" content="#0056b3" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="stylesheet" href="../CSS/dashboard-age.css" />
+    <script type="module" src="../config.js"></script>
+  </head>
+  <body>
+    <div id="toastContainer" class="toast-container"></div>
+    <main class="container">
+      <header class="header">
+        <h1>Marcación de Asistencia</h1>
+        <div class="header-actions">
+          <div class="reloj" id="reloj">--:--:--</div>
+          <button id="btnLogout" class="logout-button" type="button" title="Cerrar sesión" aria-label="Cerrar sesión">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+          </button>
         </div>
-      </div>
+      </header>
 
-      <hr />
-
-      <!-- Local -->
-      <div class="field">
-        <label for="local">Local</label>
-        <select id="local">
-          <option value="" disabled selected>Selecciona un local</option>
-        </select>
-      </div>
-
-      <div class="field">
-        <label for="puesto">Puesto</label>
-        <select id="puesto" disabled>
-          <option value="" disabled selected>Selecciona un local primero</option>
-        </select>
-      </div>
-
-      <div class="field">
-        <label for="observacion">ObservaciÃ³n (opcional)</label>
-        <textarea id="observacion" rows="2" placeholder="Escribe una observaciÃ³n..."></textarea>
-      </div>
-
-      <div class="actions">
-        <button id="btnIngreso" class="btn btn-primary">Marcar Ingreso</button>
-        <button id="btnSalida" class="btn btn-danger hidden">Marcar Salida</button>
-      </div>
-    </section>
-
-    <!-- Modal de operador de turno -->
-    <div id="modalOperadorTurno" class="modal hidden">
-      <div class="modal-content">
-        <h3>Selecciona operador de turno</h3>
+      <section class="card">
         <div class="field">
-          <label for="operadorTurnoSelect">Operador de control</label>
-          <select id="operadorTurnoSelect">
-            <option value="" disabled selected>Selecciona un operador</option>
-            <option value="Otro">Agregar otro operador</option>
+          <label>Operador de turno (Centro de Control)</label>
+          <div id="operadorTurnoBadge" class="operador-wrapper">
+            <button
+              id="btnElegirOperador"
+              class="btn btn-secondary"
+              type="button"
+            >
+              Seleccionar operador
+            </button>
+            <small class="hint">Selecciona al operador antes de marcar.</small>
+          </div>
+        </div>
+
+        <hr />
+
+        <div class="field">
+          <label for="local">Local</label>
+          <select id="local">
+            <option value="" disabled selected>Selecciona un local</option>
           </select>
         </div>
-        <div class="field hidden" id="nuevoOperadorTurnoWrapper">
-          <label for="nuevoOperadorTurno">Nuevo operador</label>
-          <input id="nuevoOperadorTurno" type="text" placeholder="Nombre del operador" />
-        </div>
-        <div class="actions">
-          <button id="btnOperadorTurnoConfirmar" class="btn btn-primary" type="button">Confirmar</button>
-          <button id="btnOperadorTurnoCancelar" class="btn btn-ghost" type="button">Cancelar</button>
-        </div>
-      </div>
-    </div>
 
-    <!-- Modal de salida anticipada -->
-    <div id="modalSalida" class="modal hidden">
-      <div class="modal-content">
-        <h3>Salida anticipada</h3>
         <div class="field">
-          <label for="operadorControl">Operador de control</label>
-          <select id="operadorControl">
-            <option value="" disabled selected>Selecciona un operador</option>
-            <option value="Otro">Agregar otro operador</option>
+          <label for="puesto">Puesto</label>
+          <select id="puesto" disabled>
+            <option value="" disabled selected>Selecciona un local primero</option>
           </select>
         </div>
-        <div class="field hidden" id="nuevoOperadorWrapper">
-          <label for="nuevoOperador">Nuevo operador</label>
-          <input id="nuevoOperador" type="text" placeholder="Nombre del operador" />
-        </div>
+
         <div class="field">
-          <label for="observacionSalida">ObservaciÃ³n</label>
-          <textarea id="observacionSalida" rows="3" placeholder="Describe el motivo..."></textarea>
+          <label for="observacion">Observación (opcional)</label>
+          <input
+            id="observacion"
+            type="text"
+            placeholder="Observaciones (opcional)"
+            autocomplete="off"
+          />
         </div>
+
         <div class="actions">
-          <button id="btnConfirmarSalida" class="btn btn-primary" type="button">Confirmar</button>
-          <button id="btnCancelar" class="btn btn-ghost" type="button">Cancelar</button>
+          <button id="btnIngreso" class="btn btn-primary" type="button">
+            Marcar Entrada
+          </button>
+          <button
+            id="btnSalida"
+            class="btn btn-outline"
+            type="button"
+          >
+            Marcar Salida
+          </button>
+        </div>
+      </section>
+
+      <div id="modalOperadorTurno" class="modal hidden" role="dialog" aria-modal="true">
+        <div class="modal-content">
+          <h3>Selecciona operador de turno</h3>
+          <div class="field">
+            <label for="operadorTurnoSelect">Operador de control</label>
+            <select id="operadorTurnoSelect">
+              <option value="" disabled selected>Selecciona un operador</option>
+              <option value="Otro">Agregar otro operador</option>
+            </select>
+          </div>
+          <div class="field hidden" id="nuevoOperadorTurnoWrapper">
+            <label for="nuevoOperadorTurno">Nuevo operador</label>
+            <input
+              id="nuevoOperadorTurno"
+              type="text"
+              placeholder="Nombre del operador"
+              autocomplete="off"
+            />
+          </div>
+          <div class="actions modal-actions">
+            <button
+              id="btnOperadorTurnoConfirmar"
+              class="btn btn-primary"
+              type="button"
+            >
+              Confirmar
+            </button>
+            <button
+              id="btnOperadorTurnoCancelar"
+              class="btn btn-ghost"
+              type="button"
+            >
+              Cancelar
+            </button>
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- Modal de puesto NO programado -->
-    <div id="modalPuestoNoProgramado" class="modal hidden">
-      <div class="modal-content">
-        <div class="mpnp-title">
-          <h3>Puesto no programado</h3>
-        </div>
-        <!-- El mensaje lo inyecta JS (evita duplicados) -->
-        <div id="mpnpMensaje" class="mpnp-alert"></div>
-        <div class="modal-actions">
-          <button id="btnPuestoConfirmar" class="btn btn-confirm" type="button">Confirmar</button>
-          <button id="btnPuestoReelegir" class="btn btn-gray" type="button">Seleccionar otro puesto</button>
+      <div id="modalSalida" class="modal hidden" role="dialog" aria-modal="true">
+        <div class="modal-content">
+          <h3>Salida anticipada</h3>
+          <div class="field">
+            <label for="operadorControl">Operador de control</label>
+            <select id="operadorControl">
+              <option value="" disabled selected>Selecciona un operador</option>
+              <option value="Otro">Agregar otro operador</option>
+            </select>
+          </div>
+          <div class="field hidden" id="nuevoOperadorWrapper">
+            <label for="nuevoOperador">Nuevo operador</label>
+            <input
+              id="nuevoOperador"
+              type="text"
+              placeholder="Nombre del operador"
+              autocomplete="off"
+            />
+          </div>
+          <div class="field">
+            <label for="observacionSalida">Observación</label>
+            <textarea
+              id="observacionSalida"
+              rows="3"
+              placeholder="Describe el motivo..."
+            ></textarea>
+          </div>
+          <div class="actions modal-actions">
+            <button
+              id="btnConfirmarSalida"
+              class="btn btn-primary"
+              type="button"
+            >
+              Confirmar
+            </button>
+            <button id="btnCancelar" class="btn btn-ghost" type="button">
+              Cancelar
+            </button>
+          </div>
         </div>
       </div>
-    </div>
 
-  </main>
+      <div id="modalPuestoNoProgramado" class="modal hidden" role="dialog" aria-modal="true">
+        <div class="modal-content">
+          <div class="mpnp-title">
+            <h3>Puesto no programado</h3>
+          </div>
+          <div id="mpnpMensaje" class="mpnp-alert"></div>
+          <div class="actions modal-actions">
+            <button id="btnPuestoConfirmar" class="btn btn-confirm" type="button">
+              Confirmar
+            </button>
+            <button id="btnPuestoReelegir" class="btn btn-gray" type="button">
+              Seleccionar otro puesto
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
 
-  <!-- [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado -->
-  <!-- <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script> -->
-  <!-- [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado -->
-  <!-- <script type="module" src="../js/guards/device-guard.js"></script> -->
-  <!-- [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado -->
-  <!-- <script src="/HTML/sw-runtime-updates.js" defer></script> -->
-  <!-- Tu JS -->
-  <script type="module" src="../JS/dashboard-age.js"></script>
+    <!-- [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado -->
+    <!-- <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script> -->
+    <!-- [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado -->
+    <!-- <script type="module" src="../js/guards/device-guard.js"></script> -->
+    <!-- [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado -->
+    <!-- <script src="/HTML/sw-runtime-updates.js" defer></script> -->
 
-  <!-- Registro del Service Worker (scope: /HTML) -->
-</body>
-
+    <script type="module" src="../JS/dashboard-age.js"></script>
+  </body>
 </html>
-<!-- dashboard-age.html -->
-<!-- Fin dashboard-age.html -->

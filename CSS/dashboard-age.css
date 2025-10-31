@@ -1,30 +1,23 @@
 /* DASHBOARD-AGE.CSS */
+/* [FIX 2025-10-31] Ajustes UI/UX para panel de marcación */
 
-/* =========
-   Variables
-=========== */
 :root {
-  --bg-grad-a: #0056b3;
-  --bg-grad-b: #00b3ff;
+  --bg-grad-a: #0c3d92;
+  --bg-grad-b: #1b75ff;
   --card-bg: #ffffff;
   --text: #1f2937;
   --muted: #6b7280;
-  --border: #e5e7eb;
-  --ring: rgba(0, 123, 255, .18);
-
-  --primary: #0056b3;
-  --primary-dark: #00489a;
+  --border: #e2e8f0;
+  --primary: #0d69ff;
+  --primary-soft: rgba(13, 105, 255, 0.15);
   --danger: #e74c3c;
-  --danger-dark: #c74134;
-
-  --radius: 14px;
-  --shadow-sm: 0 6px 16px rgba(0, 0, 0, 0.12);
-  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.16);
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --shadow-card: 0 18px 36px rgba(15, 37, 85, 0.22);
+  --shadow-btn: 0 10px 24px rgba(13, 105, 255, 0.22);
+  font-family: 'Corporate S BQ', 'Segoe UI', system-ui, sans-serif;
 }
 
-/* =========
-   Base
-=========== */
 * {
   box-sizing: border-box;
 }
@@ -36,614 +29,354 @@ body {
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, Segoe UI, Roboto, 'Arial', sans-serif;
-  background: linear-gradient(135deg, var(--bg-grad-a), var(--bg-grad-b));
+  background: radial-gradient(circle at top, var(--bg-grad-b), var(--bg-grad-a) 70%);
   display: grid;
   place-items: center;
-  padding: 20px;
-}
-
-/* =========
-   Card principal
-=========== */
-.container {
-  background: var(--card-bg);
-  border-radius: var(--radius);
-  padding: 1.25rem;
-  width: min(520px, 92vw);
-  box-shadow: var(--shadow-md);
+  padding: clamp(16px, 3vw, 32px);
   color: var(--text);
 }
 
-/* En pantallas medianas+, más aire interno */
-@media (min-width: 540px) {
-  .container {
-    padding: 1.75rem;
-  }
+.container {
+  background: var(--card-bg);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  width: min(540px, 94vw);
+  padding: clamp(22px, 4vw, 36px);
+  display: grid;
+  gap: 28px;
 }
 
-/* =========
-   Header
-=========== */
-header {
-  text-align: center;
-  margin-bottom: 1rem;
-}
-
-header h1 {
-  margin: 0;
-  color: var(--primary);
-  font-size: 1.45rem;
-  letter-spacing: .2px;
-  font-weight: 800;
-}
-
-/* [UI PATCH 2025-10] Ajustes visuales en dashboard-age */
-.header-status {
+.header {
   display: flex;
   flex-direction: column;
+  gap: 16px;
   align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  margin-top: 0.75rem;
-  flex-wrap: wrap;
+  text-align: center;
 }
 
-.header-status .reloj {
+.header h1 {
   margin: 0;
+  font-size: clamp(1.6rem, 3.2vw, 1.9rem);
+  font-weight: 800;
+  color: var(--primary);
+  letter-spacing: 0.3px;
 }
 
-.btn-login {
-  align-self: center;
-  padding: 0.65rem 1.25rem;
-  font-size: 0.92rem;
-  font-weight: 700;
-  background: #e53935;
-  border-radius: 999px;
-  box-shadow: 0 10px 25px rgba(229, 57, 53, 0.25);
-  transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease;
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
-.btn-login:hover {
-  background: #c62828;
-  box-shadow: 0 12px 30px rgba(198, 40, 40, 0.35);
+.reloj {
+  font-size: clamp(1.4rem, 4vw, 1.8rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #0f1f49;
 }
 
-.btn-login:active {
-  transform: translateY(1px);
-}
-
-.badge {
+.logout-button {
   display: inline-flex;
   align-items: center;
-  padding: 0.3rem 0.65rem;
-  border-radius: 999px;
-  font-weight: 700;
-  font-size: 0.85rem;
-  background: #e3f2fd;
-  color: #0b4a88;
-  margin-right: 0.5rem;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  background: linear-gradient(135deg, #ff6b6b, #c9184a);
+  color: #fff;
+  box-shadow: 0 12px 28px rgba(201, 24, 74, 0.32);
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
 }
 
-.badge-cc {
-  background: rgba(13, 71, 161, 0.12);
-  color: #0d47a1;
+.logout-button svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
 }
 
-@media (min-width: 520px) {
-  .header-status {
-    flex-direction: row;
-    gap: 1rem;
-  }
+.logout-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 16px 32px rgba(201, 24, 74, 0.4);
 }
 
-@media (max-width: 420px) {
-  .header-status {
-    gap: 0.35rem;
-  }
-  .btn-login {
-    width: 100%;
-  }
-}
-
-.relojStyle,
-#reloj {
-  font-size: 1.25rem;
-  color: #0b4a88;
-  margin-top: .35rem;
-  font-variant-numeric: tabular-nums;
-}
-
-/* =========
-   Sub-card visual (sección de formulario)
-=========== */
 .card {
-  margin-top: .75rem;
-  background: #fbfcff;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 1rem;
-  box-shadow: var(--shadow-sm);
+  background: #f7faff;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(12, 61, 146, 0.08);
+  padding: clamp(18px, 3vw, 26px);
+  display: grid;
+  gap: 20px;
 }
 
-/* =========
-   Campos
-=========== */
-.form-group,
 .field {
-  margin-bottom: .95rem;
+  display: grid;
+  gap: 8px;
 }
 
 label {
-  display: block;
-  margin-bottom: .4rem;
-  font-weight: 700;
-  font-size: .95rem;
-  color: #374151;
+  font-weight: 600;
+  color: #23304a;
+  font-size: 0.95rem;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 input,
 select,
+textarea,
+button {
+  font-family: inherit;
+}
+
+select,
+input[type="text"],
 textarea {
-  width: 100%;
-  padding: .75rem .85rem;
-  border-radius: 10px;
-  border: 1px solid #cfd6df;
+  border-radius: 12px;
+  border: 1px solid #c7d4ee;
+  padding: 12px 14px;
   font-size: 1rem;
+  color: #1f2a44;
   background: #fff;
-  transition: border-color .15s ease, box-shadow .15s ease, transform .02s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-input::placeholder,
-textarea::placeholder {
-  color: #9aa3ad;
-}
-
-input:focus,
 select:focus,
+input[type="text"]:focus,
 textarea:focus {
+  border-color: rgba(13, 105, 255, 0.55);
+  box-shadow: 0 0 0 3px var(--primary-soft);
   outline: none;
-  border-color: var(--primary);
-  box-shadow: 0 0 0 6px var(--ring);
 }
 
-input:disabled,
-select:disabled,
-textarea:disabled {
-  background: #f3f4f6;
-  color: #6b7280;
-  cursor: not-allowed;
+input::placeholder {
+  color: #7b8ba7;
 }
 
-textarea {
-  resize: vertical;
-  min-height: 70px;
-}
-
-.hint {
-  display: block;
-  margin-top: .35rem;
-  color: var(--muted);
-  font-size: .85rem;
-}
-
-/* =========
-   Acciones / Botones
-=========== */
-.actions,
-.buttons {
+.actions {
   display: grid;
-  gap: .6rem;
-  margin-top: .6rem;
+  gap: 12px;
 }
 
-/* En pantallas más anchas, botones lado a lado */
-@media (min-width: 460px) {
-
-  .actions,
-  .buttons {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-button,
 .btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: .5rem;
-
-  padding: .85rem 1rem;
-  border: none;
-  border-radius: 10px;
-  font-size: 1rem;
-  font-weight: 800;
+  border-radius: 14px;
+  padding: 14px 18px;
+  font-size: 1.05rem;
+  font-weight: 700;
   cursor: pointer;
-  transition: transform .06s ease, box-shadow .2s ease, opacity .2s ease;
-  color: #fff;
-
-  background-color: var(--primary);
-  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
 
-button:hover,
-.btn:hover {
-  opacity: .96;
-}
-
-button:active:not(:disabled),
-.btn:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-button:disabled,
-.btn:disabled {
-  background: #d6dbe3;
-  color: #8b95a5;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-/* variantes */
 .btn-primary {
-  background-color: var(--primary);
+  background: linear-gradient(135deg, #0d69ff, #2ec1ff);
+  color: #fff;
+  border: 1px solid rgba(13, 105, 255, 0.45);
+  box-shadow: var(--shadow-btn);
 }
 
-.btn-primary:hover {
-  background-color: var(--primary-dark);
+.btn-outline {
+  background: #fff;
+  color: #0d69ff;
+  border: 1px solid rgba(13, 105, 255, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(13, 105, 255, 0.12);
 }
 
-.btn-danger {
-  background-color: var(--danger);
-}
-
-.btn-danger:hover {
-  background-color: var(--danger-dark);
+.btn-secondary {
+  background: #f1f6ff;
+  color: #0c3d92;
+  border: 1px dashed rgba(13, 105, 255, 0.45);
 }
 
 .btn-ghost {
-  background: #eef2f7;
+  background: transparent;
+  border: 1px solid transparent;
   color: #1f2937;
 }
 
-.btn-ghost:hover {
-  background: #e6ebf3;
-}
-
-/* Compatibilidad con el estilo previo de .buttons */
-.buttons button {
-  flex: 1;
-  margin: 0;
-  /* el grid ya maneja el gap */
-}
-
-/* =========
-   Utilidades
-=========== */
-.hidden {
-  display: none !important;
-}
-
-.msg {
-  text-align: center;
-  margin-bottom: .9rem;
-  font-size: 0.95rem;
-  color: #d93025;
-  min-height: 1.2em;
-}
-
-/* =========
-   Modal overlay (genérico)
-=========== */
-.modal {
-  position: fixed;
-  inset: 0;
-  background: rgba(2, 6, 23, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 14px;
-  backdrop-filter: blur(1px);
-}
-
-/* Caja interna del modal */
-.modal-content {
-  background: #fff;
-  padding: 18px;
-  border-radius: 14px;
-  max-width: 460px;
-  width: min(92vw, 460px);
-  text-align: left;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
-}
-
-.modal-content h3 {
-  margin: 0 0 .6rem 0;
-  font-size: 1.15rem;
-  color: #0f172a;
-}
-
-.modal-buttons {
-  margin-top: 16px;
-  display: flex;
-  gap: .6rem;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-}
-
-/* =========
-   Toast Notifications
-=========== */
-#toastContainer,
-.toast-container {
-  position: fixed;
-  top: 20px;
-  right: 20px;
-  left: auto;
-  z-index: 2000;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  pointer-events: none;
-  /* no bloquear clicks del formulario */
-}
-
-/* Centrado opcional: agrega la clase .toast-center al contenedor */
-#toastContainer.toast-center,
-.toast-container.toast-center {
-  inset: 0;
-  margin: 0;
-  justify-content: center;
-  align-items: center;
-  right: auto;
-  top: auto;
-}
-
-/* Toast */
-.toast {
-  pointer-events: auto;
-  padding: 12px 18px;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 700;
-  color: #fff;
-  min-width: 260px;
-  max-width: 360px;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
-  backdrop-filter: saturate(140%) blur(6px);
-  will-change: transform, opacity;
-  animation: toastIn .28s ease-out, toastOut .4s ease-in 3s forwards;
-}
-
-.toast.success {
-  background: rgba(46, 204, 113, 0.95);
-}
-
-/* Verde */
-.toast.error {
-  background: rgba(231, 76, 60, 0.95);
-}
-
-/* Rojo  */
-.toast.warning {
-  background: rgba(243, 156, 18, 0.95);
-}
-
-/* Amarillo */
-.toast.info {
-  background: rgba(52, 152, 219, 0.95);
-}
-
-/* Azul */
-
-/* Animaciones */
-@keyframes toastIn {
-  from {
-    opacity: 0;
-    transform: translate3d(14px, -10px, 0) scale(.98);
-  }
-
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-@keyframes toastOut {
-  0% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-
-  100% {
-    opacity: 0;
-    transform: translate3d(0, -10px, 0) scale(.98);
-  }
-}
-
-/* Responsivo toasts */
-@media (max-width: 480px) {
-
-  #toastContainer,
-  .toast-container {
-    top: 12px;
-    right: 12px;
-    gap: 8px;
-  }
-
-  .toast {
-    min-width: 220px;
-    max-width: 88vw;
-    padding: 10px 14px;
-    border-radius: 8px;
-    font-size: 13px;
-  }
-}
-
-/* =========================================================
-   ESPECÍFICO: Modal "puesto no programado"
-========================================================= */
-#modalPuestoNoProgramado .modal-content {
-  padding: 18px 18px 16px;
-}
-
-/* Título con icono */
-#modalPuestoNoProgramado .mpnp-title {
-  display: flex;
-  align-items: center;
-  gap: .6rem;
-  margin: 0 0 .5rem 0;
-}
-
-#modalPuestoNoProgramado .mpnp-icon {
-  width: 22px;
-  height: 22px;
-  display: inline-block;
-  flex: 0 0 22px;
-  color: #f59e0b;
-  /* tono de advertencia sobrio */
-}
-
-#modalPuestoNoProgramado .mpnp-title h3 {
-  font-size: 1.06rem;
-  color: #0f172a;
-  margin: 0;
-  font-weight: 800;
-}
-
-/* (Opcional) Badges de turno/local si quisieras usar */
-.badge-turno {
-  display: inline-flex;
-  align-items: center;
-  gap: .35rem;
-  border-radius: 9999px;
-  padding: .18rem .55rem;
-  background: #e0f2fe;
-  /* azul muy suave */
-  color: #075985;
-  /* azul oscuro */
-  font-weight: 800;
-  font-size: .78rem;
-  margin-bottom: .35rem;
-}
-
-/* Caja de alerta (solo texto dinámico de #mpnpMensaje) */
-#modalPuestoNoProgramado .mpnp-alert {
-  background: #fff7ed;
-  /* naranja muy suave */
-  border: 1px solid #fed7aa;
-  /* borde suave */
-  border-radius: 12px;
-  padding: 12px 14px;
-  color: #7c2d12;
-  /* texto ámbar fuerte */
-  font-size: .95rem;
-  line-height: 1.35;
-}
-
-/* Acciones: dos columnas en desktop, una en móviles */
-#modalPuestoNoProgramado .modal-actions {
-  margin-top: 12px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: .6rem;
-}
-
-@media (max-width: 420px) {
-  #modalPuestoNoProgramado .modal-actions {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Botón Confirmar (verde) */
-#modalPuestoNoProgramado #btnPuestoConfirmar,
 .btn-confirm {
-  background: #16a34a;
+  background: #0f9d58;
   color: #fff;
+  border: 1px solid rgba(15, 157, 88, 0.45);
 }
 
-#modalPuestoNoProgramado #btnPuestoConfirmar:hover,
-.btn-confirm:hover {
-  background: #15803d;
-}
-
-/* Botón Seleccionar otro puesto (plomo) */
-#modalPuestoNoProgramado #btnPuestoReelegir,
 .btn-gray {
-  background: #e5e7eb;
-  color: #111827;
-}
-
-#modalPuestoNoProgramado #btnPuestoReelegir:hover,
-.btn-gray:hover {
-  background: #d1d5db;
-}
-
-/* Focus ring accesible (verde suavizado) */
-#modalPuestoNoProgramado #btnPuestoConfirmar:focus-visible,
-#modalPuestoNoProgramado #btnPuestoReelegir:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 4px rgba(34, 197, 94, .18);
-}
-
-/* Botones con tamaño consistente */
-#modalPuestoNoProgramado #btnPuestoConfirmar,
-#modalPuestoNoProgramado #btnPuestoReelegir {
-  min-height: 44px;
-  border-radius: 10px;
-  font-weight: 800;
-}/* [UI UPDATE 2025-10] Cambiar operador + Logout feedback */
-.btn-mini {
-  padding: .4rem .6rem;
-  font-size: .85rem;
-  border-radius: 8px;
-  background: #eef2f7;
+  background: #f2f4f8;
   color: #1f2937;
+  border: 1px solid rgba(31, 41, 55, 0.12);
 }
-.btn-mini:hover { background: #e6ebf3; }
 
-/* Logout visual feedback */
-#btnLogout {
-  background: #eef2f7;
-  color: #1f2937;
+.btn:hover {
+  transform: translateY(-1px);
 }
-#btnLogout:hover { background: #e6ebf3; }
-#btnLogout:active {
-  background: #fde8e8; /* rojo suave */
-  color: #b91c1c;
-  box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.15);
+
+.btn:active {
+  transform: translateY(0);
 }
-/* [UI UPDATE 2025-10] Icon-only change operator button */
+
 .icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: none;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
-  background: #eef2f7;
-  color: #0f172a;
-  box-shadow: 0 1px 0 rgba(0,0,0,0.02), inset 0 -1px 0 rgba(255,255,255,0.6);
-  transition: background .2s ease, color .2s ease, box-shadow .2s ease, transform .06s ease;
+  border: 1px solid rgba(12, 61, 146, 0.18);
+  background: #fff;
+  color: #0c3d92;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
 }
-.icon-btn:hover { background: #e6ebf3; }
-.icon-btn:active { transform: translateY(1px); background: #dfe7f3; }
-.icon-btn:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(14,165,233,.25); }
 
-/* [UI UPDATE 2025-10] Logout press feedback (red) */
-#btnLogout { background: #eef2f7; color: #1f2937; }
-#btnLogout:hover { background: #e6ebf3; }
-#btnLogout:active { background: #fde8e8; color: #b91c1c; box-shadow: 0 0 0 6px rgba(239,68,68,.15); }
-/* [UI UPDATE 2025-10] Icon wiggle animation */
-.icon-btn svg { width: 18px; height: 18px; pointer-events: none; }
-.icon-btn:hover svg { animation: icon-wiggle .7s ease-in-out; }
-@keyframes icon-wiggle {
-  0% { transform: rotate(0deg); }
-  25% { transform: rotate(-12deg); }
-  50% { transform: rotate(0deg); }
-  75% { transform: rotate(12deg); }
-  100% { transform: rotate(0deg); }
+.icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.icon-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(12, 61, 146, 0.18);
+}
+
+.operador-wrapper {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.operador-wrapper .hint {
+  flex-basis: 100%;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: #edf2ff;
+  color: #1f2a44;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.pill.blue {
+  background: rgba(13, 105, 255, 0.12);
+  color: #0c3d92;
+}
+
+.toast-container {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+  z-index: 30;
+}
+
+.toast {
+  min-width: 260px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #0d69ff;
+  color: #fff;
+  box-shadow: 0 12px 24px rgba(13, 105, 255, 0.28);
+  font-weight: 600;
+}
+
+.toast.error {
+  background: #e74c3c;
+}
+
+.toast.success {
+  background: #0f9d58;
+}
+
+.toast.warning {
+  background: #facc15;
+  color: #1f2a44;
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(7, 20, 43, 0.45);
+  backdrop-filter: blur(3px);
+  padding: 18px;
+  z-index: 40;
+}
+
+.modal.hidden {
+  display: none;
+}
+
+.modal-content {
+  width: min(420px, 92vw);
+  background: #fff;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 18px 36px rgba(14, 29, 64, 0.32);
+  display: grid;
+  gap: 18px;
+}
+
+.modal-content h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  color: #0c3d92;
+}
+
+.modal-actions {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.mpnp-alert {
+  background: #fff7ed;
+  border: 1px solid rgba(217, 119, 6, 0.32);
+  color: #92400e;
+  border-radius: 12px;
+  padding: 12px 14px;
+  line-height: 1.4;
+}
+
+.hidden {
+  display: none !important;
+}
+
+@media (min-width: 640px) {
+  .header {
+    flex-direction: row;
+    justify-content: space-between;
+    text-align: left;
+  }
+
+  .header-actions {
+    gap: 16px;
+  }
+
+  .actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .logout-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .icon-btn {
+    width: 38px;
+    height: 38px;
+  }
 }
