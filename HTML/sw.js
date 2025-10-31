@@ -98,9 +98,10 @@ self.addEventListener("activate", (event) => {
           type: "window",
           includeUncontrolled: true,
         });
-        for (const c of allClients) {
-          c.postMessage({ type: "SW_ACTIVATED", payload: { APP_VERSION, BUILD_TS } });
-        }
+        // [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado
+        // for (const c of allClients) {
+        //   c.postMessage({ type: "SW_ACTIVATED", payload: { APP_VERSION, BUILD_TS } });
+        // }
       } catch (e) {
         elog("postMessage fallo:", e);
       }
@@ -164,21 +165,22 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-self.addEventListener("message", (event) => {
-  if (!event.data) return;
-  const msg = event.data;
-  try {
-    if (msg === "SKIP_WAITING" || msg?.type === "SKIP_WAITING") {
-      self.skipWaiting().catch((e) => elog("skipWaiting fallo:", e));
-      return;
-    }
-    if (msg?.type === "GET_VERSION") {
-      event.source?.postMessage({ type: "SW_VERSION", payload: { APP_VERSION, BUILD_TS } });
-      return;
-    }
-  } catch (e) {
-    elog("message handler error:", e);
-  }
-});
+// [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado
+// self.addEventListener("message", (event) => {
+//   if (!event.data) return;
+//   const msg = event.data;
+//   try {
+//     if (msg === "SKIP_WAITING" || msg?.type === "SKIP_WAITING") {
+//       self.skipWaiting().catch((e) => elog("skipWaiting fallo:", e));
+//       return;
+//     }
+//     if (msg?.type === "GET_VERSION") {
+//       event.source?.postMessage({ type: "SW_VERSION", payload: { APP_VERSION, BUILD_TS } });
+//       return;
+//     }
+//   } catch (e) {
+//     elog("message handler error:", e);
+//   }
+// });
 
 dlog(`SW ${APP_VERSION} listo. Build: ${new Date(BUILD_TS).toISOString()}`);

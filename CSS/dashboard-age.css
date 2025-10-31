@@ -78,6 +78,74 @@ header h1 {
   font-weight: 800;
 }
 
+/* [UI PATCH 2025-10] Ajustes visuales en dashboard-age */
+.header-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.header-status .reloj {
+  margin: 0;
+}
+
+.btn-login {
+  align-self: center;
+  padding: 0.65rem 1.25rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+  background: #e53935;
+  border-radius: 999px;
+  box-shadow: 0 10px 25px rgba(229, 57, 53, 0.25);
+  transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.btn-login:hover {
+  background: #c62828;
+  box-shadow: 0 12px 30px rgba(198, 40, 40, 0.35);
+}
+
+.btn-login:active {
+  transform: translateY(1px);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.85rem;
+  background: #e3f2fd;
+  color: #0b4a88;
+  margin-right: 0.5rem;
+}
+
+.badge-cc {
+  background: rgba(13, 71, 161, 0.12);
+  color: #0d47a1;
+}
+
+@media (min-width: 520px) {
+  .header-status {
+    flex-direction: row;
+    gap: 1rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .header-status {
+    gap: 0.35rem;
+  }
+  .btn-login {
+    width: 100%;
+  }
+}
+
 .relojStyle,
 #reloj {
   font-size: 1.25rem;
