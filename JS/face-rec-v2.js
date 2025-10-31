@@ -1,3 +1,4 @@
+// [RESTORE 2025-10] Recuperado flujo facial original
 // /js/face-rec-v2.js
 // Loader robusto para face-api: UMD local -> ESM local -> CDN (ESM/UMD).
 // Modelos por defecto en /libs/faceapi/models (tu estructura actual).
@@ -260,4 +261,8 @@ export function faceApiDistance(a, b) {
     s += d * d;
   }
   return Math.sqrt(s);
+}
+
+export async function loadModelsV2(options = {}) {
+  return ensureFaceApi(options);
 }
