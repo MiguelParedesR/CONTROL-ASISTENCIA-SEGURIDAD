@@ -1,3 +1,4 @@
+// [RESTORE 2025-10] Recuperado flujo facial original
 // /js/face-rec-v3-onnx.js
 // V3: ONNX Runtime Web (UltraFace + SFace) con WebGPU/WebGL/WASM y fallbacks.
 // - Modelos locales esperados en /libs/onnx/models:
@@ -43,10 +44,14 @@ const CFG_V3 = {
 
 // CDN oficiales/fiables para modelos si los locales fallan
 const CDN_MODELS = {
-  det: "https://huggingface.co/onnx/models/resolve/main/ultraface/ultraface-320.onnx",
-  // Alternativas conocidas:
-  // det: "https://raw.githubusercontent.com/onnx/models/main/vision/object_detection_segmentation/ultraface/models/version-RFB-320.onnx"
-  rec: "https://huggingface.co/Xenova/arcface/resolve/main/sface_2021dec.onnx",
+  det: [
+    "https://huggingface.co/onnx/models/resolve/main/ultraface/ultraface-320.onnx?download=1",
+    "https://cdn.jsdelivr.net/gh/onnx/models@master/vision/object_detection_segmentation/ultraface/models/version-RFB-320.onnx",
+  ],
+  rec: [
+    "https://huggingface.co/Xenova/arcface/resolve/main/sface_2021dec.onnx?download=1",
+    "https://cdn.jsdelivr.net/gh/Xenova/arcface-models@main/models/sface_2021dec.onnx",
+  ],
 };
 
 function withTimeout(p, ms, label = "operación") {
@@ -126,25 +131,91 @@ async function ensureOrt() {
   return ort;
 }
 
+function isSameOrigin(url) {
+  try {
+    return new URL(url, location.href).origin === location.origin;
+  } catch (_) {
+    return false;
+  }
+}
+
+// [FIX 2025-10-31] Descarga controlada de modelos remotos con fallback no-cors
+async function fetchModelBytes(url) {
+  const attempts = [url];
+  if (!url.includes("download=")) attempts.push(`${url}?download=1`);
+  if (!url.includes("raw=")) attempts.push(`${url}?raw=1`);
+
+  for (const attempt of attempts) {
+    try {
+      const res = await fetch(attempt, {
+        mode: "cors",
+        credentials: "omit",
+      });
+      if (res.ok) {
+        const buf = await res.arrayBuffer();
+        return new Uint8Array(buf);
+      }
+      if (res.status === 401 || res.status === 403) {
+        console.warn(
+          `[V3] Autorización requerida en ${attempt}. Reintentando con no-cors.`
+        );
+        await fetch(attempt, { mode: "no-cors" }).catch(() => {});
+      }
+    } catch (err) {
+      console.warn(`[V3] Fallo al descargar modelo ${attempt}:`, err);
+    }
+  }
+  throw new Error(`No se pudo descargar el modelo remoto (${url}).`);
+}
+
+async function createSessionFromSource(urlOrPath, options) {
+  if (isSameOrigin(urlOrPath) || urlOrPath.startsWith("/")) {
+    return ort.InferenceSession.create(urlOrPath, options);
+  }
+  const bytes = await fetchModelBytes(urlOrPath);
+  return ort.InferenceSession.create(bytes, options);
+}
+
 async function createSessions(detModelUrl, recModelUrl) {
-  const eps = [];
-  if (navigator?.gpu) eps.push("webgpu");
-  if (typeof WebGLRenderingContext !== "undefined") eps.push("webgl");
-  eps.push("wasm");
+  const providerMatrix = [
+    ["webgpu", "webgl", "wasm"],
+    ["webgl", "wasm"],
+    ["wasm"],
+  ];
 
-  const sessOpts = { executionProviders: eps, graphOptimizationLevel: "all" };
+  for (const providers of providerMatrix) {
+    const available = providers.filter((p) => {
+      if (p === "webgpu") return Boolean(navigator?.gpu);
+      if (p === "webgl") return typeof WebGLRenderingContext !== "undefined";
+      return true;
+    });
+    if (!available.length) continue;
 
-  const detP = ort.InferenceSession.create(detModelUrl, sessOpts);
-  const recP = ort.InferenceSession.create(recModelUrl, sessOpts);
+    const sessOpts = {
+      executionProviders: available,
+      graphOptimizationLevel: "all",
+    };
 
-  const [det, rec] = await withTimeout(
-    Promise.all([detP, recP]),
-    CFG_V3.loadTimeoutMs,
-    "carga modelos V3"
-  );
+    try {
+      const detPromise = createSessionFromSource(detModelUrl, sessOpts);
+      const recPromise = createSessionFromSource(recModelUrl, sessOpts);
+      const [det, rec] = await withTimeout(
+        Promise.all([detPromise, recPromise]),
+        CFG_V3.loadTimeoutMs,
+        "carga modelos V3"
+      );
+      _sessDet = det;
+      _sessRec = rec;
+      return;
+    } catch (err) {
+      console.warn(
+        `[V3] No se pudo inicializar con providers ${available.join(", ")}:`,
+        err?.message || err
+      );
+    }
+  }
 
-  _sessDet = det;
-  _sessRec = rec;
+  throw new Error("No fue posible crear las sesiones ONNX");
 }
 
 async function ensureModels() {
@@ -166,10 +237,29 @@ async function ensureModels() {
 
     // 2) Fallback a CDN
     console.warn("[V3] Conmutando a modelos desde CDN…");
-    await createSessions(CDN_MODELS.det, CDN_MODELS.rec);
-    _ready = true;
-    console.info("[V3] ONNX listo con modelos CDN");
-    return true;
+    const detCandidates = CDN_MODELS.det;
+    const recCandidates = CDN_MODELS.rec;
+
+    let lastErr = null;
+    for (const detUrl of detCandidates) {
+      for (const recUrl of recCandidates) {
+        try {
+          await createSessions(detUrl, recUrl);
+          _ready = true;
+          console.info("[V3] ONNX listo con modelos CDN");
+          return true;
+        } catch (err) {
+          lastErr = err;
+          console.warn(
+            "[V3] Falló combinación CDN",
+            detUrl,
+            recUrl,
+            err?.message || err
+          );
+        }
+      }
+    }
+    throw lastErr || new Error("Modelos CDN no disponibles");
   })();
 
   return _loading;
@@ -515,3 +605,6 @@ export function onnxAccept(loginVec, refVec) {
 // Fin /js/face-rec-v3-onnx.js
 // ---------- FIN DE ARCHIVO ----------
   
+export async function loadModelsV3(options = {}) {
+  return ensureFaceOnnx(options);
+}
