@@ -2,6 +2,11 @@
 // dashboard-age.js
 import { CFG, supabase } from "../config.js";
 console.log("✅ Supabase cargado en dashboard-age:", supabase);
+// [FIX 2025-10-31] Log adicional para confirmar que la URL de Supabase es la esperada
+console.log(
+  "🌐 Endpoint Supabase (dashboard-age):",
+  CFG?.SUPABASE_URL || "desconocido"
+);
 
 // 🎉 Toast Notifications
 function showToast(message, type = "info") {
@@ -92,12 +97,8 @@ document.addEventListener("DOMContentLoaded", () => {
           <line x1="21" y1="12" x2="9" y2="12"></line>
         </svg>
       `;
-
-      if (relojEl && relojEl.parentElement === headerEl) {
-        headerEl.appendChild(btnLogout);
-      } else {
-        headerEl.appendChild(btnLogout);
-      }
+      const headerActions = headerEl.querySelector(".header-actions");
+      (headerActions || headerEl).appendChild(btnLogout);
     }
 
     btnLogout.addEventListener("click", async () => {
