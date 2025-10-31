@@ -1,67 +1,60 @@
 <!DOCTYPE html>
 <html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="preconnect" href="https://gimwlrxdfakqtqsvxmxv.supabase.co" crossorigin />
+    <link rel="preconnect" href="https://esm.sh" crossorigin />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <title>Login Agente</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="../css/login-agente.css" />
+    <meta name="theme-color" content="#2c77f4" />
 
-<head>
-  <meta charset="UTF-8">
-  <link rel="preconnect" href="https://gimwlrxdfakqtqsvxmxv.supabase.co" crossorigin>
-  <link rel="preconnect" href="https://esm.sh" crossorigin>
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <title>Login Agente</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="stylesheet" href="../css/login-agente.css">
-  <meta name="theme-color" content="#2c77f4" />
-  <!-- ?? Limpieza: eliminada dependencia del bloqueo de dispositivos. La app ahora funciona sin restricciones de autorización por ID. -->
+    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
+  </head>
 
-  <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-</head>
+  <body>
+    <div class="login-page">
+      <div class="login-container" id="loginContainer">
+        <h2>Acceso Agente</h2>
+        <p class="subtitle">Valida tu identidad con reconocimiento facial o PIN.</p>
 
-<body>
-  <div id="login-message">Bienvenido</div>
+        <div id="login-message" aria-live="polite" role="status"></div>
 
-  <div class="login-container" id="loginContainer">
-    <h2>Acceso Agente</h2>
+        <label for="dni">DNI</label>
+        <input type="text" id="dni" maxlength="8" autocomplete="off" placeholder="Ingrese su DNI" />
 
-    <label for="dni">DNI</label>
-    <input type="text" id="dni" maxlength="8" placeholder="Ingrese su DNI">
+        <p id="modelStatus" class="model-status">Cargando reconocimiento facial…</p>
 
-    <!-- BotÃ³n principal simplificado -->
-    <div class="buttons single">
-      <button type="button" id="btnValidar" class="btn-principal">Validar Rostro</button>
+        <div id="pin-container" class="pin-block" aria-hidden="true">
+          <label for="pin">PIN de respaldo</label>
+          <input type="password" id="pin" maxlength="4" inputmode="numeric" autocomplete="one-time-code" placeholder="Ingrese su PIN de respaldo" />
+        </div>
+
+        <button type="button" id="btnValidar" class="btn-principal">Validar Rostro</button>
+
+        <div id="pin-status" class="alert hidden" role="alert"></div>
+
+        <div class="bottom-links">
+          <button type="button" id="backLink" class="back-icon" aria-label="Volver al login principal">&#8592;</button>
+          <span class="registro-link">¿Nuevo aquí? <a href="registro.html">Registrar nuevo agente</a></span>
+        </div>
+      </div>
     </div>
 
-  <!-- [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado -->
-  <!-- <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script> -->
-  <!-- [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado -->
-  <!-- <script src="/HTML/sw-runtime-updates.js" defer></script> -->
-      <div id="pin-status" class="alert hidden"></div>
-    </div>
+    <!-- Modal de cámara -->
+    <div id="camera-modal-root" aria-hidden="true"></div>
 
-    <p class="registro-link">
-      Â¿Nuevo aquÃ­? <a href="registro.html">Registrar nuevo agente</a>
-    </p>
+    <!-- Librerías necesarias para reconocimiento -->
+    <script src="/libs/onnx/ort.min.js" defer></script>
+    <script src="/libs/faceapi/face-api.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js" defer></script>
 
-    <button type="button" id="btnVolver" class="btn-volver">Volver</button>
-  </div>
+    <!-- [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado -->
+    <!-- <script src="/HTML/sw-runtime-updates.js" defer></script> -->
 
-  <!-- Modal de cÃ¡mara -->
-  <div id="camera-modal-root" aria-hidden="true"></div>
+    <script type="module" src="../js/login-agente.js"></script>
 
-  <!-- LibrerÃ­as -->
-  <script src="/libs/onnx/ort.min.js" defer></script>
-  <script src="/libs/faceapi/face-api.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script>
-
-  <!-- Guard 
-
-   Service Worker 
-  <script src="/HTML/sw-runtime-updates.js" defer></script>-->
-
-  <!-- Script principal del login -->
-  <script type="module" src="../js/login-agente.js"></script>
-
-  <noscript>Para validar el rostro, habilita JavaScript en tu navegador.</noscript>
-</body>
-
+    <noscript>Para validar el rostro, habilita JavaScript en tu navegador.</noscript>
+  </body>
 </html>
-<!-- login-agente.html actualizado para HU -->
