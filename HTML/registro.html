@@ -13,7 +13,7 @@
 
   <!-- Optimiza acceso a CDN (opcionales) -->
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-  <!-- ?? Limpieza: eliminada dependencia del bloqueo de dispositivos. La app ahora funciona sin restricciones de autorizaci�n por ID. -->
+  <!-- ?? Limpieza: eliminada dependencia del bloqueo de dispositivos. La app ahora funciona sin restricciones de autorización por ID. -->
   <!-- (Eliminado) Preload del modelo/WASM -->
 </head>
 
@@ -26,8 +26,8 @@
       <div class="form-grid">
         <div class="form-span-2">
           <label for="dni">DNI</label>
-          <input type="text" id="dni" name="dni" maxlength="8" inputmode="numeric" placeholder="8 dígitos" required />
-          <div class="helper">Solo números, sin espacios ni guiones.</div>
+          <input type="text" id="dni" name="dni" maxlength="8" inputmode="numeric" placeholder="8 dÃ­gitos" required />
+          <div class="helper">Solo nÃºmeros, sin espacios ni guiones.</div>
         </div>
 
         <div class="form-span-2">
@@ -52,7 +52,8 @@
 
         <div class="form-span-2">
           <button type="submit" class="btn-guardar">Guardar</button>
-          <a href="login-agente.html" class="link-volver">← Volver al Login</a>
+  <!-- [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado -->
+  <!-- <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script> -->
         </div>
       </div>
     </form>
@@ -63,7 +64,7 @@
 
   <!-- Necesario para V3 en registro -->
   <script src="/libs/onnx/ort.min.js" defer></script>
-  <!-- Necesario para V2 en registro: así evitamos el intento ESM 404 -->
+  <!-- Necesario para V2 en registro: asÃ­ evitamos el intento ESM 404 -->
   <script src="/libs/faceapi/face-api.min.js" defer></script>
 
   <!-- Fingerprint -->
