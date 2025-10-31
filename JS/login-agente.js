@@ -386,7 +386,7 @@ function completeLogin(usuario) {
   showMessage("success", `✅ Bienvenido ${usuario.nombre}`);
   setButton("Validar Rostro", true);
   state.redirectTimer = setTimeout(() => {
-    window.location.href = "../html/dashboard-age.html";
+    window.location.href = "dashboard-age.html";
   }, 1200);
 }
 
