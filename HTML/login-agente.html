@@ -1,60 +1,50 @@
 <!DOCTYPE html>
 <html lang="es">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="preconnect" href="https://gimwlrxdfakqtqsvxmxv.supabase.co" crossorigin />
-    <link rel="preconnect" href="https://esm.sh" crossorigin />
-    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-    <title>Login Agente</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="stylesheet" href="../CSS/login-agente.css" />
-    <meta name="theme-color" content="#2c77f4" />
-    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
-  </head>
-  <body>
-    <div class="login-page">
-      <div class="login-card" id="loginContainer">
-        <button type="button" class="back-button" id="backButton" aria-label="Volver al inicio">
-          <span aria-hidden="true">&larr;</span>
-        </button>
-        <h1 class="login-title">Inicio de Sesión</h1>
-        <div id="statusMessage" class="status-banner" aria-live="polite" role="status"></div>
-        <div class="field">
-          <input
-            type="text"
-            id="dni"
-            maxlength="8"
-            inputmode="numeric"
-            autocomplete="off"
-            placeholder="Ingrese su DNI"
-          />
-        </div>
-        <p id="modelStatus" class="model-status" role="status">Cargando reconocimiento facial...</p>
-        <button type="button" id="btnValidar" class="btn-primary" disabled>Validar Rostro</button>
-        <div id="pin-block" class="pin-block" aria-hidden="true">
-          <input
-            type="password"
-            id="pin"
-            maxlength="4"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            placeholder="PIN (solo si el rostro falla)"
-          />
-        </div>
-        <div class="bottom-links">
-          <span class="registro-link">¿Nuevo aquí? <a href="registro.html">Registrar nuevo agente</a></span>
-        </div>
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://gimwlrxdfakqtqsvxmxv.supabase.co" crossorigin />
+  <link rel="preconnect" href="https://esm.sh" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <title>Login Agente</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="../CSS/login-agente.css" />
+  <meta name="theme-color" content="#2c77f4" />
+  <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
+</head>
+
+<body>
+  <div class="login-page">
+    <div class="login-card" id="loginContainer">
+      <button type="button" class="back-button" id="backButton" aria-label="Volver al inicio">
+        <span aria-hidden="true">&larr;</span>
+      </button>
+      <h1 class="login-title">Inicio de Sesión</h1>
+      <div id="statusMessage" class="status-banner" aria-live="polite" role="status"></div>
+      <div class="field">
+        <input type="text" id="dni" maxlength="8" inputmode="numeric" autocomplete="off" placeholder="Ingrese su DNI" />
+      </div>
+      <p id="modelStatus" class="model-status" role="status">Cargando reconocimiento facial...</p>
+      <button type="button" id="btnValidar" class="btn-primary" disabled>Validar Rostro</button>
+      <div id="pin-block" class="pin-block" aria-hidden="true">
+        <input type="password" id="pin" maxlength="4" inputmode="numeric" autocomplete="one-time-code"
+          placeholder="PIN (solo si el rostro falla)" />
+      </div>
+      <div class="bottom-links">
+        <span class="registro-link">¿Nuevo aquí? <a href="registro.html">Registrar nuevo agente</a></span>
       </div>
     </div>
+  </div>
 
-    <div id="camera-modal-root" aria-hidden="true"></div>
+  <div id="camera-modal-root" aria-hidden="true"></div>
 
-    <script src="/libs/onnx/ort.min.js" defer></script>
-    <script src="/libs/faceapi/face-api.min.js" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js" defer></script>
+  <script src="/libs/onnx/ort.min.js" defer></script>
+  <script src="/libs/faceapi/face-api.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js" defer></script>
 
-    <script type="module" src="../JS/login-agente.js"></script>
+  <script type="module" src="../JS/login-agente.js"></script>
 
-    <noscript>Para validar el rostro, habilita JavaScript en tu navegador.</noscript>
-  </body>
+  <noscript>Para validar el rostro, habilita JavaScript en tu navegador.</noscript>
+</body>
+
 </html>

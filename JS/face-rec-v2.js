@@ -64,7 +64,7 @@ async function loadFaceApiLibrary(timeoutMs) {
     );
     faceapi = mod;
     return faceapi;
-  } catch (_) { }
+  } catch (_) {}
 
   // 2) Intentar UMD local
   try {
@@ -77,7 +77,7 @@ async function loadFaceApiLibrary(timeoutMs) {
       faceapi = window.faceapi;
       return faceapi;
     }
-  } catch (_) { }
+  } catch (_) {}
 
   // 3) CDN ESM (URL correcta)
   try {
@@ -90,7 +90,7 @@ async function loadFaceApiLibrary(timeoutMs) {
     );
     faceapi = mod;
     return faceapi;
-  } catch (_) { }
+  } catch (_) {}
 
   // 4) CDN UMD
   try {
@@ -105,7 +105,7 @@ async function loadFaceApiLibrary(timeoutMs) {
       faceapi = window.faceapi;
       return faceapi;
     }
-  } catch (_) { }
+  } catch (_) {}
 
   throw new Error("UNAVAILABLE");
 }

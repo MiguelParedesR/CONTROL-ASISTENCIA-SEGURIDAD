@@ -2,7 +2,7 @@
 // El Service Worker ahora solo gestiona cache y actualización.
 
 // [UI UPDATE 2025-10] Version bump to force SW update
-const APP_VERSION = "tpp-v1.0.22";
+const APP_VERSION = "tpp-v1.0.23";
 const BUILD_TS = Date.now();
 const PRECACHE = `precache-${APP_VERSION}-${BUILD_TS}`;
 const RUNTIME = `runtime-${APP_VERSION}-${BUILD_TS}`;
@@ -114,7 +114,11 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
 
   let url;
-  try { url = new URL(req.url); } catch { return; }
+  try {
+    url = new URL(req.url);
+  } catch {
+    return;
+  }
   if (!["http:", "https:"].includes(url.protocol)) return;
 
   if (isNavigation(event)) {
@@ -127,7 +131,9 @@ self.addEventListener("fetch", (event) => {
           return fresh;
         } catch {
           const cache = await caches.open(RUNTIME);
-          const cached = (await cache.match(req)) || (await caches.match("/HTML/offline.html"));
+          const cached =
+            (await cache.match(req)) ||
+            (await caches.match("/HTML/offline.html"));
           return cached || new Response("Offline", { status: 503 });
         }
       })()
@@ -146,7 +152,8 @@ self.addEventListener("fetch", (event) => {
             (async () => {
               try {
                 const fresh = await fetch(req);
-                if (fresh && fresh.status < 400) await cache.put(req, fresh.clone());
+                if (fresh && fresh.status < 400)
+                  await cache.put(req, fresh.clone());
               } catch {}
             })()
           );
@@ -157,7 +164,9 @@ self.addEventListener("fetch", (event) => {
           if (fresh && fresh.status < 400) await cache.put(req, fresh.clone());
           return fresh;
         } catch {
-          const precached = (await caches.match(req)) || (await caches.match("/HTML/offline.html"));
+          const precached =
+            (await caches.match(req)) ||
+            (await caches.match("/HTML/offline.html"));
           return precached || new Response(null, { status: 404 });
         }
       })()

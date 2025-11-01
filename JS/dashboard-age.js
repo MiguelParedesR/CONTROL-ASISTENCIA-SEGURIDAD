@@ -154,7 +154,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const hour = partsRecord.hour ?? "00";
     const minute = partsRecord.minute ?? "00";
     const second = partsRecord.second ?? "00";
-    return new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}-05:00`);
+    return new Date(
+      `${year}-${month}-${day}T${hour}:${minute}:${second}-05:00`
+    );
   }
 
   function fechaHoraLima(fechaISO, horaHHMM) {
@@ -233,7 +235,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 🕑 Reloj en tiempo real
   function nowLima() {
-    const parts = partsToRecord(LIMA_DATETIME_FORMATTER.formatToParts(new Date()));
+    const parts = partsToRecord(
+      LIMA_DATETIME_FORMATTER.formatToParts(new Date())
+    );
     return dateFromLimaParts(parts);
   }
   function hoyISO_Lima() {
@@ -242,7 +246,15 @@ document.addEventListener("DOMContentLoaded", () => {
   function dowPE() {
     return nowLima().getDay(); // 0..6
   }
-  const DIA_NOMBRE = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+  const DIA_NOMBRE = [
+    "Domingo",
+    "Lunes",
+    "Martes",
+    "Miércoles",
+    "Jueves",
+    "Viernes",
+    "Sábado",
+  ];
   function actualizarReloj() {
     const now = nowLima();
     if (relojEl) {
@@ -376,7 +388,10 @@ document.addEventListener("DOMContentLoaded", () => {
   function turnoCodigoPorHora(hora) {
     if (!hora || hora.length < 5) return "DIA";
     const segundos = hmsToSecs(hora);
-    if (segundos >= HORARIO_SEGUNDOS.NIGHT_OPEN || segundos < HORARIO_SEGUNDOS.DAY_OPEN) {
+    if (
+      segundos >= HORARIO_SEGUNDOS.NIGHT_OPEN ||
+      segundos < HORARIO_SEGUNDOS.DAY_OPEN
+    ) {
       return "NOCHE";
     }
     return "DIA";
@@ -437,7 +452,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function turnoInfoFor(hhmm) {
     const fecha = hoyISO_Lima();
-    const key = buildTurnoKey(fecha, hhmm || nowLima().toTimeString().slice(0, 5));
+    const key = buildTurnoKey(
+      fecha,
+      hhmm || nowLima().toTimeString().slice(0, 5)
+    );
     return parseTurnoKey(key);
   }
   function turnoLabelByCodigo(codigo) {
@@ -666,7 +684,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (asistencia && asistencia.hora_ingreso && !asistencia.hora_salida) {
       const estadoPendiente =
-        (asistencia.estado_ingreso || "").toString().toUpperCase() === "PENDIENTE";
+        (asistencia.estado_ingreso || "").toString().toUpperCase() ===
+        "PENDIENTE";
       if (estadoPendiente) {
         showToast(
           `⚠️ Tienes una marcación pendiente de salida en ${asistencia.local} - ${asistencia.puesto}. Marca salida antes de registrar un nuevo ingreso.`,
@@ -728,7 +747,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const diaCorrecto = dowNameFromISO_Lima(info.fecha);
     const turnoLbl = turnoLabelByCodigo(info.codigo);
 
-    const msg = `Estás seleccionando el puesto <strong>${puestoNombre}</strong> en <strong>${localCodigo}</strong>, que no se cubre el <strong>${diaCorrecto}</strong> (Turno <strong>${turnoLbl}</strong>).<br/>` +
+    const msg =
+      `Estás seleccionando el puesto <strong>${puestoNombre}</strong> en <strong>${localCodigo}</strong>, que no se cubre el <strong>${diaCorrecto}</strong> (Turno <strong>${turnoLbl}</strong>).<br/>` +
       `Por favor selecciona otro puesto.<br/>` +
       `<em>Si se trata de una activación por solicitud o incremento de operaciones, presiona “Confirmar”.</em>`;
     mpnpMensaje.innerHTML = msg;
@@ -768,7 +788,11 @@ document.addEventListener("DOMContentLoaded", () => {
   async function chequearPuestoProgramadoActual() {
     if (!localSelect?.value || !puestoInput?.value) return { programado: true };
     const hhmm = nowLima().toTimeString().slice(0, 5);
-    const regla = await obtenerReglaHorario(localSelect.value, puestoInput.value, hhmm);
+    const regla = await obtenerReglaHorario(
+      localSelect.value,
+      puestoInput.value,
+      hhmm
+    );
     const programado = !!regla;
     ultimoChequeoPuesto = {
       local: localSelect.value,
@@ -823,18 +847,21 @@ document.addEventListener("DOMContentLoaded", () => {
       {
         const { data: yaAbierto, error: errUserOpen } = await supabase
           .from("asistencias")
-          .select("id, local, puesto, fecha_ingreso, hora_ingreso, estado_ingreso")
+          .select(
+            "id, local, puesto, fecha_ingreso, hora_ingreso, estado_ingreso"
+          )
           .eq("usuario_id", usuario.id)
           .is("hora_salida", null)
           .maybeSingle();
 
         if (!errUserOpen && yaAbierto) {
           const estadoPendiente =
-            (yaAbierto.estado_ingreso || "")
-              .toString()
-              .toUpperCase() === "PENDIENTE";
+            (yaAbierto.estado_ingreso || "").toString().toUpperCase() ===
+            "PENDIENTE";
           showToast(
-            `⚠️ Ya tienes un ingreso abierto en ${yaAbierto.local} - ${yaAbierto.puesto} desde ${yaAbierto.fecha_ingreso} ${yaAbierto.hora_ingreso}. ${
+            `⚠️ Ya tienes un ingreso abierto en ${yaAbierto.local} - ${
+              yaAbierto.puesto
+            } desde ${yaAbierto.fecha_ingreso} ${yaAbierto.hora_ingreso}. ${
               estadoPendiente
                 ? "Estado: Pendiente de salida. Marca la salida antes de registrar un nuevo ingreso."
                 : "Marca salida antes de ingresar de nuevo."
@@ -919,12 +946,19 @@ document.addEventListener("DOMContentLoaded", () => {
       if (error) throw error;
 
       const estadoFinal =
-        (inserted && inserted.estado_ingreso) || validarHorario(hora_ingreso_full);
+        (inserted && inserted.estado_ingreso) ||
+        validarHorario(hora_ingreso_full);
 
       if (estadoFinal === "puntual") {
-        showToast("✅ Marcación registrada, gracias por tu puntualidad", "success");
+        showToast(
+          "✅ Marcación registrada, gracias por tu puntualidad",
+          "success"
+        );
       } else {
-        showToast("⚠️ Marcación registrada, usted está ingresando tarde", "warning");
+        showToast(
+          "⚠️ Marcación registrada, usted está ingresando tarde",
+          "warning"
+        );
       }
 
       lockedByOpenAsistencia = true;
@@ -980,9 +1014,7 @@ document.addEventListener("DOMContentLoaded", () => {
         asistencia.hora_ingreso,
         asistencia.created_at
       );
-      const horasTotales = ingresoDate
-        ? (now - ingresoDate) / 1000 / 3600
-        : 0;
+      const horasTotales = ingresoDate ? (now - ingresoDate) / 1000 / 3600 : 0;
 
       if (anticipada) {
         if (!observacionSalidaInput?.value.trim()) {
@@ -1085,9 +1117,7 @@ document.addEventListener("DOMContentLoaded", () => {
       asistencia.hora_ingreso,
       asistencia.created_at
     );
-    const horasTotales = ingresoDate
-      ? (now - ingresoDate) / 1000 / 3600
-      : 0;
+    const horasTotales = ingresoDate ? (now - ingresoDate) / 1000 / 3600 : 0;
 
     let requiereSustento = true;
     let horasProgramadas = 12; // fallback por defecto
