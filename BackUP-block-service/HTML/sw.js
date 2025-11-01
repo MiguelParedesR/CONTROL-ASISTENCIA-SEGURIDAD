@@ -1,4 +1,4 @@
-// ?? Archivo original del sistema de bloqueo de dispositivos.\n// Actualmente no usado en el proyecto principal.\n/* sw.js — scope: /HTML/
+  /*  // ?? Archivo original del sistema de bloqueo de dispositivos.\n// Actualmente no usado en el proyecto principal.\n/* sw.js — scope: /HTML/
    Versión producción (silenciosa + compatibilidad con device-guard.js)
    Corrige bloqueos en Desktop / PWA al actualizarse el SW o perder controlador.
    v1.0.5-R3 — 2025-10-11
@@ -13,15 +13,20 @@ const RETAIN_DAYS = 7;
 
 // -------------------- LISTA DE RECURSOS --------------------
 const PRECACHE_URLS = [
+  "/HTML/index.html",
   "/HTML/login.html",
   "/HTML/dashboard-age.html",
   "/HTML/offline.html",
   "/CSS/dashboard-age.css",
+  "/CSS/index.css",
   "/JS/dashboard-age.js",
+  "/JS/index.js",
   "/config.js",
   "/HTML/manifest.webmanifest",
-  "/HTML/icons/icon-192.png",
-  "/HTML/icons/icon-512.png",
+  "/HTML/icons/clock-192.png",
+  "/HTML/icons/clock-512.png",
+  "/HTML/icons/clock.svg",
+  "/HTML/icons/clock-static.svg",
 ];
 
 // -------------------- UTILIDADES --------------------

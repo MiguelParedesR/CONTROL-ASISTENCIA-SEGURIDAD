@@ -1,14 +1,32 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="es">
 
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="refresh" content="0; url=/login.html">
-  <title>Redirigiendo…</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Control de Asistencia · Inicio</title>
+  <link rel="preload" href="./login.html" as="document">
+  <link rel="icon" type="image/svg+xml" href="./icons/clock.svg">
+  <link rel="apple-touch-icon" sizes="192x192" href="./icons/clock-static.svg">
+  <link rel="stylesheet" href="../css/index.css">
 </head>
 
 <body>
-  <p>Redirigiendo a <a href="/login.html">/login.html</a>…</p>
+  <div id="splash-screen" role="presentation">
+    <div class="splash__content" role="status" aria-live="polite" aria-label="Cargando">
+      <object class="splash__clock" type="image/svg+xml" data="./icons/clock.svg" aria-label="Reloj animado en carga">
+        <img src="./icons/clock-static.svg" alt="Reloj institucional" width="180" height="180">
+      </object>
+    </div>
+  </div>
+
+  <noscript>
+    <div class="noscript-warning">
+      Habilita JavaScript y continúa a <a href="./login.html">login</a>.
+    </div>
+  </noscript>
+
+  <script type="module" src="../js/index.js"></script>
 </body>
 
 </html>

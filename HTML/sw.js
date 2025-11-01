@@ -1,8 +1,8 @@
 // 💡 Limpieza: se removió integración con bloqueo de dispositivos.
 // El Service Worker ahora solo gestiona cache y actualización.
 
-// [UI UPDATE 2025-10] Version bump to force SW update
-const APP_VERSION = "CAS-V1.0.29";
+// [UI UPDATE 2025-11] Version bump to incorporar splash animado
+const APP_VERSION = "CAS-V1.0.31";
 const BUILD_TS = Date.now();
 const PRECACHE = `precache-${APP_VERSION}-${BUILD_TS}`;
 const RUNTIME = `runtime-${APP_VERSION}-${BUILD_TS}`;
@@ -10,15 +10,20 @@ const KEEP_VERSIONS = 3;
 const RETAIN_DAYS = 7;
 
 const PRECACHE_URLS = [
+  "/HTML/index.html",
   "/HTML/login.html",
   "/HTML/dashboard-age.html",
   "/HTML/offline.html",
   "/CSS/dashboard-age.css",
+  "/CSS/index.css",
   "/JS/dashboard-age.js",
+  "/JS/index.js",
   "/config.js",
   "/HTML/manifest.webmanifest",
-  "/HTML/icons/icon-192.png",
-  "/HTML/icons/icon-512.png",
+  "/HTML/icons/clock-192.png",
+  "/HTML/icons/clock-512.png",
+  "/HTML/icons/clock.svg",
+  "/HTML/icons/clock-static.svg",
 ];
 
 function dlog(...a) {
