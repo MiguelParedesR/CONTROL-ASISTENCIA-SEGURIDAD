@@ -1048,7 +1048,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
     operadorTurnoBadge.innerHTML = `
       <span class="pill blue">Operador: ${operadorTurno}</span>
-      <button id="btnCambiarOperador" class="btn btn-ghost" type="button" style="margin-left:.5rem;">Cambiar</button>
+      <button
+        id="btnCambiarOperador"
+        class="icon-btn"
+        type="button"
+        aria-label="Cambiar operador"
+        title="Cambiar operador"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M3 7h13l-2-2M21 17H8l2 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M3 7v5m18-5v5m0 5v-5M3 17v-5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" />
+        </svg>
+      </button>
     `;
     document
       .getElementById("btnCambiarOperador")
