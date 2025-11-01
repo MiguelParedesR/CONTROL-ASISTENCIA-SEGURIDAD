@@ -110,6 +110,9 @@ document.addEventListener("DOMContentLoaded", () => {
   // Estado
   let operadorTurno = null; // operador de turno elegido al ingresar
   let lockedByOpenAsistencia = false; // lock UI cuando hay asistencia abierta
+  const operadoresExtras = new Set(); // operadores agregados manualmente
+  let operadoresCache = null; // cache del catálogo remoto
+  let operadoresFetchPromise = null; // evita solicitudes duplicadas
 
   // NUEVO: estado del flujo de “puesto no programado”
   let overrideNoProgramado = false; // si el usuario confirma seguir a pesar de no programado
@@ -265,21 +268,23 @@ document.addEventListener("DOMContentLoaded", () => {
   actualizarReloj();
 
   // Mostrar input "otro operador" según selección (modal salida anticipada)
-  if (operadorSelect) {
+  if (operadorSelect && nuevoOperadorInput) {
     operadorSelect.addEventListener("change", () => {
-      nuevoOperadorInput.classList.toggle(
-        "hidden",
-        operadorSelect.value !== "Otro"
-      );
+      const esOtro = operadorSelect.value === "Otro";
+      nuevoOperadorInput.classList.toggle("hidden", !esOtro);
+      if (!esOtro) {
+        nuevoOperadorInput.value = "";
+      }
     });
   }
   // Mostrar input "otro operador" en modal Operador Turno (antes del ingreso)
-  if (operadorTurnoSelect) {
+  if (operadorTurnoSelect && nuevoOperadorTurnoWrapper) {
     operadorTurnoSelect.addEventListener("change", () => {
-      nuevoOperadorTurnoWrapper.classList.toggle(
-        "hidden",
-        operadorTurnoSelect.value !== "Otro"
-      );
+      const esOtro = operadorTurnoSelect.value === "Otro";
+      nuevoOperadorTurnoWrapper.classList.toggle("hidden", !esOtro);
+      if (!esOtro && nuevoOperadorTurnoInput) {
+        nuevoOperadorTurnoInput.value = "";
+      }
     });
   }
 
@@ -346,36 +351,152 @@ document.addEventListener("DOMContentLoaded", () => {
   cargarCatalogosBasicos();
 
   // 🔄 Utilidades: cargar operadores en un <select>
-  async function populateOperadores(selectEl) {
-    if (!selectEl) return;
-    try {
+  function normalizarOperador(nombre) {
+    return (nombre || "").trim();
+  }
+
+  function recordarOperador(nombre) {
+    const normalizado = normalizarOperador(nombre);
+    if (!normalizado || normalizado === "Otro") return;
+    operadoresExtras.add(normalizado);
+  }
+
+  async function obtenerOperadores(forceRefresh = false) {
+    if (!forceRefresh) {
+      if (Array.isArray(operadoresCache) && operadoresCache.length) {
+        return [...operadoresCache];
+      }
+      if (operadoresFetchPromise) {
+        const cached = await operadoresFetchPromise;
+        return [...cached];
+      }
+    }
+
+    const fetchPromise = (async () => {
       const { data, error } = await supabase
         .from("operadores_cc")
         .select("nombre")
         .order("nombre", { ascending: true });
       if (error) throw error;
 
-      selectEl.innerHTML =
-        '<option value="" disabled selected>Selecciona un operador</option>';
-      if (Array.isArray(data) && data.length) {
-        for (const op of data) {
-          const option = document.createElement("option");
-          option.value = op.nombre;
-          option.textContent = op.nombre;
-          selectEl.appendChild(option);
+      const lista =
+        Array.isArray(data) && data.length
+          ? data
+              .map((item) => normalizarOperador(item?.nombre))
+              .filter(Boolean)
+          : [];
+      operadoresCache = lista;
+      return lista;
+    })();
+
+    operadoresFetchPromise = fetchPromise;
+
+    try {
+      const resultado = await fetchPromise;
+      return [...resultado];
+    } catch (err) {
+      if (!forceRefresh) {
+        operadoresCache = null;
+      }
+      throw err;
+    } finally {
+      if (operadoresFetchPromise === fetchPromise) {
+        operadoresFetchPromise = null;
+      }
+    }
+  }
+
+  function ensureOptionValue(selectEl, value) {
+    const normalizado = normalizarOperador(value);
+    if (!selectEl || !normalizado || normalizado === "Otro") return;
+
+    const options = Array.from(selectEl.options || []);
+    const exists = options.some((opt) => opt.value === normalizado);
+    if (exists) return;
+
+    const option = document.createElement("option");
+    option.value = normalizado;
+    option.textContent = normalizado;
+
+    const otroOption = options.find((opt) => opt.value === "Otro");
+    if (otroOption) {
+      selectEl.insertBefore(option, otroOption);
+    } else {
+      selectEl.appendChild(option);
+    }
+  }
+
+  async function populateOperadores(selectEl, options = {}) {
+    if (!selectEl) return;
+    const { forceRefresh = false, selectedValue = null } = options || {};
+
+    try {
+      const base = await obtenerOperadores(forceRefresh);
+      const merged = new Set([
+        ...base,
+        ...Array.from(operadoresExtras.values()),
+      ]);
+      if (selectedValue) {
+        const normalizadoSel = normalizarOperador(selectedValue);
+        if (normalizadoSel && normalizadoSel !== "Otro") {
+          merged.add(normalizadoSel);
         }
       }
+
+      const ordenados = Array.from(merged)
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, "es", { sensitivity: "base" }));
+
+      selectEl.innerHTML =
+        '<option value="" disabled selected>Selecciona un operador</option>';
+      for (const nombre of ordenados) {
+        const option = document.createElement("option");
+        option.value = nombre;
+        option.textContent = nombre;
+        selectEl.appendChild(option);
+      }
+
       const otro = document.createElement("option");
       otro.value = "Otro";
       otro.textContent = "Agregar otro operador";
       selectEl.appendChild(otro);
+
+      if (selectedValue) {
+        const normalizado = normalizarOperador(selectedValue);
+        if (normalizado) {
+          ensureOptionValue(selectEl, normalizado);
+          selectEl.value = normalizado;
+        }
+      }
     } catch (err) {
       console.error("❌ Error cargando operadores:", err);
       showToast("❌ Error cargando operadores", "error");
-      selectEl.innerHTML = `
-        <option value="" disabled selected>Selecciona un operador</option>
-        <option value="Otro">Agregar otro operador</option>
-      `;
+
+      selectEl.innerHTML =
+        '<option value="" disabled selected>Selecciona un operador</option>';
+
+      const extrasOrdenados = Array.from(operadoresExtras.values())
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, "es", { sensitivity: "base" }));
+      for (const nombre of extrasOrdenados) {
+        const option = document.createElement("option");
+        option.value = nombre;
+        option.textContent = nombre;
+        selectEl.appendChild(option);
+      }
+
+      const otro = document.createElement("option");
+      otro.value = "Otro";
+      otro.textContent = "Agregar otro operador";
+      selectEl.appendChild(otro);
+
+      if (selectedValue) {
+        const normalizado = normalizarOperador(selectedValue);
+        if (normalizado) {
+          ensureOptionValue(selectEl, normalizado);
+          selectEl.value = normalizado;
+        }
+      }
     }
   }
 
@@ -657,7 +778,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (asistencia.operador_control) {
-      operadorTurno = asistencia.operador_control;
+      operadorTurno = normalizarOperador(asistencia.operador_control);
+      if (operadorTurno) {
+        recordarOperador(operadorTurno);
+        ensureOptionValue(operadorSelect, operadorTurno);
+      }
       renderOperadorBadge(true);
     } else {
       renderOperadorBadge(false);
@@ -1024,15 +1149,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
         let operador = operadorSelect?.value || "";
         if (operador === "Otro") {
-          operador = nuevoOperadorInput?.value.trim();
+          operador = normalizarOperador(nuevoOperadorInput?.value);
           if (!operador) {
             showToast("Ingrese el nombre del operador", "error");
             return;
           }
-        } else if (!operador) {
+        } else {
+          operador = normalizarOperador(operador);
+        }
+        if (!operador) {
           showToast("Seleccione un operador", "warning");
           return;
         }
+        recordarOperador(operador);
+        ensureOptionValue(operadorSelect, operador);
+        ensureOptionValue(operadorTurnoSelect, operador);
 
         const { error: errUpd } = await supabase
           .from("asistencias")
@@ -1144,6 +1275,28 @@ document.addEventListener("DOMContentLoaded", () => {
     if (cumplio || !requiereSustento) {
       registrarSalida(false);
     } else {
+      await populateOperadores(operadorSelect, {
+        selectedValue: operadorTurno,
+      });
+      if (operadorSelect) {
+        if (operadorTurno) {
+          const normalizado = normalizarOperador(operadorTurno);
+          if (normalizado) {
+            recordarOperador(normalizado);
+            ensureOptionValue(operadorSelect, normalizado);
+            operadorSelect.value = normalizado;
+          }
+        } else {
+          operadorSelect.selectedIndex = 0;
+        }
+        const esOtro = operadorSelect.value === "Otro";
+        if (nuevoOperadorInput) {
+          nuevoOperadorInput.classList.toggle("hidden", !esOtro);
+          if (!esOtro) {
+            nuevoOperadorInput.value = "";
+          }
+        }
+      }
       modal?.classList.remove("hidden");
     }
   });
@@ -1159,9 +1312,9 @@ document.addEventListener("DOMContentLoaded", () => {
   ========================= */
   function openOperadorTurnoModal() {
     if (lockedByOpenAsistencia) return;
-    populateOperadores(operadorTurnoSelect);
-    nuevoOperadorTurnoInput.value = "";
-    nuevoOperadorTurnoWrapper.classList.add("hidden");
+    populateOperadores(operadorTurnoSelect, { selectedValue: operadorTurno });
+    if (nuevoOperadorTurnoInput) nuevoOperadorTurnoInput.value = "";
+    nuevoOperadorTurnoWrapper?.classList.add("hidden");
     modalOperadorTurno?.classList.remove("hidden");
   }
   function closeOperadorTurnoModal() {
@@ -1179,14 +1332,18 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     if (sel === "Otro") {
-      const txt = (nuevoOperadorTurnoInput.value || "").trim();
+      const txt = normalizarOperador(nuevoOperadorTurnoInput?.value);
       if (!txt) {
         showToast("Ingresa el nombre del operador", "warning");
         return;
       }
       operadorTurno = txt;
     } else {
-      operadorTurno = sel;
+      operadorTurno = normalizarOperador(sel);
+    }
+    if (operadorTurno) {
+      recordarOperador(operadorTurno);
+      ensureOptionValue(operadorSelect, operadorTurno);
     }
     renderOperadorBadge(false);
     closeOperadorTurnoModal();
