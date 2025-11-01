@@ -116,11 +116,56 @@ document.addEventListener("DOMContentLoaded", () => {
   let ultimoChequeoPuesto = null; // {local, puesto, hora, programado}
   let pendingIngresoTrasConfirmar = false; // si el usuario pulsó "Marcar Ingreso" pero falta confirmar modal
 
+  const HORARIO_SEGUNDOS = Object.freeze({
+    DAY_OPEN: 6 * 3600 + 45 * 60, // 06:45:00
+    DAY_CUT: 7 * 3600, // 07:00:00
+    NIGHT_OPEN: 18 * 3600 + 45 * 60, // 18:45:00
+    NIGHT_CUT: 19 * 3600, // 19:00:00
+  });
+
+  const LIMA_DATETIME_FORMATTER = new Intl.DateTimeFormat("es-PE", {
+    timeZone: "America/Lima",
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+
+  function partsToRecord(parts) {
+    return parts.reduce((acc, part) => {
+      if (part.type !== "literal") acc[part.type] = part.value;
+      return acc;
+    }, {});
+  }
+
+  function dateFromLimaParts(partsRecord) {
+    const year = partsRecord.year ?? "1970";
+    const month = partsRecord.month ?? "01";
+    const day = partsRecord.day ?? "01";
+    const hour = partsRecord.hour ?? "00";
+    const minute = partsRecord.minute ?? "00";
+    const second = partsRecord.second ?? "00";
+    return new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}-05:00`);
+  }
+
+  function fechaHoraLima(fechaISO, horaHHMM) {
+    if (!fechaISO) return null;
+    const hhmmss =
+      !horaHHMM || horaHHMM.length === 0
+        ? "00:00:00"
+        : horaHHMM.length === 5
+        ? `${horaHHMM}:00`
+        : horaHHMM;
+    return new Date(`${fechaISO}T${hhmmss}-05:00`);
+  }
+
   // 🕑 Reloj en tiempo real
   function nowLima() {
-    return new Date(
-      new Date().toLocaleString("en-US", { timeZone: "America/Lima" })
-    );
+    const parts = partsToRecord(LIMA_DATETIME_FORMATTER.formatToParts(new Date()));
+    return dateFromLimaParts(parts);
   }
   function hoyISO_Lima() {
     return nowLima().toISOString().split("T")[0];
@@ -261,8 +306,11 @@ document.addEventListener("DOMContentLoaded", () => {
   // =========================
   function turnoCodigoPorHora(hora) {
     if (!hora || hora.length < 5) return "DIA";
-    const h = hora.slice(0, 5);
-    return h >= "19:00" || h < "07:00" ? "NOCHE" : "DIA";
+    const segundos = hmsToSecs(hora);
+    if (segundos >= HORARIO_SEGUNDOS.NIGHT_OPEN || segundos < HORARIO_SEGUNDOS.DAY_OPEN) {
+      return "NOCHE";
+    }
+    return "DIA";
   }
 
   function hmsToSecs(hhmmOrHHMMSS) {
@@ -295,15 +343,17 @@ document.addEventListener("DOMContentLoaded", () => {
    */
   function buildTurnoKey(fechaISO, horaHHMM) {
     const s = hmsToSecs(horaHHMM);
-    const DAY_OPEN = 6 * 3600 + 45 * 60; // 06:45:00
-    const DAY_CUT = 7 * 3600; // 07:00:00
-    const NIGHT_OPEN = 18 * 3600 + 45 * 60; // 18:45:00
-    const NIGHT_CUT = 19 * 3600; // 19:00:00
 
-    if (s >= NIGHT_CUT) return `NOCHE-${fechaISO}`;
-    if (s >= NIGHT_OPEN && s < NIGHT_CUT) return `NOCHE-${fechaISO}`;
-    if (s >= DAY_CUT && s < NIGHT_OPEN) return `DIA-${fechaISO}`;
-    if (s >= DAY_OPEN && s < DAY_CUT) return `DIA-${fechaISO}`;
+    if (s >= HORARIO_SEGUNDOS.NIGHT_CUT) return `NOCHE-${fechaISO}`;
+    if (s >= HORARIO_SEGUNDOS.NIGHT_OPEN && s < HORARIO_SEGUNDOS.NIGHT_CUT) {
+      return `NOCHE-${fechaISO}`;
+    }
+    if (s >= HORARIO_SEGUNDOS.DAY_CUT && s < HORARIO_SEGUNDOS.NIGHT_OPEN) {
+      return `DIA-${fechaISO}`;
+    }
+    if (s >= HORARIO_SEGUNDOS.DAY_OPEN && s < HORARIO_SEGUNDOS.DAY_CUT) {
+      return `DIA-${fechaISO}`;
+    }
     const prev = addDaysISO(fechaISO, -1);
     return `NOCHE-${prev}`;
   }
@@ -542,6 +592,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (asistencia && asistencia.hora_ingreso && !asistencia.hora_salida) {
+      const estadoPendiente =
+        (asistencia.estado_ingreso || "").toString().toUpperCase() === "PENDIENTE";
+      if (estadoPendiente) {
+        showToast(
+          `⚠️ Tienes una marcación pendiente de salida en ${asistencia.local} - ${asistencia.puesto}. Marca salida antes de registrar un nuevo ingreso.`,
+          "warning"
+        );
+      }
       btnIngreso?.classList.add("hidden");
       btnSalida?.classList.remove("hidden");
       await fijarLocalYPuestoDesdeAsistencia(asistencia);
@@ -569,16 +627,17 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!hora || hora.length < 5) return "tardanza";
     const s = hmsToSecs(hora);
 
-    const DAY_OPEN = 6 * 3600 + 45 * 60; // 06:45:00
-    const DAY_CUT = 7 * 3600;            // 07:00:00
-    const NIGHT_OPEN = 18 * 3600 + 45 * 60; // 18:45:00
-    const NIGHT_CUT = 19 * 3600;            // 19:00:00
-
-    if (s < DAY_OPEN) return "tardanza";
-    if (s >= DAY_OPEN && s <= DAY_CUT) return "puntual";
-    if (s > DAY_CUT && s < NIGHT_OPEN) return "tardanza";
-    if (s >= NIGHT_OPEN && s <= NIGHT_CUT) return "puntual";
-    if (s > NIGHT_CUT) return "tardanza";
+    if (s < HORARIO_SEGUNDOS.DAY_OPEN) return "tardanza";
+    if (s >= HORARIO_SEGUNDOS.DAY_OPEN && s <= HORARIO_SEGUNDOS.DAY_CUT) {
+      return "puntual";
+    }
+    if (s > HORARIO_SEGUNDOS.DAY_CUT && s < HORARIO_SEGUNDOS.NIGHT_OPEN) {
+      return "tardanza";
+    }
+    if (s >= HORARIO_SEGUNDOS.NIGHT_OPEN && s <= HORARIO_SEGUNDOS.NIGHT_CUT) {
+      return "puntual";
+    }
+    if (s > HORARIO_SEGUNDOS.NIGHT_CUT) return "tardanza";
     return "tardanza";
   }
 
@@ -691,14 +750,22 @@ document.addEventListener("DOMContentLoaded", () => {
       {
         const { data: yaAbierto, error: errUserOpen } = await supabase
           .from("asistencias")
-          .select("id, local, puesto, fecha_ingreso, hora_ingreso")
+          .select("id, local, puesto, fecha_ingreso, hora_ingreso, estado_ingreso")
           .eq("usuario_id", usuario.id)
           .is("hora_salida", null)
           .maybeSingle();
 
         if (!errUserOpen && yaAbierto) {
+          const estadoPendiente =
+            (yaAbierto.estado_ingreso || "")
+              .toString()
+              .toUpperCase() === "PENDIENTE";
           showToast(
-            `⚠️ Ya tienes un ingreso abierto en ${yaAbierto.local} - ${yaAbierto.puesto} desde ${yaAbierto.fecha_ingreso} ${yaAbierto.hora_ingreso}. Marca salida antes de ingresar de nuevo.`,
+            `⚠️ Ya tienes un ingreso abierto en ${yaAbierto.local} - ${yaAbierto.puesto} desde ${yaAbierto.fecha_ingreso} ${yaAbierto.hora_ingreso}. ${
+              estadoPendiente
+                ? "Estado: Pendiente de salida. Marca la salida antes de registrar un nuevo ingreso."
+                : "Marca salida antes de ingresar de nuevo."
+            }`,
             "warning"
           );
           await fijarLocalYPuestoDesdeAsistencia(yaAbierto);
@@ -830,15 +897,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const hora_salida = now.toTimeString().split(" ")[0].slice(0, 5);
       const fecha_salida = hoyISO_Lima();
 
-      const [hh, mm] = asistencia.hora_ingreso.split(":").map(Number);
-      const ingresoDate = new Date(
-        new Date(`${asistencia.fecha_ingreso}T00:00:00`).toLocaleString(
-          "en-US",
-          { timeZone: "America/Lima" }
-        )
+      const ingresoDate = fechaHoraLima(
+        asistencia.fecha_ingreso,
+        asistencia.hora_ingreso
       );
-      ingresoDate.setHours(hh, mm, 0, 0);
-      const horasTotales = (now - ingresoDate) / 1000 / 3600;
+      const horasTotales = ingresoDate
+        ? (now - ingresoDate) / 1000 / 3600
+        : 0;
 
       if (anticipada) {
         if (!observacionSalidaInput?.value.trim()) {
@@ -936,14 +1001,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const now = nowLima();
-    const [hh, mm] = asistencia.hora_ingreso.split(":").map(Number);
-    const ingresoDate = new Date(
-      new Date(`${asistencia.fecha_ingreso}T00:00:00`).toLocaleString("en-US", {
-        timeZone: "America/Lima",
-      })
+    const ingresoDate = fechaHoraLima(
+      asistencia.fecha_ingreso,
+      asistencia.hora_ingreso
     );
-    ingresoDate.setHours(hh, mm, 0, 0);
-    const horasTotales = (now - ingresoDate) / 1000 / 3600;
+    const horasTotales = ingresoDate
+      ? (now - ingresoDate) / 1000 / 3600
+      : 0;
 
     let requiereSustento = true;
     let horasProgramadas = 12; // fallback por defecto
@@ -1055,10 +1119,7 @@ document.addEventListener("DOMContentLoaded", () => {
         aria-label="Cambiar operador"
         title="Cambiar operador"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M3 7h13l-2-2M21 17H8l2 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M3 7v5m18-5v5m0 5v-5M3 17v-5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" />
-        </svg>
+        <span class="icon-rotate" aria-hidden="true">↻</span>
       </button>
     `;
     document

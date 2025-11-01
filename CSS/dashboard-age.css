@@ -32,6 +32,7 @@ body {
   background: radial-gradient(circle at top, var(--bg-grad-b), var(--bg-grad-a) 70%);
   display: grid;
   place-items: center;
+  min-height: 100vh;
   padding: clamp(16px, 3vw, 32px);
   color: var(--text);
 }
@@ -41,9 +42,9 @@ body {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
   width: min(480px, 92vw);
-  padding: clamp(20px, 4vw, 32px);
+  padding: clamp(20px, 4vw, 30px);
   display: grid;
-  gap: 20px;
+  gap: 18px;
 }
 
 .header {
@@ -109,12 +110,12 @@ body {
   border: 1px solid rgba(12, 61, 146, 0.08);
   padding: clamp(16px, 3vw, 22px);
   display: grid;
-  gap: 16px;
+  gap: 14px;
 }
 
 .field {
   display: grid;
-  gap: 6px;
+  gap: 5px;
 }
 
 label {
@@ -163,6 +164,16 @@ input::placeholder {
 .actions {
   display: grid;
   gap: 12px;
+}
+
+@keyframes vibrar {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
 }
 
 .btn {
@@ -220,6 +231,34 @@ input::placeholder {
   transform: translateY(0);
 }
 
+.btn-flotante {
+  animation: vibrar 2.2s infinite ease-in-out;
+  font-weight: 600;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.btn-ingreso {
+  background: #2563eb;
+  color: #fff;
+  box-shadow: 0 0 12px rgba(37, 99, 235, 0.35);
+}
+
+.btn-ingreso:hover {
+  box-shadow: 0 0 18px rgba(37, 99, 235, 0.45);
+  transform: translateY(-2px) scale(1.01);
+}
+
+.btn-salida {
+  background: #dc2626;
+  color: #fff;
+  box-shadow: 0 0 12px rgba(220, 38, 38, 0.35);
+}
+
+.btn-salida:hover {
+  box-shadow: 0 0 18px rgba(220, 38, 38, 0.45);
+  transform: translateY(-2px) scale(1.01);
+}
+
 .icon-btn {
   display: inline-flex;
   align-items: center;
@@ -232,16 +271,19 @@ input::placeholder {
   color: #0c3d92;
   cursor: pointer;
   transition: transform 0.15s ease, box-shadow 0.2s ease;
-}
-
-.icon-btn svg {
-  width: 20px;
-  height: 20px;
+  box-shadow: 0 10px 22px rgba(12, 61, 146, 0.16);
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .icon-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 8px 20px rgba(12, 61, 146, 0.18);
+  box-shadow: 0 10px 26px rgba(12, 61, 146, 0.22);
+}
+
+.icon-rotate {
+  line-height: 1;
 }
 
 .operador-wrapper {

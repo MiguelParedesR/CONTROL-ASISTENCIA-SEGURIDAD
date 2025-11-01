@@ -18,10 +18,48 @@ const toggleContador = document.getElementById("toggleContador");
 /* ===========================
    Helpers de tiempo (Lima)
 =========================== */
+const LIMA_DATETIME_FORMATTER = new Intl.DateTimeFormat("es-PE", {
+  timeZone: "America/Lima",
+  hour12: false,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
+function partsToRecord(parts) {
+  return parts.reduce((acc, part) => {
+    if (part.type !== "literal") acc[part.type] = part.value;
+    return acc;
+  }, {});
+}
+
+function dateFromLimaParts(partsRecord) {
+  const year = partsRecord.year ?? "1970";
+  const month = partsRecord.month ?? "01";
+  const day = partsRecord.day ?? "01";
+  const hour = partsRecord.hour ?? "00";
+  const minute = partsRecord.minute ?? "00";
+  const second = partsRecord.second ?? "00";
+  return new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}-05:00`);
+}
+
+function fechaHoraLima(fechaISO, horaHHMM) {
+  if (!fechaISO) return null;
+  const hhmmss =
+    !horaHHMM || horaHHMM.length === 0
+      ? "00:00:00"
+      : horaHHMM.length === 5
+      ? `${horaHHMM}:00`
+      : horaHHMM;
+  return new Date(`${fechaISO}T${hhmmss}-05:00`);
+}
+
 function getNowLima() {
-  return new Date(
-    new Date().toLocaleString("en-US", { timeZone: "America/Lima" })
-  );
+  const parts = partsToRecord(LIMA_DATETIME_FORMATTER.formatToParts(new Date()));
+  return dateFromLimaParts(parts);
 }
 
 // Construye epoch desde fecha (YYYY-MM-DD) y hora (HH:MM[:SS]) en Lima
@@ -423,14 +461,13 @@ btnConfirmSi?.addEventListener("click", async () => {
     const fecha_salida = now.toISOString().split("T")[0];
 
     // Calcular horas_totales
-    const [hh, mm] = String(a.hora_ingreso).slice(0, 5).split(":").map(Number);
-    const ingresoDate = new Date(
-      new Date(`${a.fecha_ingreso}T00:00:00`).toLocaleString("en-US", {
-        timeZone: "America/Lima",
-      })
+    const ingresoDate = fechaHoraLima(
+      a.fecha_ingreso,
+      String(a.hora_ingreso).slice(0, 5)
     );
-    ingresoDate.setHours(hh, mm, 0, 0);
-    const horasTotales = (now - ingresoDate) / 1000 / 3600;
+    const horasTotales = ingresoDate
+      ? (now - ingresoDate) / 1000 / 3600
+      : 0;
 
     const { error: e2 } = await supabase
       .from("asistencias")
