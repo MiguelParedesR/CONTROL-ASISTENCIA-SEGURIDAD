@@ -9,49 +9,50 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="../CSS/login-agente.css" />
     <meta name="theme-color" content="#2c77f4" />
-
     <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
   </head>
-
   <body>
     <div class="login-page">
-      <div class="login-container" id="loginContainer">
-        <h2>Acceso Agente</h2>
-        <p class="subtitle">Valida tu identidad con reconocimiento facial o PIN.</p>
-
-        <div id="login-message" aria-live="polite" role="status"></div>
-
-        <label for="dni">DNI</label>
-        <input type="text" id="dni" maxlength="8" autocomplete="off" placeholder="Ingrese su DNI" />
-
-        <p id="modelStatus" class="model-status">Cargando reconocimiento facial…</p>
-
-        <div id="pin-container" class="pin-block" aria-hidden="true">
-          <label for="pin">PIN de respaldo</label>
-          <input type="password" id="pin" maxlength="4" inputmode="numeric" autocomplete="one-time-code" placeholder="Ingrese su PIN de respaldo" />
+      <div class="login-card" id="loginContainer">
+        <button type="button" class="back-button" id="backButton" aria-label="Volver al inicio">
+          <span aria-hidden="true">&larr;</span>
+        </button>
+        <h1 class="login-title">Inicio de Sesión</h1>
+        <div id="statusMessage" class="status-banner" aria-live="polite" role="status"></div>
+        <div class="field">
+          <input
+            type="text"
+            id="dni"
+            maxlength="8"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="Ingrese su DNI"
+          />
         </div>
-
-        <button type="button" id="btnValidar" class="btn-principal">Validar Rostro</button>
-
-        <div id="pin-status" class="alert hidden" role="alert"></div>
-
+        <p id="modelStatus" class="model-status" role="status">Cargando reconocimiento facial...</p>
+        <button type="button" id="btnValidar" class="btn-primary" disabled>Validar Rostro</button>
+        <div id="pin-block" class="pin-block" aria-hidden="true">
+          <input
+            type="password"
+            id="pin"
+            maxlength="4"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            placeholder="PIN (solo si el rostro falla)"
+          />
+          <button type="button" id="btnIngresarPin" class="btn-secondary">Validar PIN</button>
+        </div>
         <div class="bottom-links">
-          <button type="button" id="backLink" class="back-icon" aria-label="Volver al login principal">&#8592;</button>
           <span class="registro-link">¿Nuevo aquí? <a href="registro.html">Registrar nuevo agente</a></span>
         </div>
       </div>
     </div>
 
-    <!-- Modal de cámara -->
     <div id="camera-modal-root" aria-hidden="true"></div>
 
-    <!-- Librerías necesarias para reconocimiento -->
     <script src="/libs/onnx/ort.min.js" defer></script>
     <script src="/libs/faceapi/face-api.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js" defer></script>
-
-    <!-- [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado -->
-    <!-- <script src="/HTML/sw-runtime-updates.js" defer></script> -->
 
     <script type="module" src="../JS/login-agente.js"></script>
 
