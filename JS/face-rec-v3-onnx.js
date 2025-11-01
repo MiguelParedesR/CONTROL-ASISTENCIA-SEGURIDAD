@@ -80,11 +80,23 @@ function ensureCanvas(img) {
   c.width = w;
   c.height = h;
   c.getContext("2d").drawImage(img, 0, 0, w, h);
+  if (typeof img.close === "function") {
+    try {
+      img.close();
+    } catch (_) {}
+  }
   return c;
 }
 
-function loadImageFromBlob(blob) {
-  return new Promise((resolve, reject) => {
+async function loadImageFromBlob(blob) {
+  if (typeof createImageBitmap === "function") {
+    try {
+      return await createImageBitmap(blob);
+    } catch (error) {
+      console.warn("[V3] createImageBitmap falló, usando Image()", error?.message || error);
+    }
+  }
+  return await new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
     const img = new Image();
     img.crossOrigin = "anonymous";
@@ -100,8 +112,18 @@ function loadImageFromBlob(blob) {
   });
 }
 
-function loadImageFromUrl(url) {
-  return new Promise((resolve, reject) => {
+async function loadImageFromUrl(url) {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const response = await fetchWithCache(url);
+      if (!response.ok) throw new Error(`Respuesta ${response.status}`);
+      const blob = await response.blob();
+      return await loadImageFromBlob(blob);
+    } catch (error) {
+      console.warn("[V3] createImageBitmap url falló, usando Image()", error?.message || error);
+    }
+  }
+  return await new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
@@ -136,6 +158,31 @@ function isSameOrigin(url) {
     return new URL(url, location.href).origin === location.origin;
   } catch (_) {
     return false;
+  }
+}
+
+async function fetchWithCache(url) {
+  if (typeof fetch !== "function") {
+    throw new Error("fetch no disponible");
+  }
+  const requestOptions = { cache: "force-cache", credentials: "omit" };
+  if (typeof caches === "undefined") {
+    return fetch(url, requestOptions);
+  }
+  try {
+    const cache = await caches.open("login-agente-face-assets");
+    const cached = await cache.match(url);
+    if (cached) return cached.clone();
+    const response = await fetch(url, requestOptions);
+    if (response.ok) {
+      try {
+        cache.put(url, response.clone());
+      } catch (_) {}
+    }
+    return response;
+  } catch (error) {
+    console.warn("[V3] fetchWithCache fallback:", error?.message || error);
+    return fetch(url, requestOptions);
   }
 }
 

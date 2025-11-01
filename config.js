@@ -2,10 +2,11 @@
 // config.js
 
 export const CFG = {
-  // CompreFace a través del túnel HTTPS
-  COMPREFACE_URL:
-    "https://transportation-ontario-namely-hunter.trycloudflare.com",
-  COMPREFACE_API_KEY: "a516f626-7180-4deb-ae5d-247ed47a352c", // SOLO pruebas
+  // CompreFace via HTTPS tunnel (disabled; keep values below for future use)
+  //   URL: https://transportation-ontario-namely-hunter.trycloudflare.com
+  //   API_KEY: a516f626-7180-4deb-ae5d-247ed47a352c
+  COMPREFACE_URL: null,
+  COMPREFACE_API_KEY: null,
 
   // Supabase
   SUPABASE_URL: "https://gimwlrxdfakqtqsvxmxv.supabase.co",
@@ -16,10 +17,10 @@ export const CFG = {
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 export const supabase = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
 
-console.log("✅ Supabase inicializado:", CFG.SUPABASE_URL);
+console.log("[OK] Supabase inicializado:", CFG.SUPABASE_URL);
 
 // --- SOLO para depurar desde la consola del navegador ---
 if (typeof window !== "undefined") {
-  window.supabaseClient = supabase; // ahora puedes usar supabaseClient en la consola
+  window.supabaseClient = supabase;
 }
 // --- FIN config.js ---

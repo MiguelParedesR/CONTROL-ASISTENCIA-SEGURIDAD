@@ -137,6 +137,39 @@ body {
   color: #92400e;
 }
 
+.status-banner.is-loading {
+  position: relative;
+  padding-right: 2.75rem;
+}
+
+.status-banner.is-loading::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 1rem;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translateY(-50%);
+  animation: status-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes status-pulse {
+  0% {
+    opacity: 0.2;
+    transform: translateY(-50%) scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-50%) scale(1.15);
+  }
+  100% {
+    opacity: 0.2;
+    transform: translateY(-50%) scale(0.8);
+  }
+}
+
 .field {
   display: grid;
 }

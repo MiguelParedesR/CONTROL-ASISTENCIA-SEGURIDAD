@@ -173,6 +173,18 @@ export async function ensureFaceApi(options = {}) {
   _loading = (async () => {
     try {
       await loadFaceApiLibrary(timeoutMs);
+      if (faceapi?.tf?.setBackend) {
+        try {
+          const desired = faceapi.tf.findBackend?.("webgl") ? "webgl" : "cpu";
+          const current = faceapi.tf.getBackend ? faceapi.tf.getBackend() : null;
+          if (current !== desired) {
+            await faceapi.tf.setBackend(desired);
+            await faceapi.tf.ready();
+          }
+        } catch (backendError) {
+          console.warn("[FaceAPI] No fue posible configurar backend WebGL:", backendError?.message || backendError);
+        }
+      }
       await loadModels(baseUrl, timeoutMs);
       _ready = true;
       return true;
@@ -197,8 +209,15 @@ function tdOptions() {
   });
 }
 
-function imgFromBlob(blob) {
-  return new Promise((resolve, reject) => {
+async function imgFromBlob(blob) {
+  if (typeof createImageBitmap === "function") {
+    try {
+      return await createImageBitmap(blob);
+    } catch (error) {
+      console.warn("[FaceAPI] createImageBitmap falló, usando Image()", error?.message || error);
+    }
+  }
+  return await new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
     const img = new Image();
     img.crossOrigin = "anonymous";
@@ -226,8 +245,21 @@ function imgFromUrl(url) {
 }
 
 async function descriptorFromHTMLImage(img, timeoutMs = 3500) {
+  let source = img;
+  if (typeof ImageBitmap !== "undefined" && img instanceof ImageBitmap) {
+    const canvas = document.createElement("canvas");
+    canvas.width = img.width;
+    canvas.height = img.height;
+    canvas.getContext("2d").drawImage(img, 0, 0);
+    if (typeof img.close === "function") {
+      try {
+        img.close();
+      } catch (_) {}
+    }
+    source = canvas;
+  }
   const task = faceapi
-    .detectSingleFace(img, tdOptions())
+    .detectSingleFace(source, tdOptions())
     .withFaceLandmarks()
     .withFaceDescriptor();
   const res = await withTimeout(

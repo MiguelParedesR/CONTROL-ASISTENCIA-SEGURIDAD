@@ -26,7 +26,6 @@ const V2_L2_MAX = 0.58;
 
 const CAPTURE_MAX_MS = 48000;
 const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-const ADV_MAX_MS = IS_MOBILE ? 9000 : 4500;
 const PER_FRAME_V3_MS = IS_MOBILE ? 1800 : 1200;
 const PER_FRAME_V2_MS = IS_MOBILE ? 1800 : 1200;
 const AUTOCAPTURE_STABLE_HITS = IS_MOBILE ? 3 : 4;
@@ -36,6 +35,11 @@ const WELCOME_DELAY_MS = 1800;
 
 const usuarioCache = new Map();
 const referenceDescriptorCache = new Map();
+const descriptorFieldMap = {
+  v1: "face_descriptor",
+  v2: "face_descriptor_v2",
+  v3: "face_descriptor_v3",
+};
 let modelsLoadingPromise = null;
 
 const state = {
@@ -87,10 +91,11 @@ function init() {
   preloadModels();
 }
 
-function showStatus(message = "", tone = "info") {
+function showStatus(message = "", tone = "info", options = {}) {
   if (!dom.status) return;
   dom.status.textContent = message;
   dom.status.classList.remove(...STATUS_CLASSES);
+  dom.status.classList.toggle("is-loading", Boolean(options.loading));
   if (!message) return;
   if (tone === "success") dom.status.classList.add("status-success");
   else if (tone === "error") dom.status.classList.add("status-error");
@@ -186,32 +191,40 @@ async function fetchUsuario(dni) {
   }
 }
 
-function queueHydration(usuario, blobs, { ensureV2 = false, ensureV3 = false } = {}) {
+function queueHydration(usuario, blobs, descriptors, { ensureV2 = false, ensureV3 = false } = {}) {
   (async () => {
     try {
       if (ensureV3 && !parseVec(usuario.face_descriptor_v3)) {
-        const v3 = await loginV3FromBlobs(blobs);
+        const v3 = descriptors ? await resolveDescriptor(descriptors, "v3") : await loginV3FromBlobs(blobs);
         if (Array.isArray(v3)) {
           await updateFaceDescriptorV3(usuario.id, v3);
           usuario.face_descriptor_v3 = v3;
+          referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v3"), v3);
         } else if (usuario.foto_url) {
-          const refV3 = await onnxDescriptorFromUrl(usuario.foto_url, 1400).catch(() => null);
+          const refV3 = await getDescriptorFromUrlCached(usuario.foto_url, "v3", (url) =>
+            onnxDescriptorFromUrl(url, 1400)
+          );
           if (Array.isArray(refV3)) {
             await updateFaceDescriptorV3(usuario.id, refV3);
             usuario.face_descriptor_v3 = refV3;
+            referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v3"), refV3);
           }
         }
       }
       if (ensureV2 && !parseVec(usuario.face_descriptor_v2)) {
-        const v2 = await loginV2FromBlobs(blobs);
+        const v2 = descriptors ? await resolveDescriptor(descriptors, "v2") : await loginV2FromBlobs(blobs);
         if (Array.isArray(v2)) {
           await updateFaceDescriptorV2(usuario.id, v2);
           usuario.face_descriptor_v2 = v2;
+          referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v2"), v2);
         } else if (usuario.foto_url) {
-          const refV2 = await faceApiDescriptorFromUrl(usuario.foto_url, 1400).catch(() => null);
+          const refV2 = await getDescriptorFromUrlCached(usuario.foto_url, "v2", (url) =>
+            faceApiDescriptorFromUrl(url, 1400)
+          );
           if (Array.isArray(refV2)) {
             await updateFaceDescriptorV2(usuario.id, refV2);
             usuario.face_descriptor_v2 = refV2;
+            referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v2"), refV2);
           }
         }
       }
@@ -250,28 +263,167 @@ async function loginV1FromBlobs(blobs) {
   return vecs.length === 1 ? vecs[0] : averageVectorsV1(vecs);
 }
 
-async function verifyWithV3(usuario, blobs) {
-  const loginVec = await loginV3FromBlobs(blobs);
+function getDescriptorCacheKey(usuario, slot) {
+  const id = usuario?.id ?? usuario?.dni ?? "unknown";
+  return `${id}:${slot}`;
+}
+
+function getStoredDescriptor(usuario, slot) {
+  const field = descriptorFieldMap[slot];
+  if (!field) return null;
+  const cacheKey = getDescriptorCacheKey(usuario, slot);
+  if (referenceDescriptorCache.has(cacheKey)) {
+    return referenceDescriptorCache.get(cacheKey);
+  }
+  const parsed = parseVec(usuario[field]);
+  if (Array.isArray(parsed)) {
+    referenceDescriptorCache.set(cacheKey, parsed);
+    return parsed;
+  }
+  return null;
+}
+
+async function getDescriptorFromUrlCached(url, slot, loader) {
+  if (!url) return null;
+  const cacheKey = `url:${slot}:${url}`;
+  if (referenceDescriptorCache.has(cacheKey)) {
+    return referenceDescriptorCache.get(cacheKey);
+  }
+  const descriptor = await loader(url);
+  if (Array.isArray(descriptor)) {
+    referenceDescriptorCache.set(cacheKey, descriptor);
+  }
+  return descriptor;
+}
+
+function createDescriptorTasks(blobs) {
+  return {
+    v3: loginV3FromBlobs(blobs),
+    v2: loginV2FromBlobs(blobs),
+    v1: loginV1FromBlobs(blobs),
+  };
+}
+
+async function resolveDescriptor(descriptors, slot) {
+  if (!descriptors || !descriptors[slot]) return null;
+  try {
+    return await descriptors[slot];
+  } catch (error) {
+    console.warn(`[FACE] Descriptor ${slot} falló:`, error?.message || error);
+    return null;
+  }
+}
+
+function runStrategy(label, fn) {
+  return (async () => {
+    const started = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    const result = await fn();
+    const finished = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    const duration = ((finished - started) / 1000).toFixed(2);
+    if (result?.ok) {
+      console.info(`[FACE] ${label} OK en ${duration}s`);
+      return { ...result, via: label };
+    }
+    if (result?.timeout) {
+      console.warn(`[FACE] ${label} agotó tiempo en ${duration}s`);
+      throw { timeout: true, via: label };
+    }
+    console.info(`[FACE] ${label} sin coincidencia (${duration}s)`);
+    throw { ok: false, via: label };
+  })();
+}
+
+function firstResolved(promises) {
+  return new Promise((resolve, reject) => {
+    if (!promises?.length) {
+      reject(typeof AggregateError === "function" ? new AggregateError([], "All promises were rejected") : []);
+      return;
+    }
+    const errors = [];
+    let pending = promises.length;
+    promises.forEach((p, index) => {
+      Promise.resolve(p)
+        .then((value) => {
+          resolve(value);
+        })
+        .catch((error) => {
+          errors[index] = error;
+          pending -= 1;
+          if (pending === 0) {
+            if (typeof AggregateError === "function") {
+              reject(new AggregateError(errors, "All promises were rejected"));
+            } else {
+              reject(errors);
+            }
+          }
+        });
+    });
+  });
+}
+
+async function runFaceValidation(usuario, descriptors, blobs) {
+  const timerLabel = "Validación facial total";
+  if (typeof console !== "undefined" && typeof console.time === "function") {
+    console.time(timerLabel);
+  }
+  try {
+    const strategies = [
+      runStrategy("V3 directo", () => verifyWithV3(usuario, descriptors, blobs)),
+      runStrategy("V1 directo", () => verifyWithV1(usuario, descriptors, blobs)),
+      runStrategy("Avanzado V3/V2", () => verifyWithAdvanced(usuario, descriptors, blobs)),
+    ];
+    const raced = raceTimeout(firstResolved(strategies), FACE_VALIDATION_MAX_MS);
+    const outcome = await raced;
+    if (outcome === "__TIMEOUT__") {
+      console.warn("[FACE] Validación facial superó el tiempo máximo configurado.");
+      return { timeout: true };
+    }
+    if (outcome?.via) {
+      console.info(`[FACE] Validación resuelta por ${outcome.via}`);
+    }
+    return outcome;
+  } catch (error) {
+    if (error === "__TIMEOUT__") {
+      return { timeout: true };
+    }
+    if (error instanceof AggregateError || Array.isArray(error)) {
+      const entries = Array.isArray(error) ? error : error.errors;
+      const hasTimeout = entries?.some((entry) => entry?.timeout);
+      if (hasTimeout) return { timeout: true };
+    }
+    return { ok: false };
+  } finally {
+    if (typeof console !== "undefined" && typeof console.timeEnd === "function") {
+      console.timeEnd(timerLabel);
+    }
+  }
+}
+
+async function verifyWithV3(usuario, descriptors, blobs) {
+  const loginVec = await resolveDescriptor(descriptors, "v3");
   if (!Array.isArray(loginVec)) return { ok: false };
 
-  const stored = parseVec(usuario.face_descriptor_v3);
+  const stored = getStoredDescriptor(usuario, "v3");
   if (Array.isArray(stored) && stored.length === loginVec.length) {
     const similarity = onnxCosineSim(loginVec, stored);
     if (similarity >= V3_COS_MIN) {
-      queueHydration(usuario, blobs, { ensureV2: !parseVec(usuario.face_descriptor_v2) });
+      queueHydration(usuario, blobs, descriptors, { ensureV2: !getStoredDescriptor(usuario, "v2") });
       return { ok: true, message: `Rostro validado (V3 · sim ${similarity.toFixed(3)})` };
     }
   }
 
   if (usuario.foto_url) {
     try {
-      const ref = await onnxDescriptorFromUrl(usuario.foto_url, 1400);
+      const ref = await getDescriptorFromUrlCached(usuario.foto_url, "v3", (url) =>
+        onnxDescriptorFromUrl(url, 1400)
+      );
       if (Array.isArray(ref) && ref.length === loginVec.length) {
         const similarity = onnxCosineSim(loginVec, ref);
         if (similarity >= V3_COS_MIN) {
           await updateFaceDescriptorV3(usuario.id, ref);
           usuario.face_descriptor_v3 = ref;
-          queueHydration(usuario, blobs, { ensureV2: !parseVec(usuario.face_descriptor_v2) });
+          referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v3"), ref);
+          queueHydration(usuario, blobs, descriptors, { ensureV2: !getStoredDescriptor(usuario, "v2") });
           return { ok: true, message: `Rostro validado (V3 desde foto)` };
         }
       }
@@ -283,12 +435,12 @@ async function verifyWithV3(usuario, blobs) {
   return { ok: false };
 }
 
-async function verifyWithV1(usuario, blobs) {
+async function verifyWithV1(usuario, descriptors, blobs) {
   if (!usuario.face_descriptor) return { ok: false };
-  const loginVec = await loginV1FromBlobs(blobs);
+  const loginVec = await resolveDescriptor(descriptors, "v1");
   if (!Array.isArray(loginVec)) return { ok: false };
 
-  const stored = parseVec(usuario.face_descriptor);
+  const stored = getStoredDescriptor(usuario, "v1");
   if (!Array.isArray(stored) || stored.length !== loginVec.length) return { ok: false };
 
   const distance = euclideanDistanceV1(loginVec, stored);
@@ -296,9 +448,9 @@ async function verifyWithV1(usuario, blobs) {
   const threshold = Number.isFinite(usuario.face_threshold) ? Number(usuario.face_threshold) : V1_L2_DEFAULT;
 
   if (distance < threshold && cosine >= V1_COS_MIN) {
-    queueHydration(usuario, blobs, {
-      ensureV2: !parseVec(usuario.face_descriptor_v2),
-      ensureV3: !parseVec(usuario.face_descriptor_v3),
+    queueHydration(usuario, blobs, descriptors, {
+      ensureV2: !getStoredDescriptor(usuario, "v2"),
+      ensureV3: !getStoredDescriptor(usuario, "v3"),
     });
     return {
       ok: true,
@@ -309,95 +461,69 @@ async function verifyWithV1(usuario, blobs) {
   return { ok: false };
 }
 
-async function verifyWithAdvanced(usuario, blobs) {
-  const attempt = async () => {
-    const [descV3, descV2] = await Promise.all([loginV3FromBlobs(blobs), loginV2FromBlobs(blobs)]);
-    const storedV3 = parseVec(usuario.face_descriptor_v3);
-    const storedV2 = parseVec(usuario.face_descriptor_v2);
+async function verifyWithAdvanced(usuario, descriptors, blobs) {
+  const [descV3, descV2] = await Promise.all([
+    resolveDescriptor(descriptors, "v3"),
+    resolveDescriptor(descriptors, "v2"),
+  ]);
+  const storedV3 = getStoredDescriptor(usuario, "v3");
+  const storedV2 = getStoredDescriptor(usuario, "v2");
 
-    if (Array.isArray(descV3) && Array.isArray(storedV3) && storedV3.length === descV3.length) {
-      const similarity = onnxCosineSim(descV3, storedV3);
-      if (similarity >= V3_COS_MIN) {
-        return {
-          ok: true,
-          message: `Rostro validado (V3)`,
-          ensureV2: !Array.isArray(storedV2),
-        };
-      }
+  if (Array.isArray(descV3) && Array.isArray(storedV3) && storedV3.length === descV3.length) {
+    const similarity = onnxCosineSim(descV3, storedV3);
+    if (similarity >= V3_COS_MIN) {
+      queueHydration(usuario, blobs, descriptors, { ensureV2: !Array.isArray(storedV2) });
+      return { ok: true, message: "Rostro validado (V3)" };
     }
-
-    if (Array.isArray(descV2) && Array.isArray(storedV2) && storedV2.length === descV2.length) {
-      const distance = faceApiDistance(descV2, storedV2);
-      if (distance < V2_L2_MAX) {
-        return {
-          ok: true,
-          message: `Rostro validado (V2)`,
-          ensureV3: !Array.isArray(storedV3),
-        };
-      }
-    }
-
-    if (usuario.foto_url) {
-      if (!Array.isArray(storedV3) && Array.isArray(descV3)) {
-        try {
-          const refV3 = await onnxDescriptorFromUrl(usuario.foto_url, 1400);
-          if (Array.isArray(refV3) && refV3.length === descV3.length) {
-            const similarity = onnxCosineSim(descV3, refV3);
-            if (similarity >= V3_COS_MIN) {
-              return {
-                ok: true,
-                message: `Rostro validado (V3 desde foto)`,
-                updateV3: refV3,
-                ensureV2: !Array.isArray(storedV2),
-              };
-            }
-          }
-        } catch (error) {
-          console.warn("V3 foto_url en verificación avanzada falló:", error?.message || error);
-        }
-      }
-      if (!Array.isArray(storedV2) && Array.isArray(descV2)) {
-        try {
-          const refV2 = await faceApiDescriptorFromUrl(usuario.foto_url, 1400);
-          if (Array.isArray(refV2) && refV2.length === descV2.length) {
-            const distance = faceApiDistance(descV2, refV2);
-            if (distance < V2_L2_MAX) {
-              return {
-                ok: true,
-                message: `Rostro validado (V2 desde foto)`,
-                updateV2: refV2,
-                ensureV3: !Array.isArray(storedV3),
-              };
-            }
-          }
-        } catch (error) {
-          console.warn("V2 foto_url en verificación avanzada falló:", error?.message || error);
-        }
-      }
-    }
-
-    return { ok: false };
-  };
-
-  const result = await raceTimeout(attempt(), ADV_MAX_MS);
-  if (result === "__TIMEOUT__") {
-    return { ok: false, timeout: true };
   }
 
-  if (result.ok) {
-    if (result.updateV3) {
-      await updateFaceDescriptorV3(usuario.id, result.updateV3);
-      usuario.face_descriptor_v3 = result.updateV3;
+  if (Array.isArray(descV2) && Array.isArray(storedV2) && storedV2.length === descV2.length) {
+    const distance = faceApiDistance(descV2, storedV2);
+    if (distance < V2_L2_MAX) {
+      queueHydration(usuario, blobs, descriptors, { ensureV3: !Array.isArray(storedV3) });
+      return { ok: true, message: "Rostro validado (V2)" };
     }
-    if (result.updateV2) {
-      await updateFaceDescriptorV2(usuario.id, result.updateV2);
-      usuario.face_descriptor_v2 = result.updateV2;
+  }
+
+  if (usuario.foto_url) {
+    if (!Array.isArray(storedV3) && Array.isArray(descV3)) {
+      try {
+        const refV3 = await getDescriptorFromUrlCached(usuario.foto_url, "v3", (url) =>
+          onnxDescriptorFromUrl(url, 1400)
+        );
+        if (Array.isArray(refV3) && refV3.length === descV3.length) {
+          const similarity = onnxCosineSim(descV3, refV3);
+          if (similarity >= V3_COS_MIN) {
+            usuario.face_descriptor_v3 = refV3;
+            referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v3"), refV3);
+            await updateFaceDescriptorV3(usuario.id, refV3);
+            queueHydration(usuario, blobs, descriptors, { ensureV2: !Array.isArray(storedV2) });
+            return { ok: true, message: "Rostro validado (V3 desde foto)" };
+          }
+        }
+      } catch (error) {
+        console.warn("V3 foto_url en verificación avanzada falló:", error?.message || error);
+      }
     }
-    queueHydration(usuario, blobs, {
-      ensureV2: Boolean(result.ensureV2),
-      ensureV3: Boolean(result.ensureV3),
-    });
-    return { ok: true, message: result.message };
+    if (!Array.isArray(storedV2) && Array.isArray(descV2)) {
+      try {
+        const refV2 = await getDescriptorFromUrlCached(usuario.foto_url, "v2", (url) =>
+          faceApiDescriptorFromUrl(url, 1400)
+        );
+        if (Array.isArray(refV2) && refV2.length === descV2.length) {
+          const distance = faceApiDistance(descV2, refV2);
+          if (distance < V2_L2_MAX) {
+            usuario.face_descriptor_v2 = refV2;
+            referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v2"), refV2);
+            await updateFaceDescriptorV2(usuario.id, refV2);
+            queueHydration(usuario, blobs, descriptors, { ensureV3: !Array.isArray(storedV3) });
+            return { ok: true, message: "Rostro validado (V2 desde foto)" };
+          }
+        }
+      } catch (error) {
+        console.warn("V2 foto_url en verificación avanzada falló:", error?.message || error);
+      }
+    }
   }
 
   return { ok: false };
@@ -461,7 +587,7 @@ async function handleFaceValidation() {
       return;
     }
 
-    showStatus("Procesando rostro...", "info");
+    showStatus("Procesando rostro...", "info", { loading: true });
     await processFaceLogin(dni, blobs, modelsPromise);
   } catch (error) {
     const code = error?.code || error?.message;
@@ -515,37 +641,23 @@ async function processFaceLogin(dni, blobs, modelsPromise) {
 
   state.usuario = usuario;
 
-  const viaV3 = await verifyWithV3(usuario, blobs);
-  if (viaV3.ok) {
-    doAutoLoginAfterFace(usuario, viaV3.message);
-    return;
-  }
+  const descriptors = createDescriptorTasks(blobs);
+  const validationOutcome = await runFaceValidation(usuario, descriptors, blobs);
 
-  const viaV1 = await verifyWithV1(usuario, blobs);
-  if (viaV1.ok) {
-    doAutoLoginAfterFace(usuario, viaV1.message);
-    return;
-  }
-
-  const viaAdvanced = await verifyWithAdvanced(usuario, blobs);
-  if (viaAdvanced.timeout) {
-    state.rostroValidado = false;
-    state.rostroFallido = true;
-    togglePinBlock(true);
-    showStatus("La verificación tomó demasiado tiempo. Usa tu PIN o intenta otra captura.", "warn");
-    focusPin();
-    return;
-  }
-
-  if (viaAdvanced.ok) {
-    doAutoLoginAfterFace(usuario, viaAdvanced.message);
+  if (validationOutcome?.ok) {
+    doAutoLoginAfterFace(usuario, validationOutcome.message);
     return;
   }
 
   state.rostroValidado = false;
   state.rostroFallido = true;
   togglePinBlock(true);
-  showStatus("No pudimos validar tu rostro. Usa tu PIN o intenta nuevamente.", "error");
+
+  if (validationOutcome?.timeout) {
+    showStatus("⏳ Validación facial demorada, intente con PIN.", "warn");
+  } else {
+    showStatus("No pudimos validar tu rostro. Usa tu PIN o intenta nuevamente.", "error");
+  }
   focusPin();
 }
 

@@ -44,8 +44,15 @@ function withTimeout(promiseOrVal, ms, label = "operación") {
   });
 }
 
-function imgFromBlob(blob) {
-  return new Promise((resolve, reject) => {
+async function imgFromBlob(blob) {
+  if (typeof createImageBitmap === "function") {
+    try {
+      return await createImageBitmap(blob);
+    } catch (error) {
+      console.warn("[FaceEmbed] createImageBitmap falló, usando Image()", error?.message || error);
+    }
+  }
+  return await new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
     const img = new Image();
     img.onload = () => {
@@ -76,6 +83,11 @@ function canvasFromImage(img) {
   c.width = w;
   c.height = h;
   c.getContext("2d").drawImage(img, 0, 0, w, h);
+  if (typeof img.close === "function") {
+    try {
+      img.close();
+    } catch (_) {}
+  }
   return c;
 }
 
