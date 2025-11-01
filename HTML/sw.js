@@ -2,7 +2,7 @@
 // El Service Worker ahora solo gestiona cache y actualización.
 
 // [UI UPDATE 2025-10] Version bump to force SW update
-const APP_VERSION = "tpp-v1.0.23";
+const APP_VERSION = "CAS-V1.0.24";
 const BUILD_TS = Date.now();
 const PRECACHE = `precache-${APP_VERSION}-${BUILD_TS}`;
 const RUNTIME = `runtime-${APP_VERSION}-${BUILD_TS}`;
