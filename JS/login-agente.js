@@ -31,9 +31,11 @@ const PER_FRAME_V3_MS = IS_MOBILE ? 1800 : 1200;
 const PER_FRAME_V2_MS = IS_MOBILE ? 1800 : 1200;
 const AUTOCAPTURE_STABLE_HITS = IS_MOBILE ? 3 : 4;
 const AUTOCAPTURE_TICK_MS = 700;
+const FACE_VALIDATION_MAX_MS = 5000;
 const WELCOME_DELAY_MS = 1800;
 
 const usuarioCache = new Map();
+const referenceDescriptorCache = new Map();
 let modelsLoadingPromise = null;
 
 const state = {
