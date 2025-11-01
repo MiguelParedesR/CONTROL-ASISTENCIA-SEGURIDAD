@@ -21,15 +21,20 @@
       </button>
       <h1 class="login-title">Inicio de Sesión</h1>
       <div id="statusMessage" class="status-banner" aria-live="polite" role="status"></div>
-      <div class="field">
+      <div class="input-inline" id="credentialBlock">
         <input type="text" id="dni" maxlength="8" inputmode="numeric" autocomplete="off" placeholder="Ingrese su DNI" />
+        <button type="button" id="btnFaceValidate" class="face-button" aria-label="Validar rostro" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M7 2h-.75A2.25 2.25 0 0 0 4 4.25V6M17 2h.75A2.25 2.25 0 0 1 20 4.25V6M7 22h-.75A2.25 2.25 0 0 1 4 19.75V18M17 22h.75A2.25 2.25 0 0 0 20 19.75V18"
+              fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            <path
+              d="M12 7.25a4.25 4.25 0 0 0-4.245 4.245 4.25 4.25 0 0 0 8.49 0A4.25 4.25 0 0 0 12 7.25Zm-2.07 6.81c.81.69 1.61 1.07 2.07 1.07.46 0 1.26-.38 2.07-1.07"
+              fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
       </div>
       <p id="modelStatus" class="model-status" role="status">Cargando reconocimiento facial...</p>
-      <button type="button" id="btnValidar" class="btn-primary" disabled>Validar Rostro</button>
-      <div id="pin-block" class="pin-block" aria-hidden="true">
-        <input type="password" id="pin" maxlength="4" inputmode="numeric" autocomplete="one-time-code"
-          placeholder="PIN (solo si el rostro falla)" />
-      </div>
       <div class="bottom-links">
         <span class="registro-link">¿Nuevo aquí? <a href="registro.html">Registrar nuevo agente</a></span>
       </div>

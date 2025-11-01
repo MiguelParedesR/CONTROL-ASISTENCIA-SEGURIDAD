@@ -11,6 +11,9 @@
   --success-text: #0f5132;
   --error-bg: #fce8e6;
   --error-text: #b91c1c;
+  --face-disabled: #9ca3af;
+  --face-active: #00aeef;
+  --face-error: #f44336;
   --radius-lg: 18px;
   --radius-md: 12px;
   --shadow-main: 0 24px 48px rgba(15, 23, 42, 0.12);
@@ -170,34 +173,47 @@ body {
   }
 }
 
-.field {
-  display: grid;
-}
-
-input {
+.input-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
   width: 100%;
-  padding: 0.95rem 1.05rem;
+  background: #fdfdff;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-color);
-  font-size: 1rem;
-  font-weight: 500;
-  background: #fdfdff;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  padding: 0.35rem 0.4rem 0.35rem 0.6rem;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
-input::placeholder {
+.input-inline.is-pin {
+  border-color: rgba(244, 67, 54, 0.45);
+  box-shadow: 0 0 0 4px rgba(244, 67, 54, 0.08);
+}
+
+.input-inline:focus-within {
+  border-color: rgba(37, 99, 235, 0.95);
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
+}
+
+.input-inline input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  font-size: 1rem;
+  font-weight: 500;
+  padding: 0.85rem 0.65rem 0.85rem 0;
+}
+
+.input-inline input::placeholder {
   color: var(--muted-color);
   font-weight: 400;
 }
 
-input:focus {
+.input-inline input:focus {
   outline: none;
-  border-color: rgba(37, 99, 235, 0.95);
-  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.18);
 }
 
-input:disabled {
-  background: #f3f4f6;
+.input-inline input:disabled {
   color: #9ca3af;
 }
 
@@ -207,62 +223,78 @@ input:disabled {
   color: var(--muted-color);
 }
 
-.btn-primary,
-.btn-secondary {
-  border-radius: var(--radius-md);
+.face-button {
+  width: 52px;
+  height: 52px;
+  min-width: 52px;
+  border-radius: 16px;
   border: none;
-  padding: 0.95rem 1.25rem;
-  font-size: 1rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease;
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-  color: #ffffff;
-  box-shadow: 0 18px 30px rgba(37, 99, 235, 0.22);
-}
-
-.btn-primary:disabled {
-  background: linear-gradient(135deg, #94a3b8, #64748b);
-  cursor: not-allowed;
-  box-shadow: none;
-  opacity: 0.7;
-}
-
-.btn-primary:not(:disabled):hover,
-.btn-secondary:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 16px 26px rgba(15, 23, 42, 0.18);
-}
-
-.btn-primary:not(:disabled):active,
-.btn-secondary:active {
-  transform: translateY(0);
-  box-shadow: var(--shadow-soft);
-}
-
-.btn-secondary {
-  background: #111827;
-  color: #ffffff;
-}
-
-.pin-block {
+  background: rgba(156, 163, 175, 0.18);
+  color: var(--face-disabled);
   display: grid;
-  gap: 0.75rem;
-  max-height: 0;
-  opacity: 0;
-  transform: translateY(-14px);
-  pointer-events: none;
-  transition: max-height var(--transition), opacity var(--transition), transform var(--transition);
+  place-items: center;
+  cursor: not-allowed;
+  transition: background 0.3s ease, color 0.3s ease, transform 0.25s ease;
+  position: relative;
 }
 
-.pin-block.is-visible {
-  max-height: 220px;
-  opacity: 1;
+.face-button svg {
+  width: 26px;
+  height: 26px;
+  transition: transform 0.4s ease;
+}
+
+.face-button:not(:disabled) {
+  cursor: pointer;
+  background: linear-gradient(135deg, rgba(0, 174, 239, 0.15), rgba(37, 99, 235, 0.25));
+  color: var(--face-active);
+}
+
+.face-button:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 24px rgba(0, 174, 239, 0.18);
+}
+
+.face-button:not(:disabled):active {
   transform: translateY(0);
-  pointer-events: auto;
+  box-shadow: 0 6px 14px rgba(0, 174, 239, 0.16);
+}
+
+.face-button.is-ready {
+  background: linear-gradient(135deg, rgba(0, 174, 239, 0.22), rgba(37, 99, 235, 0.32));
+  color: var(--face-active);
+  cursor: pointer;
+}
+
+.face-button.is-error {
+  background: rgba(244, 67, 54, 0.12);
+  color: var(--face-error);
+  cursor: pointer;
+}
+
+.face-button.is-processing {
+  background: linear-gradient(135deg, rgba(0, 174, 239, 0.35), rgba(37, 99, 235, 0.45));
+  color: #fff;
+  cursor: progress;
+}
+
+.face-button.is-processing svg {
+  animation: face-spin 0.9s linear infinite;
+}
+
+.face-button.is-disabled {
+  cursor: not-allowed;
+  background: rgba(156, 163, 175, 0.12);
+  color: var(--face-disabled);
+}
+
+@keyframes face-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
 .bottom-links {
@@ -393,12 +425,15 @@ input:disabled {
     font-size: 1.5rem;
   }
 
-  .btn-primary,
-  .btn-secondary {
-    width: 100%;
-  }
-
   input {
     font-size: 0.98rem;
+  }
+  .input-inline {
+    padding: 0.3rem 0.35rem 0.3rem 0.5rem;
+  }
+  .face-button {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
   }
 }

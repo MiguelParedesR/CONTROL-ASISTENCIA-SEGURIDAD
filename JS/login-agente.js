@@ -51,13 +51,15 @@ const state = {
   pinModalOpen: false,
   pinCheckInFlight: false,
   redirecting: false,
+  credentialMode: "dni",
+  cachedDni: "",
+  faceButtonState: "disabled",
 };
 
 const dom = {
-  dni: null,
-  pin: null,
-  btnValidar: null,
-  pinBlock: null,
+  credentialInput: null,
+  faceButton: null,
+  credentialBlock: null,
   status: null,
   modelStatus: null,
   backButton: null,
@@ -68,25 +70,23 @@ const STATUS_CLASSES = ["status-success", "status-error", "status-warn"];
 document.addEventListener("DOMContentLoaded", init);
 
 function init() {
-  dom.dni = document.getElementById("dni");
-  dom.pin = document.getElementById("pin");
-  dom.btnValidar = document.getElementById("btnValidar");
-  dom.pinBlock = document.getElementById("pin-block");
+  dom.credentialInput = document.getElementById("dni");
+  dom.faceButton = document.getElementById("btnFaceValidate");
+  dom.credentialBlock = document.getElementById("credentialBlock");
   dom.status = document.getElementById("statusMessage");
   dom.modelStatus = document.getElementById("modelStatus");
   dom.backButton = document.getElementById("backButton");
 
-  togglePinBlock(false);
   showStatus("Ingrese su DNI y valide su rostro.", "info");
-  if (dom.btnValidar) dom.btnValidar.disabled = true;
+  setCredentialMode("dni", { clear: true });
+  setFaceButtonState("disabled");
 
   dom.backButton?.addEventListener("click", () => {
     window.location.href = "login.html";
   });
 
-  dom.dni?.addEventListener("input", handleDniInput);
-  dom.pin?.addEventListener("input", handlePinInput);
-  dom.btnValidar?.addEventListener("click", handleFaceValidation);
+  dom.credentialInput?.addEventListener("input", handleCredentialInput);
+  dom.faceButton?.addEventListener("click", handleFaceButtonClick);
 
   preloadModels();
 }
@@ -108,16 +108,67 @@ function setModelStatus(message) {
   }
 }
 
-function togglePinBlock(visible) {
-  if (!dom.pinBlock) return;
-  dom.pinBlock.classList.toggle("is-visible", visible);
-  dom.pinBlock.setAttribute("aria-hidden", visible ? "false" : "true");
-  if (!visible && dom.pin) dom.pin.value = "";
+function setFaceButtonState(nextState) {
+  if (!dom.faceButton) return;
+  state.faceButtonState = nextState;
+  dom.faceButton.classList.remove("is-ready", "is-processing", "is-error", "is-disabled");
+  switch (nextState) {
+    case "ready":
+      dom.faceButton.disabled = false;
+      dom.faceButton.classList.add("is-ready");
+      break;
+    case "processing":
+      dom.faceButton.disabled = true;
+      dom.faceButton.classList.add("is-processing");
+      break;
+    case "error":
+      dom.faceButton.disabled = false;
+      dom.faceButton.classList.add("is-error");
+      break;
+    default:
+      dom.faceButton.disabled = true;
+      dom.faceButton.classList.add("is-disabled");
+      break;
+  }
 }
 
-function focusPin() {
-  if (!dom.pin) return;
-  setTimeout(() => dom.pin.focus(), 60);
+function setCredentialMode(mode, { restore = false, clear = false } = {}) {
+  if (!dom.credentialInput) return;
+  if (mode === state.credentialMode && !restore && !clear) return;
+
+  if (mode === "pin") {
+    state.cachedDni = dom.credentialInput.value || state.cachedDni || "";
+    dom.credentialInput.type = "password";
+    dom.credentialInput.placeholder = "Ingrese su PIN";
+    dom.credentialInput.maxLength = 4;
+    dom.credentialInput.setAttribute("inputmode", "numeric");
+    dom.credentialInput.setAttribute("autocomplete", "one-time-code");
+    dom.credentialInput.value = "";
+    dom.credentialInput.dataset.mode = "pin";
+    dom.credentialBlock?.classList.add("is-pin");
+    state.credentialMode = "pin";
+  } else {
+    dom.credentialInput.type = "text";
+    dom.credentialInput.placeholder = "Ingrese su DNI";
+    dom.credentialInput.maxLength = 8;
+    dom.credentialInput.setAttribute("inputmode", "numeric");
+    dom.credentialInput.setAttribute("autocomplete", "off");
+    dom.credentialInput.dataset.mode = "dni";
+    dom.credentialBlock?.classList.remove("is-pin");
+    if (restore) {
+      dom.credentialInput.value = state.cachedDni || "";
+    } else if (clear) {
+      dom.credentialInput.value = "";
+      state.cachedDni = "";
+    }
+    state.credentialMode = "dni";
+  }
+  handleCredentialInput(null, { silent: true, skipValidation: true });
+}
+
+function focusCredential() {
+  if (!dom.credentialInput) return;
+  setTimeout(() => dom.credentialInput.focus(), 60);
 }
 
 function raceTimeout(promise, ms) {
@@ -528,53 +579,92 @@ async function verifyWithAdvanced(usuario, descriptors, blobs) {
 
   return { ok: false };
 }
-function handleDniInput(event) {
-  const value = event.target.value;
-  const cleaned = value.replace(/\D/g, "").slice(0, 8);
-  if (value !== cleaned) event.target.value = cleaned;
+function handleCredentialInput(event, options = {}) {
+  if (!dom.credentialInput) return;
+  const target = event?.target || dom.credentialInput;
+  if (state.credentialMode === "pin") {
+    const cleaned = target.value.replace(/\D/g, "").slice(0, 4);
+    if (target.value !== cleaned) target.value = cleaned;
+    if (!options.silent && !cleaned.length) {
+      showStatus("Ingrese su PIN.", "info");
+    }
+    if (cleaned.length === 4 && !options.skipValidation) {
+      handlePinValidation();
+    }
+    return;
+  }
 
+  const cleaned = target.value.replace(/\D/g, "").slice(0, 8);
+  if (target.value !== cleaned) target.value = cleaned;
+
+  state.cachedDni = cleaned;
   state.rostroValidado = false;
   state.rostroFallido = false;
   state.usuario = null;
   state.pinCheckInFlight = false;
-  state.redirecting = false;
-  togglePinBlock(false);
-  if (dom.btnValidar) dom.btnValidar.disabled = cleaned.length !== 8;
 
-  if (!cleaned.length) {
-    showStatus("Ingrese su DNI.", "info");
-  } else if (cleaned.length < 8) {
-    showStatus("DNI incompleto. Debe tener 8 dígitos.", "warn");
-  } else {
-    showStatus("Presione Validar Rostro para continuar.", "info");
+  if (!options.silent) {
+    if (!cleaned.length) {
+      showStatus("Ingrese su DNI.", "info");
+    } else if (cleaned.length < 8) {
+      showStatus("DNI incompleto. Debe tener 8 dígitos.", "warn");
+    } else {
+      showStatus("Presione el ícono para validar su rostro.", "info");
+    }
   }
+
+  setFaceButtonState(cleaned.length === 8 ? "ready" : "disabled");
 }
 
-function handlePinInput() {
-  if (!dom.pin) return;
-  const value = dom.pin.value;
-  const cleaned = value.replace(/\D/g, "").slice(0, 4);
-  if (value !== cleaned) dom.pin.value = cleaned;
-  if (cleaned.length === 4) {
-    handlePinValidation();
+function handleFaceButtonClick() {
+  if (!dom.faceButton || !dom.credentialInput) return;
+  if (state.faceButtonState === "disabled" || state.faceButtonState === "processing") return;
+
+  if (state.credentialMode === "pin" && state.faceButtonState === "error") {
+    setCredentialMode("dni", { restore: true });
+    handleCredentialInput(null, { silent: true });
+    if (/^\d{8}$/.test(dom.credentialInput.value.trim())) {
+      handleFaceValidation();
+    } else {
+      setFaceButtonState("disabled");
+      showStatus("Ingrese su DNI.", "info");
+      focusCredential();
+    }
+    return;
+  }
+
+  if (state.credentialMode === "dni") {
+    if (/^\d{8}$/.test(dom.credentialInput.value.trim())) {
+      handleFaceValidation();
+    } else {
+      showStatus("DNI inválido.", "error");
+      setFaceButtonState("disabled");
+      focusCredential();
+    }
   }
 }
 
 async function handleFaceValidation() {
-  if (!dom.dni || !dom.btnValidar) return;
-  const dni = dom.dni.value.trim();
+  if (!dom.credentialInput) return;
+
+  if (state.credentialMode !== "dni") {
+    setCredentialMode("dni", { restore: true });
+  }
+
+  const dni = dom.credentialInput.value.trim();
   if (!/^\d{8}$/.test(dni)) {
     showStatus("DNI inválido.", "error");
-    dom.dni.focus();
+    setFaceButtonState("disabled");
+    focusCredential();
     return;
   }
 
-  dom.btnValidar.disabled = true;
+  setFaceButtonState("processing");
 
   try {
     const modelsPromise = ensureModelsReady();
     if (!state.modelsReady) {
-      showStatus("⏳ Cargando reconocimiento facial...", "info");
+      showStatus("⏳ Cargando reconocimiento facial...", "info", { loading: true });
     } else if (!state.hasFacialEngines) {
       showStatus("No se pudo cargar el motor facial. Puedes intentarlo o usar tu PIN.", "warn");
     } else {
@@ -602,7 +692,10 @@ async function handleFaceValidation() {
       showStatus("Ocurrió un problema con la cámara. Vuelve a intentarlo.", "error");
     }
   } finally {
-    dom.btnValidar.disabled = false;
+    if (state.credentialMode === "dni" && !state.redirecting) {
+      const hasValidDni = /^\d{8}$/.test(dom.credentialInput.value.trim());
+      setFaceButtonState(hasValidDni ? "ready" : "disabled");
+    }
   }
 }
 
@@ -616,16 +709,20 @@ async function processFaceLogin(dni, blobs, modelsPromise) {
   } catch (error) {
     console.error("Error consultando Supabase:", error?.cause || error);
     showStatus("El servicio de autenticación no respondió. Intenta nuevamente.", "error");
-    togglePinBlock(false);
+    setCredentialMode("dni", { restore: true });
+    const hasValidDni = /^\d{8}$/.test(dom.credentialInput.value.trim());
+    setFaceButtonState(hasValidDni ? "ready" : "disabled");
+    focusCredential();
     return;
   }
 
   if (!modelsReady) {
     state.rostroValidado = false;
     state.rostroFallido = true;
-    togglePinBlock(true);
+    setCredentialMode("pin");
+    setFaceButtonState("error");
     showStatus("No se pudieron inicializar los modelos. Usa tu PIN o intenta nuevamente.", "warn");
-    focusPin();
+    focusCredential();
     return;
   }
 
@@ -633,9 +730,10 @@ async function processFaceLogin(dni, blobs, modelsPromise) {
     state.usuario = null;
     state.rostroValidado = false;
     state.rostroFallido = true;
-    togglePinBlock(true);
+    setCredentialMode("pin");
+    setFaceButtonState("error");
     showStatus("DNI no registrado. Puedes reintentar o usar tu PIN.", "error");
-    focusPin();
+    focusCredential();
     return;
   }
 
@@ -651,26 +749,28 @@ async function processFaceLogin(dni, blobs, modelsPromise) {
 
   state.rostroValidado = false;
   state.rostroFallido = true;
-  togglePinBlock(true);
-
+  setCredentialMode("pin");
+  setFaceButtonState("error");
   if (validationOutcome?.timeout) {
     showStatus("⏳ Validación facial demorada, intente con PIN.", "warn");
   } else {
     showStatus("No pudimos validar tu rostro. Usa tu PIN o intenta nuevamente.", "error");
   }
-  focusPin();
+  focusCredential();
 }
 
 async function handlePinValidation() {
-  if (!dom.dni || !dom.pin) return;
+  if (!dom.credentialInput) return;
   if (state.pinCheckInFlight || state.redirecting) return;
 
-  const dni = dom.dni.value.trim();
-  const pin = dom.pin.value.trim();
+  const pin = dom.credentialInput.value.trim();
+  const dni = (state.cachedDni || "").trim();
 
   if (!/^\d{8}$/.test(dni)) {
     showStatus("DNI inválido.", "error");
-    dom.dni.focus();
+    setCredentialMode("dni", { restore: true });
+    setFaceButtonState("disabled");
+    focusCredential();
     return;
   }
   if (!/^\d{4}$/.test(pin)) {
@@ -683,8 +783,8 @@ async function handlePinValidation() {
   if (pin !== dni.slice(-4)) {
     showStatus("PIN incorrecto.", "error");
     showPinIncorrectModal();
-    dom.pin.value = "";
-    focusPin();
+    dom.credentialInput.value = "";
+    focusCredential();
     return;
   }
 
@@ -693,7 +793,7 @@ async function handlePinValidation() {
     const usuario = state.usuario ?? (await fetchUsuario(dni));
     if (!usuario) {
       showStatus("DNI no registrado.", "error");
-      dom.pin.value = "";
+      dom.credentialInput.value = "";
       return;
     }
     state.usuario = usuario;
@@ -979,7 +1079,8 @@ function doAutoLoginAfterFace(usuario, statusMessage) {
   state.rostroFallido = false;
   state.pinCheckInFlight = false;
   state.redirecting = true;
-  togglePinBlock(false);
+  setCredentialMode("dni", { clear: true });
+  setFaceButtonState("disabled");
   showStatus(statusMessage || "Ingreso correcto. Redirigiendo...", "success");
   showWelcomeFirstName(usuario.nombre);
 
@@ -999,7 +1100,8 @@ function doAutoLoginAfterPin(usuario) {
   state.rostroFallido = false;
   state.pinCheckInFlight = false;
   state.redirecting = true;
-  togglePinBlock(false);
+  setCredentialMode("dni", { clear: true });
+  setFaceButtonState("disabled");
   showStatus("Acceso concedido. Redirigiendo...", "success");
   showWelcomeFirstName(usuario.nombre);
 
@@ -1121,14 +1223,14 @@ function showPinIncorrectModal() {
   button.addEventListener("click", () => {
     overlay.remove();
     state.pinModalOpen = false;
-    focusPin();
+    focusCredential();
   });
 
   overlay.addEventListener("click", (event) => {
     if (event.target === overlay) {
       overlay.remove();
       state.pinModalOpen = false;
-      focusPin();
+      focusCredential();
     }
   });
 
