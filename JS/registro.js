@@ -29,6 +29,9 @@ let dniCheckTimer = null;
 let faceDescriptorV1 = null; // double[] (pg array)
 let faceDescriptorV2 = null; // jsonb (array)
 let faceDescriptorV3 = null; // jsonb (array)
+let v3WarmupPromise = null; // FIX: consola - cachea warmup de ONNX
+let v3Ready = false;
+let v3WarnedUnavailable = false;
 
 // =================== SUPABASE ===================
 async function subirFotoYGetUrl(dni, blob) {
@@ -276,17 +279,47 @@ function openCameraModal() {
 // =================== PRECARGA ===================
 // ?? Posible retraso: revisar este proceso de carga.
 // Precargar modelos de rostro en DOMContentLoaded puede competir con recursos
-// del hilo principal. Considera diferir hasta interacción del usuario.
-const MODELS_READY = ensureFaceModels().catch((e) =>
-  console.error("Precarga modelos V1 fallÃ³:", e)
-);
+// del hilo principal. Considera diferir hasta interacciï¿½n del usuario.
+const MODELS_READY = ensureFaceModels().catch((e) => {
+  console.error("[V1] Precarga inicial fallo; se intentara bajo demanda.", e?.message || e); // FIX: consola - mensaje accionable
+  return false;
+});
+
+// FIX: consola - warmup ONNX con fallback silencioso
+function warmupOnnx(options = {}) {
+  if (v3WarmupPromise) return v3WarmupPromise;
+  const params = { ...options };
+  if (!Number.isFinite(params.loadTimeoutMs) || params.loadTimeoutMs > 2800) {
+    params.loadTimeoutMs = 2200;
+  }
+  v3WarmupPromise = ensureOnnxV3(params)
+    .then(() => {
+      v3Ready = true;
+      return true;
+    })
+    .catch((err) => {
+      v3Ready = false;
+      if (!v3WarnedUnavailable) {
+        console.warn(
+          "[V3] Modelos ONNX no disponibles; usando V1/V2.",
+          err?.message || err
+        );
+        v3WarnedUnavailable = true;
+      }
+      return false;
+    })
+    .finally(() => {
+      if (!v3Ready) v3WarmupPromise = null;
+    });
+  return v3WarmupPromise;
+}
 document.addEventListener("DOMContentLoaded", () => {
   // ?? Posible retraso: revisar este proceso de carga.
   // Cargar V2/V3 en paralelo al render puede causar jank en dispositivos lentos.
   ensureFaceApi({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" }).catch(
     () => {}
   );
-  ensureOnnxV3({ loadTimeoutMs: 2500 }).catch(() => {});
+  warmupOnnx({ loadTimeoutMs: 2200 }); // FIX: consola - warmup V3 controlado
 });
 
 // =================== REGISTRO ===================
@@ -380,8 +413,9 @@ document.addEventListener("DOMContentLoaded", () => {
       })();
       // V3
       const v3P = (async () => {
+        const ready = await warmupOnnx({ loadTimeoutMs: 2200 });
+        if (!ready) return null;
         try {
-          await ensureOnnxV3({ loadTimeoutMs: 2500 });
           const rs = await Promise.allSettled(
             blobs.map((b) => v3DescriptorFromBlob(b, TIMEOUTS.v3DetectMs))
           );
@@ -393,7 +427,10 @@ document.addEventListener("DOMContentLoaded", () => {
               ? vecs[0]
               : avgVectors(vecs)
             : null;
-        } catch {
+        } catch (err) {
+          if (typeof console.debug === "function") {
+            console.debug("[V3] Descriptor fallido:", err?.message || err); // FIX: consola - degradar error de descriptor V3
+          }
           return null;
         }
       })();

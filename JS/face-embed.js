@@ -44,6 +44,29 @@ function withTimeout(promiseOrVal, ms, label = "operación") {
   });
 }
 
+// FIX: consola - degradar warning interno W1101 de MediaPipe
+async function withMediapipeWarnSilenced(factory) {
+  const originalWarn = console.warn;
+  console.warn = (...args) => {
+    const first = args[0];
+    if (
+      typeof first === "string" &&
+      first.includes("FaceBlendshapesGraph acceleration to xnnpack")
+    ) {
+      if (typeof console.debug === "function") {
+        console.debug("[V1] Mediapipe:", ...args);
+      }
+      return;
+    }
+    originalWarn.apply(console, args);
+  };
+  try {
+    return await factory();
+  } finally {
+    console.warn = originalWarn;
+  }
+}
+
 async function imgFromBlob(blob) {
   if (typeof createImageBitmap === "function") {
     try {
@@ -133,16 +156,18 @@ export async function ensureFaceModels() {
     // 1) Intento LOCAL
     try {
       _fileset = await FilesetResolver.forVisionTasks(WASM_BASE_LOCAL);
-      _landmarker = await FaceLandmarker.createFromOptions(_fileset, {
-        baseOptions: { modelAssetPath: MODEL_PATH_LOCAL, delegate: "CPU" },
-        runningMode: "IMAGE",
-        numFaces: 1,
-        minFaceDetectionConfidence: 0.12,
-        minFacePresenceConfidence: 0.12,
-        minTrackingConfidence: 0.12,
-        outputFaceBlendshapes: false,
-        outputFacialTransformationMatrixes: false,
-      });
+      _landmarker = await withMediapipeWarnSilenced(() =>
+        FaceLandmarker.createFromOptions(_fileset, {
+          baseOptions: { modelAssetPath: MODEL_PATH_LOCAL, delegate: "CPU" },
+          runningMode: "IMAGE",
+          numFaces: 1,
+          minFaceDetectionConfidence: 0.12,
+          minFacePresenceConfidence: 0.12,
+          minTrackingConfidence: 0.12,
+          outputFaceBlendshapes: false,
+          outputFacialTransformationMatrixes: false,
+        })
+      );
       await warmupLandmarker();
       console.info("[V1] Usando modelos LOCAL");
       return true;
@@ -155,16 +180,18 @@ export async function ensureFaceModels() {
 
     // 2) Fallback CDN (WASM y .task oficial)
     _fileset = await FilesetResolver.forVisionTasks(WASM_BASE_CDN);
-    _landmarker = await FaceLandmarker.createFromOptions(_fileset, {
-      baseOptions: { modelAssetPath: MODEL_PATH_CDN, delegate: "CPU" },
-      runningMode: "IMAGE",
-      numFaces: 1,
-      minFaceDetectionConfidence: 0.12,
-      minFacePresenceConfidence: 0.12,
-      minTrackingConfidence: 0.12,
-      outputFaceBlendshapes: false,
-      outputFacialTransformationMatrixes: false,
-    });
+    _landmarker = await withMediapipeWarnSilenced(() =>
+      FaceLandmarker.createFromOptions(_fileset, {
+        baseOptions: { modelAssetPath: MODEL_PATH_CDN, delegate: "CPU" },
+        runningMode: "IMAGE",
+        numFaces: 1,
+        minFaceDetectionConfidence: 0.12,
+        minFacePresenceConfidence: 0.12,
+        minTrackingConfidence: 0.12,
+        outputFaceBlendshapes: false,
+        outputFacialTransformationMatrixes: false,
+      })
+    );
     await warmupLandmarker();
     console.info("[V1] Usando modelos CDN");
     return true;

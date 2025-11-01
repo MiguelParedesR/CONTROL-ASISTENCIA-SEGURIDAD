@@ -12,6 +12,7 @@ let _loading = null;
 let ort = null;
 let _sessDet = null; // UltraFace
 let _sessRec = null; // SFace
+let _ortLoading = null;
 
 function isMobile() {
   return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
@@ -37,7 +38,7 @@ const CFG_V3 = {
   acceptCosMin: 0.4,
 
   // Timeouts (más holgados en móvil)
-  loadTimeoutMs: isMobile() ? 7000 : 4500,
+  loadTimeoutMs: isMobile() ? 5200 : 2400, // FIX: consola - fallback más rápido a V2/V1
   detTimeoutMs: isMobile() ? 2800 : 1600,
   recTimeoutMs: isMobile() ? 2800 : 1600,
 };
@@ -53,6 +54,53 @@ const CDN_MODELS = {
     "https://cdn.jsdelivr.net/gh/Xenova/arcface-models@main/models/sface_2021dec.onnx",
   ],
 };
+
+const ORT_CDN_SRC =
+  "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.1/dist/ort.min.js";
+const _scriptLoads = new Map();
+const _authBlockedSources = new Set(); // FIX: consola - evita spam de warnings 401
+
+// FIX: consola - carga controlada de ORT (local primero, luego CDN) y cacheo de script
+function ensureTrailingSlash(path) {
+  if (!path) return "/";
+  return path.endsWith("/") ? path : `${path}/`;
+}
+
+async function loadScriptOnce(src, label) {
+  if (typeof document === "undefined") {
+    throw new Error("document no disponible para cargar scripts");
+  }
+  const cacheHit = _scriptLoads.get(src);
+  if (cacheHit) return cacheHit;
+  const loadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.async = true;
+    script.defer = true;
+    script.dataset.origin = label || "anon";
+    script.onload = () => resolve(true);
+    script.onerror = () => {
+      script.remove();
+      reject(new Error(`No se pudo cargar script ${src}`));
+    };
+    document.head.appendChild(script);
+  }).catch((err) => {
+    _scriptLoads.delete(src);
+    throw err;
+  });
+  _scriptLoads.set(src, loadPromise);
+  return loadPromise;
+}
+
+function friendlyUrl(url) {
+  try {
+    const parsed = new URL(url, window.location.href);
+    parsed.search = "";
+    return parsed.toString();
+  } catch (_) {
+    return url;
+  }
+}
 
 function withTimeout(p, ms, label = "operación") {
   return new Promise((res, rej) => {
@@ -135,22 +183,72 @@ async function loadImageFromUrl(url) {
 
 async function ensureOrt() {
   if (ort) return ort;
-  if (typeof window !== "undefined" && window.ort) {
-    ort = window.ort;
-  } else {
-    const mod = await import(
-      "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.1/dist/ort.min.js"
-    );
-    ort = mod?.ort || window.ort;
-  }
-  if (!ort) throw new Error("ORT no disponible");
+  if (_ortLoading) return _ortLoading;
 
-  // Tus .wasm están en /libs/onnx
-  if (ort?.env?.wasm) {
-    ort.env.wasm.wasmPaths = CFG_V3.baseUrl;
-    ort.env.wasm.numThreads = Math.min(4, navigator.hardwareConcurrency || 2);
-  }
-  return ort;
+  const wasmRoot = ensureTrailingSlash(CFG_V3.baseUrl);
+  _ortLoading = (async () => {
+    if (typeof window === "undefined") {
+      throw new Error("ORT requiere entorno navegador");
+    }
+
+    if (!window.ort) {
+      const localSrc = `${wasmRoot}ort.min.js`;
+      const sources = [
+        { src: localSrc, label: "[V3] ORT local" },
+        { src: ORT_CDN_SRC, label: "[V3] ORT CDN" },
+      ];
+      let lastErr = null;
+      for (const attempt of sources) {
+        try {
+          await loadScriptOnce(attempt.src, attempt.label);
+          if (window.ort) break;
+        } catch (err) {
+          lastErr = err;
+          console.warn(
+            `${attempt.label} no disponible:`,
+            err?.message || err
+          );
+        }
+      }
+      if (!window.ort) {
+        throw lastErr || new Error("No se pudo cargar onnxruntime-web");
+      }
+    }
+
+    ort = window.ort;
+    if (!ort) throw new Error("ORT no disponible");
+
+    // FIX: consola - asegurar rutas correctas y fallback seguro de hilos
+    if (ort?.env?.wasm) {
+      const wasmEnv = ort.env.wasm;
+      if (typeof wasmEnv.wasmPaths === "object") {
+        wasmEnv.wasmPaths.base = wasmRoot;
+      } else {
+        wasmEnv.wasmPaths = wasmRoot;
+      }
+      const hasIsolated =
+        typeof self !== "undefined" && self.crossOriginIsolated === true;
+      const hwThreads = Math.max(1, navigator.hardwareConcurrency || 1);
+      const preferredThreads = Math.min(2, hwThreads);
+      if (!hasIsolated && preferredThreads > 1) {
+        wasmEnv.numThreads = 1;
+        console.info(
+          "[V3] ORT sin crossOriginIsolated; numThreads reducido a 1."
+        );
+      } else {
+        wasmEnv.numThreads = preferredThreads;
+      }
+      if (typeof wasmEnv.proxy === "undefined") {
+        wasmEnv.proxy = true;
+      }
+    }
+
+    return ort;
+  })().finally(() => {
+    _ortLoading = null;
+  });
+
+  return _ortLoading;
 }
 
 function isSameOrigin(url) {
@@ -192,6 +290,7 @@ async function fetchModelBytes(url) {
   if (!url.includes("download=")) attempts.push(`${url}?download=1`);
   if (!url.includes("raw=")) attempts.push(`${url}?raw=1`);
 
+  let lastErr = null;
   for (const attempt of attempts) {
     try {
       const res = await fetch(attempt, {
@@ -203,16 +302,31 @@ async function fetchModelBytes(url) {
         return new Uint8Array(buf);
       }
       if (res.status === 401 || res.status === 403) {
-        console.warn(
-          `[V3] Autorización requerida en ${attempt}. Reintentando con no-cors.`
-        );
-        await fetch(attempt, { mode: "no-cors" }).catch(() => {});
+        const key = friendlyUrl(attempt);
+        if (!_authBlockedSources.has(key)) {
+          _authBlockedSources.add(key);
+          console.warn(
+            `[V3] Modelo protegido (HTTP ${res.status}) en ${key}. Use copia local o token.`
+          );
+        }
+        throw new Error(`HTTP ${res.status} al descargar ${key}`);
       }
+      if (res.status === 404) {
+        lastErr = new Error(`HTTP 404 en ${friendlyUrl(attempt)}`);
+        continue;
+      }
+      lastErr = new Error(
+        `HTTP ${res.status} en ${friendlyUrl(attempt)}`
+      );
     } catch (err) {
-      console.warn(`[V3] Fallo al descargar modelo ${attempt}:`, err);
+      lastErr = err;
+      console.warn(
+        "[V3] Fallo al descargar modelo remoto:",
+        err?.message || err
+      );
     }
   }
-  throw new Error(`No se pudo descargar el modelo remoto (${url}).`);
+  throw lastErr || new Error(`No se pudo descargar el modelo remoto (${url}).`);
 }
 
 async function createSessionFromSource(urlOrPath, options) {
@@ -230,6 +344,7 @@ async function createSessions(detModelUrl, recModelUrl) {
     ["wasm"],
   ];
 
+  let lastErr = null;
   for (const providers of providerMatrix) {
     const available = providers.filter((p) => {
       if (p === "webgpu") return Boolean(navigator?.gpu);
@@ -255,14 +370,19 @@ async function createSessions(detModelUrl, recModelUrl) {
       _sessRec = rec;
       return;
     } catch (err) {
-      console.warn(
-        `[V3] No se pudo inicializar con providers ${available.join(", ")}:`,
-        err?.message || err
-      );
+      lastErr = err;
+      const msg = err?.message || err;
+      const providerLabel = available.join(", ") || "wasm";
+      if (typeof console.debug === "function") {
+        // FIX: consola - degradar ruido de providers fallidos
+        console.debug(
+          `[V3] Providers descartados (${providerLabel}): ${msg}`
+        );
+      }
     }
   }
 
-  throw new Error("No fue posible crear las sesiones ONNX");
+  throw lastErr || new Error("No fue posible crear las sesiones ONNX");
 }
 
 async function ensureModels() {
@@ -300,12 +420,15 @@ async function ensureModels() {
           return true;
         } catch (err) {
           lastErr = err;
-          console.warn(
-            "[V3] Falló combinación CDN",
-            detUrl,
-            recUrl,
-            err?.message || err
-          );
+          if (typeof console.debug === "function") {
+            // FIX: consola - evitar spam por combinaciones CDN fallidas
+            console.debug(
+              "[V3] CDN descartada",
+              friendlyUrl(detUrl),
+              friendlyUrl(recUrl),
+              err?.message || err
+            );
+          }
         }
       }
     }
@@ -313,7 +436,10 @@ async function ensureModels() {
   })()
     .catch((err) => {
       _ready = false;
-      console.error("[V3] Error al preparar ONNX:", err?.message || err);
+      console.error(
+        "[V3] Modelos ONNX no disponibles; continuando con V1/V2.",
+        err?.message || err
+      );
       throw err;
     })
     .finally(() => {
@@ -590,7 +716,8 @@ async function runRec(canvas, timeoutMs) {
 // ================= API pública =================
 export async function ensureFaceOnnx(options = {}) {
   if (_ready) return true;
-  if (options.baseUrl) CFG_V3.baseUrl = options.baseUrl;
+  if (options.baseUrl)
+    CFG_V3.baseUrl = ensureTrailingSlash(options.baseUrl); // FIX: consola - normalizar baseUrl
   if (options.detModel) CFG_V3.detModel = options.detModel;
   if (options.recModel) CFG_V3.recModel = options.recModel;
   if (Number.isFinite(options.loadTimeoutMs))
