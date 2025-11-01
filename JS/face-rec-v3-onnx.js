@@ -222,6 +222,9 @@ async function ensureModels() {
   if (_ready) return true;
   if (_loading) return _loading;
 
+  const timerKey = "login-agente:onnx-init";
+  if (typeof console.time === "function") console.time(timerKey);
+
   _loading = (async () => {
     await ensureOrt();
 
@@ -260,9 +263,19 @@ async function ensureModels() {
       }
     }
     throw lastErr || new Error("Modelos CDN no disponibles");
-  })();
+  })()
+    .catch((err) => {
+      _ready = false;
+      console.error("[V3] Error al preparar ONNX:", err?.message || err);
+      throw err;
+    })
+    .finally(() => {
+      if (typeof console.timeEnd === "function") console.timeEnd(timerKey);
+    });
 
-  return _loading;
+  return _loading.finally(() => {
+    _loading = null;
+  });
 }
 
 function resizeTo(canvasOrImg, tw, th) {

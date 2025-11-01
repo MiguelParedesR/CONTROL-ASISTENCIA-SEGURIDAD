@@ -167,14 +167,23 @@ export async function ensureFaceApi(options = {}) {
 
   const { timeoutMs = 4500, baseUrl = "/libs/faceapi/models" } = options;
 
+  const timerKey = "login-agente:faceapi-init";
+  if (typeof console.time === "function") console.time(timerKey);
+
   _loading = (async () => {
-    await loadFaceApiLibrary(timeoutMs);
-    await loadModels(baseUrl, timeoutMs);
-    _ready = true;
-    return true;
+    try {
+      await loadFaceApiLibrary(timeoutMs);
+      await loadModels(baseUrl, timeoutMs);
+      _ready = true;
+      return true;
+    } finally {
+      if (typeof console.timeEnd === "function") console.timeEnd(timerKey);
+    }
   })();
 
-  return _loading;
+  return _loading.finally(() => {
+    _loading = null;
+  });
 }
 
 function tdOptions() {

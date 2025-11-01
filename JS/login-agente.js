@@ -43,13 +43,14 @@ const state = {
   rostroFallido: false,
   usuario: null,
   pinModalOpen: false,
+  pinCheckInFlight: false,
+  redirecting: false,
 };
 
 const dom = {
   dni: null,
   pin: null,
   btnValidar: null,
-  btnPin: null,
   pinBlock: null,
   status: null,
   modelStatus: null,
@@ -64,7 +65,6 @@ function init() {
   dom.dni = document.getElementById("dni");
   dom.pin = document.getElementById("pin");
   dom.btnValidar = document.getElementById("btnValidar");
-  dom.btnPin = document.getElementById("btnIngresarPin");
   dom.pinBlock = document.getElementById("pin-block");
   dom.status = document.getElementById("statusMessage");
   dom.modelStatus = document.getElementById("modelStatus");
@@ -73,7 +73,6 @@ function init() {
   togglePinBlock(false);
   showStatus("Ingrese su DNI y valide su rostro.", "info");
   if (dom.btnValidar) dom.btnValidar.disabled = true;
-  if (dom.btnPin) dom.btnPin.disabled = true;
 
   dom.backButton?.addEventListener("click", () => {
     window.location.href = "login.html";
@@ -82,9 +81,6 @@ function init() {
   dom.dni?.addEventListener("input", handleDniInput);
   dom.pin?.addEventListener("input", handlePinInput);
   dom.btnValidar?.addEventListener("click", handleFaceValidation);
-  dom.btnPin?.addEventListener("click", () => {
-    handlePinValidation(true);
-  });
 
   preloadModels();
 }
@@ -109,7 +105,6 @@ function togglePinBlock(visible) {
   if (!dom.pinBlock) return;
   dom.pinBlock.classList.toggle("is-visible", visible);
   dom.pinBlock.setAttribute("aria-hidden", visible ? "false" : "true");
-  if (dom.btnPin) dom.btnPin.disabled = !visible;
   if (!visible && dom.pin) dom.pin.value = "";
 }
 
@@ -413,7 +408,10 @@ function handleDniInput(event) {
   state.rostroValidado = false;
   state.rostroFallido = false;
   state.usuario = null;
+  state.pinCheckInFlight = false;
+  state.redirecting = false;
   togglePinBlock(false);
+  if (dom.btnValidar) dom.btnValidar.disabled = cleaned.length !== 8;
 
   if (!cleaned.length) {
     showStatus("Ingrese su DNI.", "info");
@@ -430,7 +428,7 @@ function handlePinInput() {
   const cleaned = value.replace(/\D/g, "").slice(0, 4);
   if (value !== cleaned) dom.pin.value = cleaned;
   if (cleaned.length === 4) {
-    handlePinValidation(false);
+    handlePinValidation();
   }
 }
 
@@ -443,15 +441,13 @@ async function handleFaceValidation() {
     return;
   }
 
-  if (!state.modelsReady) {
-    showStatus("Estamos inicializando el reconocimiento facial. Intenta en un momento.", "warn");
-    return;
-  }
-
   dom.btnValidar.disabled = true;
 
   try {
-    if (!state.hasFacialEngines) {
+    const modelsPromise = ensureModelsReady();
+    if (!state.modelsReady) {
+      showStatus("⏳ Cargando reconocimiento facial...", "info");
+    } else if (!state.hasFacialEngines) {
       showStatus("No se pudo cargar el motor facial. Puedes intentarlo o usar tu PIN.", "warn");
     } else {
       showStatus("Abriendo cámara...", "info");
@@ -464,7 +460,7 @@ async function handleFaceValidation() {
     }
 
     showStatus("Procesando rostro...", "info");
-    await processFaceLogin(dni, blobs);
+    await processFaceLogin(dni, blobs, modelsPromise);
   } catch (error) {
     const code = error?.code || error?.message;
     if (code === "capture-cancelled") {
@@ -482,14 +478,26 @@ async function handleFaceValidation() {
   }
 }
 
-async function processFaceLogin(dni, blobs) {
+async function processFaceLogin(dni, blobs, modelsPromise) {
+  const usuarioPromise = fetchUsuario(dni);
+  const modelsReady = await (modelsPromise ?? ensureModelsReady());
+
   let usuario;
   try {
-    usuario = await fetchUsuario(dni);
+    usuario = await usuarioPromise;
   } catch (error) {
     console.error("Error consultando Supabase:", error?.cause || error);
     showStatus("El servicio de autenticación no respondió. Intenta nuevamente.", "error");
     togglePinBlock(false);
+    return;
+  }
+
+  if (!modelsReady) {
+    state.rostroValidado = false;
+    state.rostroFallido = true;
+    togglePinBlock(true);
+    showStatus("No se pudieron inicializar los modelos. Usa tu PIN o intenta nuevamente.", "warn");
+    focusPin();
     return;
   }
 
@@ -539,8 +547,10 @@ async function processFaceLogin(dni, blobs) {
   focusPin();
 }
 
-async function handlePinValidation(manualTrigger) {
+async function handlePinValidation() {
   if (!dom.dni || !dom.pin) return;
+  if (state.pinCheckInFlight || state.redirecting) return;
+
   const dni = dom.dni.value.trim();
   const pin = dom.pin.value.trim();
 
@@ -550,26 +560,26 @@ async function handlePinValidation(manualTrigger) {
     return;
   }
   if (!/^\d{4}$/.test(pin)) {
-    if (manualTrigger) showStatus("PIN inválido (4 dígitos).", "error");
     return;
   }
   if (!state.rostroFallido) {
-    if (manualTrigger) {
-      showStatus("El PIN solo se habilita cuando la validación facial falla.", "warn");
-    }
+    showStatus("El PIN solo se habilita cuando la validación facial falla.", "warn");
     return;
   }
   if (pin !== dni.slice(-4)) {
+    showStatus("PIN incorrecto.", "error");
     showPinIncorrectModal();
     dom.pin.value = "";
     focusPin();
     return;
   }
 
+  state.pinCheckInFlight = true;
   try {
     const usuario = state.usuario ?? (await fetchUsuario(dni));
     if (!usuario) {
       showStatus("DNI no registrado.", "error");
+      dom.pin.value = "";
       return;
     }
     state.usuario = usuario;
@@ -577,50 +587,73 @@ async function handlePinValidation(manualTrigger) {
   } catch (error) {
     console.error("Error al validar PIN:", error?.cause || error);
     showStatus("No pudimos validar el PIN. Intenta nuevamente.", "error");
+  } finally {
+    state.pinCheckInFlight = false;
   }
 }
 
-function preloadModels() {
-  if (modelsLoadingPromise) return;
-  setModelStatus("Cargando reconocimiento facial...");
+function ensureModelsReady() {
+  if (state.modelsReady && !modelsLoadingPromise) {
+    return Promise.resolve(state.hasFacialEngines);
+  }
+  if (modelsLoadingPromise) return modelsLoadingPromise;
 
-  const loader = async () => {
-    try {
-      const results = await Promise.allSettled([
-        loadModelsV1(),
-        loadModelsV3({ loadTimeoutMs: 3000 }),
-        loadModelsV2({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" }),
-      ]);
+  setModelStatus("Inicializando reconocimiento facial...");
 
-      state.modelsReady = true;
+  const timed = (label, loader) => {
+    const key = `login-agente:${label}`;
+    if (typeof console.time === "function") console.time(key);
+    return loader()
+      .catch((error) => {
+        throw error;
+      })
+      .finally(() => {
+        if (typeof console.timeEnd === "function") console.timeEnd(key);
+      });
+  };
+
+  modelsLoadingPromise = Promise.allSettled([
+    timed("model-v1", () => loadModelsV1()),
+    timed("model-v3", () => loadModelsV3({ loadTimeoutMs: 3000 })),
+    timed("model-v2", () => loadModelsV2({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" })),
+  ])
+    .then((results) => {
       state.hasFacialEngines = results.some((r) => r.status === "fulfilled");
-
+      return state.hasFacialEngines;
+    })
+    .catch((error) => {
+      console.error("Error cargando modelos:", error);
+      state.hasFacialEngines = false;
+      return false;
+    })
+    .finally(() => {
+      state.modelsReady = true;
       if (state.hasFacialEngines) {
         setModelStatus("Modelos listos. Puedes validar tu rostro.");
       } else {
-        setModelStatus("No se pudieron cargar los modelos. Intenta igualmente o usa tu PIN de respaldo.");
+        setModelStatus("No se pudieron cargar los modelos. Usa tu PIN o intenta nuevamente.");
       }
+      modelsLoadingPromise = null;
+    })
+    .then(() => state.hasFacialEngines);
 
-      if (dom.btnValidar) dom.btnValidar.disabled = false;
-      return state.hasFacialEngines;
-    } catch (error) {
-      console.error("Error cargando modelos:", error);
-      state.modelsReady = true;
-      state.hasFacialEngines = false;
-      setModelStatus("No se pudieron cargar los modelos. Intenta nuevamente o usa tu PIN.");
-      if (dom.btnValidar) dom.btnValidar.disabled = false;
-      return false;
-    }
+  return modelsLoadingPromise;
+}
+
+function preloadModels() {
+  if (state.modelsReady || modelsLoadingPromise) {
+    ensureModelsReady();
+    return;
+  }
+
+  const trigger = () => {
+    ensureModelsReady();
   };
 
   if ("requestIdleCallback" in window) {
-    modelsLoadingPromise = new Promise((resolve) => {
-      requestIdleCallback(() => {
-        loader().then(resolve).catch(resolve);
-      });
-    });
+    requestIdleCallback(trigger);
   } else {
-    modelsLoadingPromise = loader();
+    setTimeout(trigger, 0);
   }
 }
 function openCameraModalLogin() {
@@ -830,6 +863,8 @@ function openCameraModalLogin() {
 function doAutoLoginAfterFace(usuario, statusMessage) {
   state.rostroValidado = true;
   state.rostroFallido = false;
+  state.pinCheckInFlight = false;
+  state.redirecting = true;
   togglePinBlock(false);
   showStatus(statusMessage || "Ingreso correcto. Redirigiendo...", "success");
   showWelcomeFirstName(usuario.nombre);
@@ -848,6 +883,8 @@ function doAutoLoginAfterFace(usuario, statusMessage) {
 function doAutoLoginAfterPin(usuario) {
   state.rostroValidado = true;
   state.rostroFallido = false;
+  state.pinCheckInFlight = false;
+  state.redirecting = true;
   togglePinBlock(false);
   showStatus("Acceso concedido. Redirigiendo...", "success");
   showWelcomeFirstName(usuario.nombre);

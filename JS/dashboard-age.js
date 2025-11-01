@@ -133,6 +133,12 @@ document.addEventListener("DOMContentLoaded", () => {
     minute: "2-digit",
     second: "2-digit",
   });
+  const LIMA_DATE_FORMATTER = new Intl.DateTimeFormat("es-PE", {
+    timeZone: "America/Lima",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
 
   function partsToRecord(parts) {
     return parts.reduce((acc, part) => {
@@ -161,6 +167,69 @@ document.addEventListener("DOMContentLoaded", () => {
         : horaHHMM;
     return new Date(`${fechaISO}T${hhmmss}-05:00`);
   }
+  function isoFechaLima(date) {
+    const parts = partsToRecord(LIMA_DATE_FORMATTER.formatToParts(date));
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  }
+  function fechaBaseParaRegistro(nowDateLima, horaHHMM) {
+    const hhmm = (horaHHMM || "").slice(0, 5);
+    if (hhmm.length < 5) return isoFechaLima(nowDateLima);
+
+    const turno = turnoCodigoPorHora(hhmm);
+    const base = new Date(nowDateLima.getTime());
+    if (turno === "NOCHE" && hhmm < "07:00") {
+      base.setDate(base.getDate() - 1);
+    }
+    return isoFechaLima(base);
+  }
+  function fechaCalendarioDesdeRegistro(fechaISO, horaHHMM, createdAt) {
+    const hhmm = (horaHHMM || "").slice(0, 5);
+    if (hhmm.length < 5) {
+      if (createdAt) return isoFechaLima(new Date(createdAt));
+      if (fechaISO) return fechaISO;
+      return hoyISO_Lima();
+    }
+
+    const turno = turnoCodigoPorHora(hhmm);
+    if (turno === "NOCHE" && hhmm < "07:00") {
+      if (createdAt) return isoFechaLima(new Date(createdAt));
+      if (fechaISO) {
+        const base = fechaHoraLima(fechaISO, hhmm);
+        if (base) {
+          base.setDate(base.getDate() + 1);
+          return isoFechaLima(base);
+        }
+      }
+      const fallback = nowLima();
+      fallback.setDate(fallback.getDate() + 1);
+      return isoFechaLima(fallback);
+    }
+
+    if (fechaISO) return fechaISO;
+    if (createdAt) return isoFechaLima(new Date(createdAt));
+    return hoyISO_Lima();
+  }
+  function fechaHoraRealLima(fechaISO, horaHHMM, createdAt) {
+    const base = fechaHoraLima(fechaISO, horaHHMM);
+    if (!base) return null;
+
+    const hhmm = (horaHHMM || "").slice(0, 5);
+    if (hhmm.length < 5) return base;
+
+    const turno = turnoCodigoPorHora(hhmm);
+    if (turno === "NOCHE" && hhmm < "07:00") {
+      if (createdAt) {
+        const parts = partsToRecord(
+          LIMA_DATETIME_FORMATTER.formatToParts(new Date(createdAt))
+        );
+        return dateFromLimaParts(parts);
+      }
+      const adjusted = new Date(base.getTime());
+      adjusted.setDate(adjusted.getDate() + 1);
+      return adjusted;
+    }
+    return base;
+  }
 
   // 🕑 Reloj en tiempo real
   function nowLima() {
@@ -168,7 +237,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return dateFromLimaParts(parts);
   }
   function hoyISO_Lima() {
-    return nowLima().toISOString().split("T")[0];
+    return isoFechaLima(nowLima());
   }
   function dowPE() {
     return nowLima().getDay(); // 0..6
@@ -383,7 +452,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function currentTurnoKeyNow() {
     const now = nowLima();
-    const fecha = now.toISOString().split("T")[0];
+    const fecha = isoFechaLima(now);
     const hora = now.toTimeString().slice(0, 5);
     return buildTurnoKey(fecha, hora);
   }
@@ -485,7 +554,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const { data: abiertos, error: errOpen } = await supabase
         .from("asistencias")
-        .select("puesto, fecha_ingreso, hora_ingreso")
+        .select("puesto, fecha_ingreso, hora_ingreso, created_at")
         .eq("local", localCodigo)
         .is("hora_salida", null);
 
@@ -495,7 +564,11 @@ document.addEventListener("DOMContentLoaded", () => {
       const ocupadasMismoTurno = new Set(
         (abiertos || [])
           .filter((a) => {
-            const fecha = a.fecha_ingreso || hoyISO_Lima();
+            const fecha = fechaCalendarioDesdeRegistro(
+              a.fecha_ingreso,
+              (a.hora_ingreso || "").slice(0, 5),
+              a.created_at
+            );
             const hora = (a.hora_ingreso || "").slice(0, 5);
             const key = buildTurnoKey(fecha, hora);
             return key === turnoKeyActual;
@@ -777,12 +850,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const now = nowLima();
       const hora_ingreso_full = now.toTimeString().split(" ")[0]; // HH:MM:SS
       const hora_ingreso_hhmm = hora_ingreso_full.slice(0, 5);
-      const fecha_ingreso = now.toISOString().split("T")[0];
+      const fecha_actual_lima = isoFechaLima(now);
+      const fecha_ingreso = fechaBaseParaRegistro(now, hora_ingreso_hhmm);
 
       {
         const { data: abiertos, error: errCheck } = await supabase
           .from("asistencias")
-          .select("puesto, fecha_ingreso, hora_ingreso")
+          .select("puesto, fecha_ingreso, hora_ingreso, created_at")
           .eq("local", localSelect.value)
           .is("hora_salida", null);
 
@@ -790,9 +864,13 @@ document.addEventListener("DOMContentLoaded", () => {
           throw errCheck;
         }
 
-        const keyActual = buildTurnoKey(fecha_ingreso, hora_ingreso_hhmm);
+        const keyActual = buildTurnoKey(fecha_actual_lima, hora_ingreso_hhmm);
         const ocupadoMismoTurno = (abiertos || []).some((a) => {
-          const fecha = a.fecha_ingreso || fecha_ingreso;
+          const fecha = fechaCalendarioDesdeRegistro(
+            a.fecha_ingreso,
+            (a.hora_ingreso || "").slice(0, 5),
+            a.created_at
+          );
           const hora = (a.hora_ingreso || "").slice(0, 5);
           const key = buildTurnoKey(fecha, hora);
           return a.puesto === puestoInput.value && key === keyActual;
@@ -897,9 +975,10 @@ document.addEventListener("DOMContentLoaded", () => {
       const hora_salida = now.toTimeString().split(" ")[0].slice(0, 5);
       const fecha_salida = hoyISO_Lima();
 
-      const ingresoDate = fechaHoraLima(
+      const ingresoDate = fechaHoraRealLima(
         asistencia.fecha_ingreso,
-        asistencia.hora_ingreso
+        asistencia.hora_ingreso,
+        asistencia.created_at
       );
       const horasTotales = ingresoDate
         ? (now - ingresoDate) / 1000 / 3600
@@ -1001,9 +1080,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const now = nowLima();
-    const ingresoDate = fechaHoraLima(
+    const ingresoDate = fechaHoraRealLima(
       asistencia.fecha_ingreso,
-      asistencia.hora_ingreso
+      asistencia.hora_ingreso,
+      asistencia.created_at
     );
     const horasTotales = ingresoDate
       ? (now - ingresoDate) / 1000 / 3600

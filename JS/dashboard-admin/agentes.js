@@ -28,6 +28,12 @@ const LIMA_DATETIME_FORMATTER = new Intl.DateTimeFormat("es-PE", {
   minute: "2-digit",
   second: "2-digit",
 });
+const LIMA_DATE_FORMATTER = new Intl.DateTimeFormat("es-PE", {
+  timeZone: "America/Lima",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 
 function partsToRecord(parts) {
   return parts.reduce((acc, part) => {
@@ -56,10 +62,36 @@ function fechaHoraLima(fechaISO, horaHHMM) {
       : horaHHMM;
   return new Date(`${fechaISO}T${hhmmss}-05:00`);
 }
+function isoFechaLima(date) {
+  const parts = partsToRecord(LIMA_DATE_FORMATTER.formatToParts(date));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
 
 function getNowLima() {
   const parts = partsToRecord(LIMA_DATETIME_FORMATTER.formatToParts(new Date()));
   return dateFromLimaParts(parts);
+}
+
+function fechaHoraRealLima(fechaISO, horaHHMM, createdAt) {
+  const base = fechaHoraLima(fechaISO, horaHHMM);
+  if (!base) return null;
+
+  const hhmm = recortarHora(horaHHMM);
+  if (hhmm.length < 5) return base;
+
+  const turno = turnoFromHora(hhmm);
+  if (turno === "NOCHE" && cmp(hhmmss(hhmm), "07:00:00") < 0) {
+    if (createdAt) {
+      const parts = partsToRecord(
+        LIMA_DATETIME_FORMATTER.formatToParts(new Date(createdAt))
+      );
+      return dateFromLimaParts(parts);
+    }
+    const adjusted = new Date(base.getTime());
+    adjusted.setDate(adjusted.getDate() + 1);
+    return adjusted;
+  }
+  return base;
 }
 
 // Construye epoch desde fecha (YYYY-MM-DD) y hora (HH:MM[:SS]) en Lima
@@ -109,8 +141,9 @@ function computeStartEpochLima(r) {
   const hora = r.hora_entrada || r.hora_ingreso;
   if (!fecha || !hora) return null;
 
-  const start0 = toMillisLima(fecha, hora);
-  if (start0 == null) return null;
+  const dt = fechaHoraRealLima(fecha, hora, r.created_at);
+  if (!dt) return null;
+  const start0 = dt.getTime();
 
   const now = getNowLima().getTime();
   const diff = now - start0;
@@ -451,19 +484,20 @@ btnConfirmSi?.addEventListener("click", async () => {
     // Cargar registro para calcular horas_totales
     const { data: a, error: e1 } = await supabase
       .from("asistencias")
-      .select("id, fecha_ingreso, hora_ingreso")
+      .select("id, fecha_ingreso, hora_ingreso, created_at")
       .eq("id", asistenciaIdAConfirmar)
       .single();
     if (e1) throw e1;
 
     const now = getNowLima();
     const hora_salida = now.toTimeString().slice(0, 5); // HH:MM
-    const fecha_salida = now.toISOString().split("T")[0];
+    const fecha_salida = isoFechaLima(now);
 
     // Calcular horas_totales
-    const ingresoDate = fechaHoraLima(
+    const ingresoDate = fechaHoraRealLima(
       a.fecha_ingreso,
-      String(a.hora_ingreso).slice(0, 5)
+      String(a.hora_ingreso).slice(0, 5),
+      a.created_at
     );
     const horasTotales = ingresoDate
       ? (now - ingresoDate) / 1000 / 3600
