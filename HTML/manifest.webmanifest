@@ -2,7 +2,7 @@
   "name": "Seguridad - Control de Asistencia",
   "short_name": "Seguridad Asistencia",
   "description": "Marcación de ingreso/salida, validaciones y reportes para Seguridad TPP.",
-  "start_url": "/HTML/index.html",
+  "start_url": "/HTML/login.html",
   "scope": "/HTML/",
   "display": "standalone",
   "background_color": "#ffffff",

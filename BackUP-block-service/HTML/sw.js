@@ -13,20 +13,15 @@ const RETAIN_DAYS = 7;
 
 // -------------------- LISTA DE RECURSOS --------------------
 const PRECACHE_URLS = [
-  "/HTML/index.html",
   "/HTML/login.html",
   "/HTML/dashboard-age.html",
   "/HTML/offline.html",
   "/CSS/dashboard-age.css",
-  "/CSS/index.css",
   "/JS/dashboard-age.js",
-  "/JS/index.js",
   "/config.js",
   "/HTML/manifest.webmanifest",
   "/HTML/icons/clock-192.png",
   "/HTML/icons/clock-512.png",
-  "/HTML/icons/clock.svg",
-  "/HTML/icons/clock-static.svg",
 ];
 
 // -------------------- UTILIDADES --------------------
