@@ -2,7 +2,7 @@
 // El Service Worker ahora solo gestiona cache y actualización.
 
 // [UI UPDATE 2025-11] Version bump to incorporar splash animado
-const APP_VERSION = "CAS-V1.0.33";
+const APP_VERSION = "CAS-V1.0.34";
 const BUILD_TS = Date.now();
 const PRECACHE = `precache-${APP_VERSION}-${BUILD_TS}`;
 const RUNTIME = `runtime-${APP_VERSION}-${BUILD_TS}`;

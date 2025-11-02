@@ -37,6 +37,7 @@ if (hasSeenSplash) {
 } else {
   window.addEventListener("load", () => {
     const splash = document.getElementById("splash-screen");
+    const clockObject = splash?.querySelector(".splash__clock");
 
     if (!splash) {
       markSplashSeen();
@@ -45,6 +46,33 @@ if (hasSeenSplash) {
     }
 
     markSplashSeen();
+
+    const attachClockFallback = () => {
+      if (!clockObject || !splash.contains(clockObject)) return;
+      const fallbackImg = document.createElement("img");
+      fallbackImg.src = "./icons/clock-static.svg";
+      fallbackImg.alt = "Reloj institucional";
+      fallbackImg.width = 180;
+      fallbackImg.height = 180;
+      fallbackImg.className = "splash__clock-fallback";
+      clockObject.replaceWith(fallbackImg);
+    };
+
+    if (clockObject) {
+      const onLoad = () => {
+        clockObject.classList.add("is-ready");
+      };
+      clockObject.addEventListener("load", onLoad, { once: true });
+      clockObject.addEventListener("error", attachClockFallback, { once: true });
+
+      window.setTimeout(() => {
+        const hasContent =
+          clockObject.contentDocument && clockObject.contentDocument.documentElement;
+        if (!hasContent) {
+          attachClockFallback();
+        }
+      }, 600);
+    }
 
     window.setTimeout(() => {
       splash.classList.add("fade-out");

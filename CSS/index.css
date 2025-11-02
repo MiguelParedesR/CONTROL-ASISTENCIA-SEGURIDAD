@@ -54,7 +54,9 @@ body {
   transition: transform 520ms cubic-bezier(0.4, 0, 0.2, 1), opacity 420ms ease;
 }
 
-.splash__clock {
+.splash__clock,
+.splash__clock-fallback {
+  display: block;
   width: clamp(140px, 32vw, 200px);
   height: clamp(140px, 32vw, 200px);
   filter: drop-shadow(0 18px 34px var(--splash-shadow));
