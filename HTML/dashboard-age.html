@@ -30,13 +30,11 @@
     </header>
 
     <section class="card">
-      <div class="field">
-        <label>Operador de turno CCTV</label>
+      <div class="field field-operator">
         <div id="operadorTurnoBadge" class="operador-wrapper">
-          <button id="btnElegirOperador" class="btn btn-secondary" type="button">
-            Seleccionar operador CCTV de turno
+          <button id="btnElegirOperador" class="btn btn-operator" type="button" aria-label="Seleccionar Operador CCTV">
+            <span class="operator-text">Seleccionar Operador CCTV</span>
           </button>
-          <small class="hint">Selecciona al operador antes de marcar.</small>
         </div>
       </div>
 
@@ -61,7 +59,7 @@
         <input id="observacion" type="text" placeholder="Observación opcional" autocomplete="off" />
       </div>
 
-      <div class="actions">
+      <div id="accionesMarcacion" class="actions" data-loading="1">
         <button id="btnIngreso" class="btn btn-flotante btn-ingreso" type="button">
           Marcar Ingreso
         </button>

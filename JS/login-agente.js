@@ -136,13 +136,19 @@ function setCredentialMode(mode, { restore = false, clear = false } = {}) {
   if (!dom.credentialInput) return;
   if (mode === state.credentialMode && !restore && !clear) return;
 
+  dom.credentialInput.setAttribute("autocorrect", "off");
+  dom.credentialInput.setAttribute("autocapitalize", "off");
+  dom.credentialInput.setAttribute("spellcheck", "false");
+  dom.credentialInput.spellcheck = false;
+
   if (mode === "pin") {
     state.cachedDni = dom.credentialInput.value || state.cachedDni || "";
     dom.credentialInput.type = "password";
     dom.credentialInput.placeholder = "Ingrese su PIN";
     dom.credentialInput.maxLength = 4;
     dom.credentialInput.setAttribute("inputmode", "numeric");
-    dom.credentialInput.setAttribute("autocomplete", "one-time-code");
+    dom.credentialInput.setAttribute("autocomplete", "new-password");
+    dom.credentialInput.name = "pin";
     dom.credentialInput.value = "";
     dom.credentialInput.dataset.mode = "pin";
     dom.credentialBlock?.classList.add("is-pin");
@@ -153,6 +159,7 @@ function setCredentialMode(mode, { restore = false, clear = false } = {}) {
     dom.credentialInput.maxLength = 8;
     dom.credentialInput.setAttribute("inputmode", "numeric");
     dom.credentialInput.setAttribute("autocomplete", "off");
+    dom.credentialInput.name = "dni";
     dom.credentialInput.dataset.mode = "dni";
     dom.credentialBlock?.classList.remove("is-pin");
     if (restore) {

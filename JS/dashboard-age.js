@@ -42,7 +42,7 @@ document.addEventListener("DOMContentLoaded", () => {
     "btnOperadorTurnoCancelar"
   );
   const operadorTurnoBadge = document.getElementById("operadorTurnoBadge");
-  const btnElegirOperador = document.getElementById("btnElegirOperador");
+  const actionsWrapper = document.getElementById("accionesMarcacion");
 
   // Modal salida anticipada (operador + motivo)
   const modal = document.getElementById("modalSalida");
@@ -124,6 +124,12 @@ document.addEventListener("DOMContentLoaded", () => {
     DAY_CUT: 7 * 3600, // 07:00:00
     NIGHT_OPEN: 18 * 3600 + 45 * 60, // 18:45:00
     NIGHT_CUT: 19 * 3600, // 19:00:00
+  });
+  const BLOQUEO_ANTICIPADO = Object.freeze({
+    DAY_BLOCK_START: 6 * 3600, // 06:00:00
+    DAY_ALLOW: 6 * 3600 + 45 * 60, // 06:45:00
+    NIGHT_BLOCK_START: 18 * 3600, // 18:00:00
+    NIGHT_ALLOW: 18 * 3600 + 45 * 60, // 18:45:00
   });
 
   const LIMA_DATETIME_FORMATTER = new Intl.DateTimeFormat("es-PE", {
@@ -235,6 +241,53 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     return base;
   }
+  function evaluarVentanaMarcacion(horaHHMM) {
+    const segundos = hmsToSecs(horaHHMM);
+    const dentroBloqueDia =
+      segundos >= BLOQUEO_ANTICIPADO.DAY_BLOCK_START &&
+      segundos < BLOQUEO_ANTICIPADO.DAY_ALLOW;
+    const dentroBloqueNoche =
+      segundos >= BLOQUEO_ANTICIPADO.NIGHT_BLOCK_START &&
+      segundos < BLOQUEO_ANTICIPADO.NIGHT_ALLOW;
+
+    if (dentroBloqueDia) {
+      return {
+        allow: false,
+        tipo: "DIA",
+        message:
+          "⚠️ La marcación para el turno día se habilita a las 06:45. Inténtalo nuevamente dentro del horario permitido.",
+      };
+    }
+    if (dentroBloqueNoche) {
+      return {
+        allow: false,
+        tipo: "NOCHE",
+        message:
+          "⚠️ La marcación para el turno noche se habilita a las 18:45. Inténtalo nuevamente dentro del horario permitido.",
+      };
+    }
+    return { allow: true, tipo: null, message: "" };
+  }
+  function setActionsLoading(isLoading) {
+    if (!actionsWrapper) return;
+    if (isLoading) {
+      actionsWrapper.dataset.loading = "1";
+    } else {
+      actionsWrapper.removeAttribute("data-loading");
+    }
+  }
+  function mostrarAccion(accion) {
+    if (accion === "salida") {
+      btnIngreso?.classList.add("hidden");
+      btnSalida?.classList.remove("hidden");
+    } else {
+      btnIngreso?.classList.remove("hidden");
+      btnSalida?.classList.add("hidden");
+    }
+  }
+
+  mostrarAccion("ingreso");
+  renderOperadorBadge(false);
 
   // 🕑 Reloj en tiempo real
   function nowLima() {
@@ -792,49 +845,56 @@ document.addEventListener("DOMContentLoaded", () => {
   // 🔍 Verificar si ya hay ingreso ABIERTO (sin importar fecha)
   async function verificarIngreso() {
     console.log("🔎 Verificando ingreso abierto para:", usuario.id);
+    setActionsLoading(true);
 
-    const { data: asistencia, error } = await supabase
-      .from("asistencias")
-      .select("*")
-      .eq("usuario_id", usuario.id)
-      .is("hora_salida", null)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    try {
+      const { data: asistencia, error } = await supabase
+        .from("asistencias")
+        .select("*")
+        .eq("usuario_id", usuario.id)
+        .is("hora_salida", null)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
 
-    if (error && error.code !== "PGRST116") {
-      console.error("❌ Error verificando ingreso:", error);
-      return;
-    }
+      if (error && error.code !== "PGRST116") {
+        console.error("❌ Error verificando ingreso:", error);
+        mostrarAccion("ingreso");
+        return;
+      }
 
-    if (asistencia && asistencia.hora_ingreso && !asistencia.hora_salida) {
-      const estadoPendiente =
-        (asistencia.estado_ingreso || "").toString().toUpperCase() ===
-        "PENDIENTE";
-      if (estadoPendiente) {
-        showToast(
-          `⚠️ Tienes una marcación pendiente de salida en ${asistencia.local} - ${asistencia.puesto}. Marca salida antes de registrar un nuevo ingreso.`,
-          "warning"
-        );
+      if (asistencia && asistencia.hora_ingreso && !asistencia.hora_salida) {
+        const estadoPendiente =
+          (asistencia.estado_ingreso || "").toString().toUpperCase() ===
+          "PENDIENTE";
+        if (estadoPendiente) {
+          showToast(
+            `⚠️ Tienes una marcación pendiente de salida en ${asistencia.local} - ${asistencia.puesto}. Marca salida antes de registrar un nuevo ingreso.`,
+            "warning"
+          );
+        }
+        mostrarAccion("salida");
+        await fijarLocalYPuestoDesdeAsistencia(asistencia);
+      } else {
+        lockedByOpenAsistencia = false;
+        if (localSelect) {
+          localSelect.dataset.locked = "0";
+          localSelect.disabled = false;
+        }
+        if (puestoInput) {
+          puestoInput.dataset.locked = "0";
+          puestoInput.disabled = true;
+          puestoInput.innerHTML = `<option value="" disabled selected>Selecciona un local primero</option>`;
+        }
+        renderLocalesOptions?.();
+        renderOperadorBadge(false);
+        mostrarAccion("ingreso");
       }
-      btnIngreso?.classList.add("hidden");
-      btnSalida?.classList.remove("hidden");
-      await fijarLocalYPuestoDesdeAsistencia(asistencia);
-    } else {
-      lockedByOpenAsistencia = false;
-      if (localSelect) {
-        localSelect.dataset.locked = "0";
-        localSelect.disabled = false;
-      }
-      if (puestoInput) {
-        puestoInput.dataset.locked = "0";
-        puestoInput.disabled = true;
-        puestoInput.innerHTML = `<option value="" disabled selected>Selecciona un local primero</option>`;
-      }
-      renderLocalesOptions?.();
-      renderOperadorBadge(false);
-      btnIngreso?.classList.remove("hidden");
-      btnSalida?.classList.add("hidden");
+    } catch (err) {
+      console.error("❌ Falla inesperada verificando ingreso:", err);
+      mostrarAccion("ingreso");
+    } finally {
+      setActionsLoading(false);
     }
   }
   verificarIngreso();
@@ -1004,6 +1064,17 @@ document.addEventListener("DOMContentLoaded", () => {
       const hora_ingreso_hhmm = hora_ingreso_full.slice(0, 5);
       const fecha_actual_lima = isoFechaLima(now);
       const fecha_ingreso = fechaBaseParaRegistro(now, hora_ingreso_hhmm);
+      const ventana = evaluarVentanaMarcacion(hora_ingreso_hhmm);
+      if (!ventana.allow) {
+        console.warn(
+          "[marcacion] Bloqueada por ventana anticipada",
+          hora_ingreso_hhmm,
+          ventana.tipo
+        );
+        showToast(ventana.message, "warning");
+        btnIngreso.disabled = false;
+        return;
+      }
 
       {
         const { data: abiertos, error: errCheck } = await supabase
@@ -1090,8 +1161,7 @@ document.addEventListener("DOMContentLoaded", () => {
       localSelect.dataset.locked = "1";
       puestoInput.dataset.locked = "1";
 
-      btnIngreso.classList.add("hidden");
-      btnSalida?.classList.remove("hidden");
+      mostrarAccion("salida");
       if (localSelect) localSelect.disabled = true;
       if (puestoInput) puestoInput.disabled = true;
       if (observacionInput) observacionInput.value = "";
@@ -1132,7 +1202,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const now = nowLima();
       const hora_salida = now.toTimeString().split(" ")[0].slice(0, 5);
-      const fecha_salida = hoyISO_Lima();
+      const fecha_salida = fechaBaseParaRegistro(now, hora_salida);
 
       const ingresoDate = fechaHoraRealLima(
         asistencia.fecha_ingreso,
@@ -1211,8 +1281,7 @@ document.addEventListener("DOMContentLoaded", () => {
       operadorTurno = null;
       renderOperadorBadge(false);
 
-      btnSalida?.classList.add("hidden");
-      btnIngreso?.classList.remove("hidden");
+      mostrarAccion("ingreso");
     } catch (err) {
       console.error("❌ Error al registrar salida:", err);
       showToast("❌ Error al registrar salida", "error");
@@ -1321,7 +1390,6 @@ document.addEventListener("DOMContentLoaded", () => {
     modalOperadorTurno?.classList.add("hidden");
   }
 
-  btnElegirOperador?.addEventListener("click", () => openOperadorTurnoModal());
   btnOperadorTurnoCancelar?.addEventListener("click", () =>
     closeOperadorTurnoModal()
   );
@@ -1359,12 +1427,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (!operadorTurno) {
       if (readOnly) {
-        operadorTurnoBadge.innerHTML = `<span class="pill">Operador de turno: —</span>`;
+        operadorTurnoBadge.innerHTML = `<span class="pill">Operador: —</span>`;
         return;
       }
       operadorTurnoBadge.innerHTML = `
-        <button id="btnElegirOperador" class="btn btn-secondary" type="button">Seleccionar operador</button>
-        <small class="hint">Se solicitará al elegir local si aún no lo seleccionaste.</small>
+        <button
+          id="btnElegirOperador"
+          class="btn btn-operator"
+          type="button"
+          aria-label="Seleccionar Operador CCTV"
+        >
+          <span class="operator-text">Seleccionar Operador CCTV</span>
+        </button>
       `;
       document
         .getElementById("btnElegirOperador")
@@ -1378,14 +1452,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     operadorTurnoBadge.innerHTML = `
-      <span class="pill blue">Operador: ${operadorTurno}</span>
       <button
         id="btnCambiarOperador"
-        class="icon-btn"
+        class="btn btn-operator operator-selected"
         type="button"
-        aria-label="Cambiar operador"
-        title="Cambiar operador"
+        aria-label="Cambiar Operador CCTV"
       >
+        <span class="operator-text">Operador: ${operadorTurno}</span>
         <span class="icon-rotate" aria-hidden="true">↻</span>
       </button>
     `;

@@ -118,6 +118,14 @@ body {
   gap: 5px;
 }
 
+.field-operator {
+  margin-bottom: -6px;
+}
+
+.field-operator + hr {
+  margin-top: 6px;
+}
+
 label {
   font-weight: 600;
   color: #23304a;
@@ -161,9 +169,22 @@ input::placeholder {
   color: #7b8ba7;
 }
 
+#accionesMarcacion {
+  position: relative;
+}
+
 .actions {
   display: grid;
   gap: 12px;
+}
+
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes vibrar {
@@ -231,6 +252,40 @@ input::placeholder {
   transform: translateY(0);
 }
 
+.btn-operator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  background: #f4f7ff;
+  color: #0c3d92;
+  border: 1px solid rgba(12, 61, 146, 0.18);
+  font-size: 1rem;
+  padding: 12px 16px;
+  font-weight: 600;
+}
+
+.btn-operator:hover {
+  background: #e6edff;
+  transform: translateY(-1px);
+}
+
+.btn-operator .operator-text {
+  flex: 1;
+  text-align: left;
+  font-weight: 600;
+}
+
+.btn-operator.operator-selected {
+  background: #e6edff;
+  border-color: rgba(12, 61, 146, 0.32);
+}
+
+.btn-operator.operator-selected:hover {
+  background: #dbe7ff;
+}
+
 .btn-flotante {
   animation: vibrar 2.2s infinite ease-in-out;
   font-weight: 600;
@@ -288,23 +343,10 @@ input::placeholder {
 
 .operador-wrapper {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
   width: 100%;
-}
-
-.operador-wrapper .hint {
-  flex-basis: 100%;
-}
-
-.operador-wrapper .pill {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.operador-wrapper .icon-btn {
-  margin-left: auto;
 }
 
 .pill {
@@ -404,6 +446,29 @@ input::placeholder {
 
 .hidden {
   display: none !important;
+}
+
+#accionesMarcacion[data-loading="1"] {
+  min-height: 116px;
+  pointer-events: none;
+}
+
+#accionesMarcacion[data-loading="1"] .btn {
+  visibility: hidden;
+}
+
+#accionesMarcacion[data-loading="1"]::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid rgba(37, 99, 235, 0.25);
+  border-top-color: #2563eb;
+  transform: translate(-50%, -50%);
+  animation: spin 0.9s linear infinite;
 }
 
 @media (min-width: 640px) {

@@ -15,6 +15,13 @@ const btnToggleVista = document.getElementById("btnToggleVista");
 const toggleTexto = document.getElementById("toggleTexto");
 const toggleContador = document.getElementById("toggleContador");
 
+const HORARIO_SEGUNDOS = Object.freeze({
+  DAY_OPEN: 6 * 3600 + 45 * 60,
+  DAY_CUT: 7 * 3600,
+  NIGHT_OPEN: 18 * 3600 + 45 * 60,
+  NIGHT_CUT: 19 * 3600,
+});
+
 /* ===========================
    Helpers de tiempo (Lima)
 =========================== */
@@ -66,6 +73,19 @@ function isoFechaLima(date) {
   const parts = partsToRecord(LIMA_DATE_FORMATTER.formatToParts(date));
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
+function fechaBaseParaRegistro(nowLima, horaHHMM) {
+  const hhmm = recortarHora(horaHHMM);
+  if (hhmm.length < 5) return isoFechaLima(nowLima);
+  const segundos = hhmmToSeconds(hhmm);
+  const esTurnoNoche =
+    segundos >= HORARIO_SEGUNDOS.NIGHT_OPEN ||
+    segundos < HORARIO_SEGUNDOS.DAY_OPEN;
+  const base = new Date(nowLima.getTime());
+  if (esTurnoNoche && segundos < HORARIO_SEGUNDOS.DAY_OPEN) {
+    base.setDate(base.getDate() - 1);
+  }
+  return isoFechaLima(base);
+}
 
 function getNowLima() {
   const parts = partsToRecord(LIMA_DATETIME_FORMATTER.formatToParts(new Date()));
@@ -79,8 +99,11 @@ function fechaHoraRealLima(fechaISO, horaHHMM, createdAt) {
   const hhmm = recortarHora(horaHHMM);
   if (hhmm.length < 5) return base;
 
-  const turno = turnoFromHora(hhmm);
-  if (turno === "NOCHE" && cmp(hhmmss(hhmm), "07:00:00") < 0) {
+  const segundos = hhmmToSeconds(hhmm);
+  const esTurnoNoche =
+    segundos >= HORARIO_SEGUNDOS.NIGHT_OPEN ||
+    segundos < HORARIO_SEGUNDOS.DAY_OPEN;
+  if (esTurnoNoche && segundos < HORARIO_SEGUNDOS.DAY_OPEN) {
     if (createdAt) {
       const parts = partsToRecord(
         LIMA_DATETIME_FORMATTER.formatToParts(new Date(createdAt))
@@ -160,6 +183,10 @@ function hhmmss(s) {
   if (!s) return "00:00:00";
   const t = String(s);
   return t.length === 5 ? `${t}:00` : t;
+}
+function hhmmToSeconds(hora) {
+  const [h, m, s] = hhmmss(hora).split(":").map((v) => Number(v) || 0);
+  return h * 3600 + m * 60 + s;
 }
 function cmp(a, b) {
   const A = hhmmss(a);
@@ -491,7 +518,7 @@ btnConfirmSi?.addEventListener("click", async () => {
 
     const now = getNowLima();
     const hora_salida = now.toTimeString().slice(0, 5); // HH:MM
-    const fecha_salida = isoFechaLima(now);
+    const fecha_salida = fechaBaseParaRegistro(now, hora_salida);
 
     // Calcular horas_totales
     const ingresoDate = fechaHoraRealLima(
