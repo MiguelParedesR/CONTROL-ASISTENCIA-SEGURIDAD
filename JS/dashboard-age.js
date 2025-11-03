@@ -902,20 +902,35 @@ document.addEventListener("DOMContentLoaded", () => {
   // ⏰ Validar puntualidad según la regla FINAL (alineada a BBDD)
   function validarHorario(hora) {
     if (!hora || hora.length < 5) return "tardanza";
-    const s = hmsToSecs(hora);
+    const hhmm = hora.slice(0, 5);
+    const segundos = hmsToSecs(hora);
+    const turno = turnoCodigoPorHora(hhmm);
 
-    if (s < HORARIO_SEGUNDOS.DAY_OPEN) return "tardanza";
-    if (s >= HORARIO_SEGUNDOS.DAY_OPEN && s <= HORARIO_SEGUNDOS.DAY_CUT) {
-      return "puntual";
+    let estado = "tardanza";
+    if (
+      turno === "DIA" &&
+      segundos >= HORARIO_SEGUNDOS.DAY_OPEN &&
+      segundos <= HORARIO_SEGUNDOS.DAY_CUT
+    ) {
+      estado = "puntual";
     }
-    if (s > HORARIO_SEGUNDOS.DAY_CUT && s < HORARIO_SEGUNDOS.NIGHT_OPEN) {
-      return "tardanza";
+    if (
+      turno === "NOCHE" &&
+      segundos >= HORARIO_SEGUNDOS.NIGHT_OPEN &&
+      segundos <= HORARIO_SEGUNDOS.NIGHT_CUT
+    ) {
+      estado = "puntual";
     }
-    if (s >= HORARIO_SEGUNDOS.NIGHT_OPEN && s <= HORARIO_SEGUNDOS.NIGHT_CUT) {
-      return "puntual";
-    }
-    if (s > HORARIO_SEGUNDOS.NIGHT_CUT) return "tardanza";
-    return "tardanza";
+
+    console.debug(
+      "[puntualidad] horaEvaluada=%s turno=%s segundos=%d estado=%s",
+      hhmm,
+      turno,
+      segundos,
+      estado
+    );
+
+    return estado;
   }
 
   // ======= NUEVO: chequeo de “puesto programado” =======
