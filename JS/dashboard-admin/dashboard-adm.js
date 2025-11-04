@@ -102,17 +102,21 @@ function turnoVigente() {
   if (cmp(h, "07:00:00") < 0) return { codigo: "NOCHE", fecha: addDaysISO(today, -1) };
   return { codigo: "DIA", fecha: today };
 }
-/** Clave del turno elegido (si el usuario hace clic en Dâ”œÃ¬A/NOCHE) */
+/** Clave del turno elegido (si el usuario hace clic en DÍA/NOCHE) */
+/** Clave del turno elegido (si el usuario hace clic en DÍA/NOCHE) */
 function turnoElegidoKey(turnoCodigo) {
   const h = nowLima().toTimeString().slice(0, 8);
   const today = hoyISO();
+
   if (turnoCodigo === "NOCHE") {
-    return cmp(h, "07:00:00") < 0
-      ? { codigo: "NOCHE", fecha: addDaysISO(today, -1) }
-      : { codigo: "NOCHE", fecha: today };
+    return cmp(h, "19:00:00") >= 0
+      ? { codigo: "NOCHE", fecha: today }
+      : { codigo: "NOCHE", fecha: addDaysISO(today, -1) };
   }
+
   return { codigo: "DIA", fecha: today };
 }
+
 
 function dentroTurno(horaEntrada, turno) {
   if (!horaEntrada) return false;
@@ -582,5 +586,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     localesGrid.innerHTML = `<div class="empty">Error cargando locales</div>`;
   }
 });
+
 
 
