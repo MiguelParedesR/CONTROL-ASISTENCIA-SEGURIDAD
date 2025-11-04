@@ -60,10 +60,10 @@ function dowPE() {
   return nowLima().getDay(); // 0..6
 }
 function labelTurno(codigo) {
-  return codigo === "NOCHE" ? "Noche" : "Mañana";
+  return codigo === "NOCHE" ? "Noche" : "Ma├▒ana";
 }
 
-/* === util de comparación HH:MM:SS === */
+/* === util de comparaci├│n HH:MM:SS === */
 function hhmmss(s) {
   if (!s) return "00:00:00";
   const t = String(s);
@@ -77,7 +77,7 @@ function cmp(a, b) {
 }
 
 /* Turno por hora de entrada con ventana -15min (06:45 / 18:45)
-   ⚠️ NOCHE primero (18:45–18:59 debe ser NOCHE). */
+   ÔÜá´©Å NOCHE primero (18:45ÔÇô18:59 debe ser NOCHE). */
 function turnoFromHora(hora) {
   const H = hhmmss(hora);
   if (cmp(H, "18:45:00") >= 0 || cmp(H, "07:00:00") < 0) return "NOCHE";
@@ -94,7 +94,7 @@ function esTardanzaPolitica(horaEntrada) {
   return false;
 }
 
-/** Turno “vigente” para los counters de cards */
+/** Turno ÔÇ£vigenteÔÇØ para los counters de cards */
 function turnoVigente() {
   const h = nowLima().toTimeString().slice(0, 8);
   const today = hoyISO();
@@ -102,7 +102,7 @@ function turnoVigente() {
   if (cmp(h, "07:00:00") < 0) return { codigo: "NOCHE", fecha: addDaysISO(today, -1) };
   return { codigo: "DIA", fecha: today };
 }
-/** Clave del turno elegido (si el usuario hace clic en DÍA/NOCHE) */
+/** Clave del turno elegido (si el usuario hace clic en D├ìA/NOCHE) */
 function turnoElegidoKey(turnoCodigo) {
   const h = nowLima().toTimeString().slice(0, 8);
   const today = hoyISO();
@@ -137,7 +137,7 @@ function getHorasFijas(localCodigo, puestoNombre, turnoCodigo) {
   return regla ? regla.horas_programadas : null;
 }
 
-/** Dotación por PUESTO+TURNO */
+/** Dotaci├│n por PUESTO+TURNO */
 function dotacionDePuesto(localCodigo, puestoNombre, turnoCodigo) {
   const local = locales.find((l) => l.codigo === localCodigo);
   if (!local) return 0;
@@ -158,7 +158,7 @@ function initials(nombre = "") {
   return ini || "A";
 }
 
-/* ===== Tiempo “Trabajadas” ===== */
+/* ===== Tiempo ÔÇ£TrabajadasÔÇØ ===== */
 function toMillisLima(fechaISO_YYYYMMDD, hora_HHMMSS_or_HHMM) {
   if (!fechaISO_YYYYMMDD || !hora_HHMMSS_or_HHMM) return null;
   const hhmmss0 = hora_HHMMSS_or_HHMM.length === 5 ? `${hora_HHMMSS_or_HHMM}:00` : hora_HHMMSS_or_HHMM;
@@ -183,7 +183,7 @@ function msToHHMM(ms) {
 }
 
 /* ===========================
-   Carga de catálogos
+   Carga de cat├ílogos
 =========================== */
 async function cargarCatalogos() {
   const { data: locs } = await supabase.from("locales").select("id, codigo, nombre").order("codigo", { ascending: true });
@@ -231,63 +231,56 @@ async function renderLocales() {
   }
 }
 
-/** Conteo con unión de UI ∪ fallback (evita perder tardanzas) */
+/** Conteo con uni├│n de UI Ôê¬ fallback (evita perder tardanzas) */
+/** Conteo de agentes activos del turno actual */
+function aplicarFiltroTurno(query, turnoCodigo, key) {
+  if (turnoCodigo === "DIA") {
+    return query
+      .eq("fecha", key.fecha)
+      .gte("hora_entrada", "06:45:00")
+      .lt("hora_entrada", "19:00:00");
+  }
+
+  const fechaSiguiente = addDaysISO(key.fecha, 1);
+  return query.or(
+    `and(fecha.eq.${key.fecha},hora_entrada.gte.18:45:00),and(fecha.eq.${fechaSiguiente},hora_entrada.lt.07:00:00)`
+  );
+}
+
+async function fetchActivosHoy(localCodigo, turnoCodigo, key, { select = "*", order = true } = {}) {
+  let query = supabase
+    .from("asistencias_dashboard_hoy")
+    .select(select)
+    .eq("local", localCodigo)
+    .is("hora_salida", null);
+
+  query = aplicarFiltroTurno(query, turnoCodigo, key);
+
+  if (order) {
+    query = query.order("hora_entrada", { ascending: true, nullsFirst: false });
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
+
 async function contarActivosLocal(localCodigo, key) {
-  const ids = new Set();
-
-  // 1) Vista con turno_*_ui
   try {
-    const { data, error } = await supabase
-      .from("asistencias_dashboard_ui")
-      .select("id")
-      .eq("local", localCodigo)
-      .eq("estado", "Activado")
-      .eq("turno_codigo_ui", key.codigo)
-      .eq("turno_fecha_ui", key.fecha);
-    if (error) throw error;
-    (data || []).forEach((r) => ids.add(r.id));
-  } catch (e) {
-    console.warn("No se pudo contar en vista UI, seguimos:", e);
+    const registros = await fetchActivosHoy(localCodigo, key.codigo, key, { select: "id", order: false });
+    console.debug(`[dashboard-adm] Conteo activos ${localCodigo} turno ${key.codigo} (${key.fecha}): ${registros.length}`);
+    return registros.length;
+  } catch (err) {
+    console.warn("No se pudo contar agentes activos en dashboard-adm:", err);
+    return 0;
   }
-
-  // 2) Fallback por fecha+hora exacta
-  try {
-    if (key.codigo === "DIA") {
-      const { data, error } = await supabase
-        .from("asistencias_dashboard_hoy")
-        .select("id")
-        .eq("local", localCodigo)
-        .eq("estado", "Activado")
-        .eq("fecha", key.fecha)
-        .gte("hora_entrada", "06:45:00")
-        .lt("hora_entrada", "19:00:00");
-      if (error) throw error;
-      (data || []).forEach((r) => ids.add(r.id));
-    } else {
-      const fechaSiguiente = addDaysISO(key.fecha, 1);
-      const { data, error } = await supabase
-        .from("asistencias_dashboard_hoy")
-        .select("id")
-        .eq("local", localCodigo)
-        .eq("estado", "Activado")
-        .or(
-          `and(fecha.eq.${key.fecha},hora_entrada.gte.18:45:00),and(fecha.eq.${fechaSiguiente},hora_entrada.lt.07:00:00)`
-        );
-      if (error) throw error;
-      (data || []).forEach((r) => ids.add(r.id));
-    }
-  } catch (e2) {
-    console.warn("Fallback al contar activos falló:", e2);
-  }
-
-  return ids.size;
 }
 
 /* ===========================
    Modal de turno
 =========================== */
 function abrirModalTurno(loc) {
-  turnoModalLocal.textContent = `Local: ${loc.codigo} — ${loc.nombre}`;
+  turnoModalLocal.textContent = `Local: ${loc.codigo} ÔÇö ${loc.nombre}`;
   turnoModal.classList.remove("hidden");
 }
 function cerrarModalTurno() {
@@ -306,73 +299,35 @@ btnTurnoNoche.addEventListener("click", async () => {
 turnoModalClose.addEventListener("click", cerrarModalTurno);
 
 /* ===========================
-   Agentes por local/turno (UI ∪ fallback)
+   Agentes por local/turno (vista asistencias_dashboard_hoy)
 =========================== */
 async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
   if (!loc) return;
   const key = turnoElegidoKey(turnoCodigo);
 
-  // 1) Vista UI (estado=Activado)
-  let ui = [];
+  let agentesActivos = [];
   try {
-    const res = await supabase
-      .from("asistencias_dashboard_ui")
-      .select("*")
-      .eq("local", loc.codigo)
-      .eq("estado", "Activado")
-      .eq("turno_codigo_ui", key.codigo)
-      .eq("turno_fecha_ui", key.fecha)
-      .order("hora_entrada", { ascending: true });
-    if (res.error) throw res.error;
-    ui = res.data || [];
-  } catch (e) {
-    console.warn("No se pudo leer vista UI, seguimos:", e);
+    agentesActivos = await fetchActivosHoy(loc.codigo, turnoCodigo, key);
+  } catch (err) {
+    console.error("Error cargando agentes activos desde la vista asistencias_dashboard_hoy:", err);
+    agentesGrid.innerHTML = `<div class="empty">No se pudieron cargar los agentes activos</div>`;
+    return;
   }
 
-  // 2) Fallback exacto por fecha/hora (incluye puntuales y tardanzas)
-  let fb = [];
-  try {
-    if (turnoCodigo === "DIA") {
-      const { data, error } = await supabase
-        .from("asistencias_dashboard_hoy")
-        .select("*")
-        .eq("local", loc.codigo)
-        .eq("fecha", key.fecha)
-        .gte("hora_entrada", "06:45:00")
-        .lt("hora_entrada", "19:00:00")
-        .order("hora_entrada", { ascending: true });
-      if (error) throw error;
-      fb = (data || []).filter((a) => a.estado === "Activado");
-    } else {
-      const fechaSiguiente = addDaysISO(key.fecha, 1);
-      const { data, error } = await supabase
-        .from("asistencias_dashboard_hoy")
-        .select("*")
-        .eq("local", loc.codigo)
-        .or(
-          `and(fecha.eq.${key.fecha},hora_entrada.gte.18:45:00),and(fecha.eq.${fechaSiguiente},hora_entrada.lt.07:00:00)`
-        )
-        .order("hora_entrada", { ascending: true });
-      if (error) throw error;
-      fb = (data || []).filter((a) => a.estado === "Activado");
-    }
-  } catch (err2) {
-    console.warn("Fallback de agentes falló:", err2);
-  }
+  console.debug(
+    `[dashboard-adm] Agentes activos ${loc.codigo} turno ${turnoCodigo}:`,
+    agentesActivos.length,
+    agentesActivos
+  );
 
-  // 3) Unión por id para no perder a nadie (UI ∪ fallback)
-  const map = new Map();
-  for (const r of ui) map.set(r.id, r);
-  for (const r of fb) map.set(r.id, r);
-  const agentesActivos = Array.from(map.values()).sort((a, b) => {
+  agentesActivos = agentesActivos.sort((a, b) => {
     const ha = String(a.hora_entrada || "");
     const hb = String(b.hora_entrada || "");
     if (ha !== hb) return ha.localeCompare(hb);
     return String(a.agente || "").localeCompare(String(b.agente || ""));
   });
-
   /** ===============================
-   * Cálculo "Faltan" por PUESTO
+   * C├ílculo "Faltan" por PUESTO
    * =============================== */
   const activosPorPuesto = new Map();
   for (const a of agentesActivos) {
@@ -391,7 +346,7 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
   }
 
   agentesSection.classList.remove("hidden");
-  agentesTitulo.textContent = `Agentes en ${loc.codigo} — Turno ${labelTurno(turnoCodigo)}`;
+  agentesTitulo.textContent = `Agentes en ${loc.codigo} ÔÇö Turno ${labelTurno(turnoCodigo)}`;
   badgeFaltan.textContent = `Faltan ${faltanTotal}`;
 
   agentesGrid.innerHTML = "";
@@ -403,7 +358,7 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
 
   for (const a of agentesActivos) {
     const horasFijas = getHorasFijas(loc.codigo, a.puesto, turnoCodigo);
-    const horasStr = horasFijas ? `${Number(horasFijas)}h` : "—";
+    const horasStr = horasFijas ? `${Number(horasFijas)}h` : "ÔÇö";
     const puntual = !esTardanzaPolitica(a.hora_entrada);
     const pillPuntual = puntual ? `<span class="pill green">Puntual</span>` : `<span class="pill red">Tardanza</span>`;
 
