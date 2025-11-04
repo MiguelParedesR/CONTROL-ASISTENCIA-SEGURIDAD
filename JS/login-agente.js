@@ -67,6 +67,70 @@ const dom = {
 
 const STATUS_CLASSES = ["status-success", "status-error", "status-warn"];
 
+// ⚡ OPTIMIZACIÓN: Gestor centralizado para precarga y reutilización de modelos
+const modelManager = (() => {
+  let ensurePromise = null;
+  let ready = false;
+  let hasEngines = false;
+
+  return {
+    ensure: () => {
+      if (ready && !ensurePromise) {
+        return Promise.resolve(hasEngines);
+      }
+      if (ensurePromise) return ensurePromise;
+
+      const timed = (label, loader) => {
+        const key = `login-agente:${label}`;
+        console.time?.(key);
+        return loader()
+          .catch((error) => {
+            throw error;
+          })
+          .finally(() => {
+            console.timeEnd?.(key);
+          });
+      };
+
+      ensurePromise = Promise.allSettled([
+        timed("model-v1", () => loadModelsV1()),
+        timed("model-v3", () => loadModelsV3({ loadTimeoutMs: 3000 })),
+        timed("model-v2", () => loadModelsV2({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" })),
+      ])
+        .then((results) => {
+          hasEngines = results.some((r) => r.status === "fulfilled");
+          return hasEngines;
+        })
+        .catch((error) => {
+          console.error("Error cargando modelos:", error);
+          hasEngines = false;
+          return false;
+        })
+        .finally(() => {
+          ready = true;
+          ensurePromise = null;
+        });
+
+      return ensurePromise;
+    },
+    isReady: () => ready,
+    hasEngines: () => hasEngines,
+  };
+})();
+
+// ⚡ OPTIMIZACIÓN: Sesión de cámara reutilizable y poda perezosa
+const cameraSession = {
+  stream: null,
+  trackSettings: null,
+  reuseCounter: 0,
+  cleanupTimer: null,
+};
+const CAMERA_IDLE_TIMEOUT = 15_000;
+
+// ⚡ OPTIMIZACIÓN: Supervisión ligera de memoria
+let lastMemoryTrim = 0;
+const MEMORY_TRIM_INTERVAL = 60_000;
+
 document.addEventListener("DOMContentLoaded", init);
 
 function init() {
@@ -130,6 +194,42 @@ function setFaceButtonState(nextState) {
       dom.faceButton.classList.add("is-disabled");
       break;
   }
+}
+
+// ⚡ OPTIMIZACIÓN: Programa la liberación diferida de la cámara para reducir el coste de getUserMedia
+function scheduleCameraCleanup() {
+  if (cameraSession.cleanupTimer) {
+    clearTimeout(cameraSession.cleanupTimer);
+    cameraSession.cleanupTimer = null;
+  }
+  cameraSession.cleanupTimer = setTimeout(() => {
+    if (cameraSession.stream) {
+      cameraSession.stream.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch (_) {}
+      });
+    }
+    cameraSession.stream = null;
+    cameraSession.trackSettings = null;
+    cameraSession.reuseCounter = 0;
+    cameraSession.cleanupTimer = null;
+  }, CAMERA_IDLE_TIMEOUT);
+}
+
+// ⚡ OPTIMIZACIÓN: Solicita podas ligeras de memoria en sesiones prolongadas
+function scheduleMemoryTrim() {
+  const now = Date.now();
+  if (now - lastMemoryTrim < MEMORY_TRIM_INTERVAL) return;
+  lastMemoryTrim = now;
+  try {
+    if (typeof gc === "function") gc();
+  } catch (_) {}
+  try {
+    if (typeof navigator?.gpu?.requestAdapter === "function") {
+      navigator.gpu.requestAdapter?.().catch(() => {});
+    }
+  } catch (_) {}
 }
 
 function setCredentialMode(mode, { restore = false, clear = false } = {}) {
@@ -764,6 +864,7 @@ async function processFaceLogin(dni, blobs, modelsPromise) {
     showStatus("No pudimos validar tu rostro. Usa tu PIN o intenta nuevamente.", "error");
   }
   focusCredential();
+  scheduleMemoryTrim();
 }
 
 async function handlePinValidation() {
@@ -821,26 +922,11 @@ function ensureModelsReady() {
 
   setModelStatus("Inicializando reconocimiento facial...");
 
-  const timed = (label, loader) => {
-    const key = `login-agente:${label}`;
-    if (typeof console.time === "function") console.time(key);
-    return loader()
-      .catch((error) => {
-        throw error;
-      })
-      .finally(() => {
-        if (typeof console.timeEnd === "function") console.timeEnd(key);
-      });
-  };
-
-  modelsLoadingPromise = Promise.allSettled([
-    timed("model-v1", () => loadModelsV1()),
-    timed("model-v3", () => loadModelsV3({ loadTimeoutMs: 3000 })),
-    timed("model-v2", () => loadModelsV2({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" })),
-  ])
-    .then((results) => {
-      state.hasFacialEngines = results.some((r) => r.status === "fulfilled");
-      return state.hasFacialEngines;
+  modelsLoadingPromise = modelManager
+    .ensure()
+    .then((ready) => {
+      state.hasFacialEngines = ready;
+      return ready;
     })
     .catch((error) => {
       console.error("Error cargando modelos:", error);
@@ -848,7 +934,7 @@ function ensureModelsReady() {
       return false;
     })
     .finally(() => {
-      state.modelsReady = true;
+      state.modelsReady = modelManager.isReady();
       if (state.hasFacialEngines) {
         setModelStatus("Modelos listos. Puedes validar tu rostro.");
       } else {
@@ -888,6 +974,11 @@ function openCameraModalLogin() {
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+
+    if (cameraSession.cleanupTimer) {
+      clearTimeout(cameraSession.cleanupTimer);
+      cameraSession.cleanupTimer = null;
+    }
 
     root.innerHTML = `
       <div class="cam-backdrop">
@@ -932,11 +1023,29 @@ function openCameraModalLogin() {
 
     const cleanup = () => {
       document.body.style.overflow = previousOverflow || "";
-      if (modalState.stream) modalState.stream.getTracks().forEach((track) => track.stop());
+      if (!cameraSession.stream && modalState.stream) {
+        modalState.stream.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch (_) {}
+        });
+      }
       if (modalState.rafId) cancelAnimationFrame(modalState.rafId);
       if (modalState.pollTimer) clearTimeout(modalState.pollTimer);
       if (modalState.cancelTimer) clearTimeout(modalState.cancelTimer);
+      if (video) {
+        try {
+          video.pause();
+        } catch (_) {}
+        video.srcObject = null;
+      }
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
       root.innerHTML = "";
+      scheduleCameraCleanup();
+      scheduleMemoryTrim();
     };
 
     const settle = (payload, isError = false) => {
@@ -984,6 +1093,8 @@ function openCameraModalLogin() {
           // eslint-disable-next-line no-await-in-loop
           await new Promise((resolveDelay) => setTimeout(resolveDelay, 140));
         }
+        canvas.width = 0;
+        canvas.height = 0;
         settle(blobs);
       } catch (error) {
         settle({ code: "capture-error", error }, true);
@@ -1063,14 +1174,20 @@ function openCameraModalLogin() {
 
     (async () => {
       try {
-        modalState.stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: "user",
-            width: { ideal: 640 },
-            height: { ideal: 480 },
-          },
-        });
-        video.srcObject = modalState.stream;
+        if (!cameraSession.stream) {
+          cameraSession.stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: "user",
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+            },
+          });
+          cameraSession.trackSettings =
+            cameraSession.stream.getVideoTracks()[0]?.getSettings?.() || null;
+        }
+        cameraSession.reuseCounter += 1;
+        modalState.stream = cameraSession.stream;
+        video.srcObject = cameraSession.stream;
         await video.play();
         loop();
       } catch (error) {
@@ -1090,6 +1207,8 @@ function doAutoLoginAfterFace(usuario, statusMessage) {
   setFaceButtonState("disabled");
   showStatus(statusMessage || "Ingreso correcto. Redirigiendo...", "success");
   showWelcomeFirstName(usuario.nombre);
+  scheduleCameraCleanup();
+  scheduleMemoryTrim();
 
   try {
     localStorage.setItem("agente", JSON.stringify(usuario));
@@ -1111,6 +1230,8 @@ function doAutoLoginAfterPin(usuario) {
   setFaceButtonState("disabled");
   showStatus("Acceso concedido. Redirigiendo...", "success");
   showWelcomeFirstName(usuario.nombre);
+  scheduleCameraCleanup();
+  scheduleMemoryTrim();
 
   try {
     localStorage.setItem("agente", JSON.stringify(usuario));
