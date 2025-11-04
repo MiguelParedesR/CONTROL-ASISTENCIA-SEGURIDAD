@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Panel de Activos (Dashboard Admin)
  * Muestra locales, turnos y agentes activos en tiempo real.
  **/
@@ -60,10 +60,10 @@ function dowPE() {
   return nowLima().getDay(); // 0..6
 }
 function labelTurno(codigo) {
-  return codigo === "NOCHE" ? "Noche" : "Ma├▒ana";
+  return codigo === "NOCHE" ? "Noche" : "Maâ”œâ–’ana";
 }
 
-/* === util de comparaci├│n HH:MM:SS === */
+/* === util de comparaciâ”œâ”‚n HH:MM:SS === */
 function hhmmss(s) {
   if (!s) return "00:00:00";
   const t = String(s);
@@ -77,7 +77,7 @@ function cmp(a, b) {
 }
 
 /* Turno por hora de entrada con ventana -15min (06:45 / 18:45)
-   ÔÜá´©Å NOCHE primero (18:45ÔÇô18:59 debe ser NOCHE). */
+   Ã”ÃœÃ¡Â´Â©Ã… NOCHE primero (18:45Ã”Ã‡Ã´18:59 debe ser NOCHE). */
 function turnoFromHora(hora) {
   const H = hhmmss(hora);
   if (cmp(H, "18:45:00") >= 0 || cmp(H, "07:00:00") < 0) return "NOCHE";
@@ -94,7 +94,7 @@ function esTardanzaPolitica(horaEntrada) {
   return false;
 }
 
-/** Turno ÔÇ£vigenteÔÇØ para los counters de cards */
+/** Turno Ã”Ã‡Â£vigenteÃ”Ã‡Ã˜ para los counters de cards */
 function turnoVigente() {
   const h = nowLima().toTimeString().slice(0, 8);
   const today = hoyISO();
@@ -102,7 +102,7 @@ function turnoVigente() {
   if (cmp(h, "07:00:00") < 0) return { codigo: "NOCHE", fecha: addDaysISO(today, -1) };
   return { codigo: "DIA", fecha: today };
 }
-/** Clave del turno elegido (si el usuario hace clic en D├ìA/NOCHE) */
+/** Clave del turno elegido (si el usuario hace clic en Dâ”œÃ¬A/NOCHE) */
 function turnoElegidoKey(turnoCodigo) {
   const h = nowLima().toTimeString().slice(0, 8);
   const today = hoyISO();
@@ -137,7 +137,7 @@ function getHorasFijas(localCodigo, puestoNombre, turnoCodigo) {
   return regla ? regla.horas_programadas : null;
 }
 
-/** Dotaci├│n por PUESTO+TURNO */
+/** Dotaciâ”œâ”‚n por PUESTO+TURNO */
 function dotacionDePuesto(localCodigo, puestoNombre, turnoCodigo) {
   const local = locales.find((l) => l.codigo === localCodigo);
   if (!local) return 0;
@@ -158,7 +158,7 @@ function initials(nombre = "") {
   return ini || "A";
 }
 
-/* ===== Tiempo ÔÇ£TrabajadasÔÇØ ===== */
+/* ===== Tiempo Ã”Ã‡Â£TrabajadasÃ”Ã‡Ã˜ ===== */
 function toMillisLima(fechaISO_YYYYMMDD, hora_HHMMSS_or_HHMM) {
   if (!fechaISO_YYYYMMDD || !hora_HHMMSS_or_HHMM) return null;
   const hhmmss0 = hora_HHMMSS_or_HHMM.length === 5 ? `${hora_HHMMSS_or_HHMM}:00` : hora_HHMMSS_or_HHMM;
@@ -183,7 +183,7 @@ function msToHHMM(ms) {
 }
 
 /* ===========================
-   Carga de cat├ílogos
+   Carga de catâ”œÃ­logos
 =========================== */
 async function cargarCatalogos() {
   const { data: locs } = await supabase.from("locales").select("id, codigo, nombre").order("codigo", { ascending: true });
@@ -231,30 +231,48 @@ async function renderLocales() {
   }
 }
 
-/** Conteo con uni├│n de UI Ôê¬ fallback (evita perder tardanzas) */
+/** Conteo con uniâ”œâ”‚n de UI Ã”ÃªÂ¬ fallback (evita perder tardanzas) */
 /** Conteo de agentes activos del turno actual */
-function aplicarFiltroTurno(query, turnoCodigo, key) {
-  if (turnoCodigo === "DIA") {
-    return query
-      .eq("fecha", key.fecha)
-      .gte("hora_entrada", "06:45:00")
-      .lt("hora_entrada", "19:00:00");
-  }
+function filtrarRegistrosPorTurno(registros, turnoCodigo, key) {
+  if (!Array.isArray(registros) || !turnoCodigo || !key) return registros || [];
+  const fechaReferencia = key.fecha;
+  const fechaSiguiente = addDaysISO(fechaReferencia, 1);
 
-  const fechaSiguiente = addDaysISO(key.fecha, 1);
-  return query.or(
-    `and(fecha.eq.${key.fecha},hora_entrada.gte.18:45:00),and(fecha.eq.${fechaSiguiente},hora_entrada.lt.07:00:00)`
-  );
+  return registros.filter((r) => {
+    const fecha = String(r.fecha || "");
+    const hora = String(r.hora_entrada || "");
+    if (!hora) return false;
+
+    if (turnoCodigo === "DIA") {
+      return (
+        fecha === fechaReferencia &&
+        cmp(hora, "06:45:00") >= 0 &&
+        cmp(hora, "19:00:00") < 0
+      );
+    }
+
+    if (fecha === fechaReferencia && cmp(hora, "18:45:00") >= 0) {
+      return true;
+    }
+    if (fecha === fechaSiguiente && cmp(hora, "07:00:00") < 0) {
+      return true;
+    }
+    if (fecha === fechaReferencia && cmp(hora, "07:00:00") < 0) {
+      return true;
+    }
+    return false;
+  });
 }
 
 async function fetchActivosHoy(localCodigo, turnoCodigo, key, { select = "*", order = true } = {}) {
   let query = supabase
     .from("asistencias_dashboard_hoy")
     .select(select)
-    .eq("local", localCodigo)
     .is("hora_salida", null);
 
-  query = aplicarFiltroTurno(query, turnoCodigo, key);
+  if (localCodigo) {
+    query = query.eq("local", localCodigo);
+  }
 
   if (order) {
     query = query.order("hora_entrada", { ascending: true, nullsFirst: false });
@@ -262,7 +280,11 @@ async function fetchActivosHoy(localCodigo, turnoCodigo, key, { select = "*", or
 
   const { data, error } = await query;
   if (error) throw error;
-  return Array.isArray(data) ? data : [];
+  const registros = Array.isArray(data) ? data : [];
+  if (turnoCodigo && key) {
+    return filtrarRegistrosPorTurno(registros, turnoCodigo, key);
+  }
+  return registros;
 }
 
 async function contarActivosLocal(localCodigo, key) {
@@ -276,11 +298,69 @@ async function contarActivosLocal(localCodigo, key) {
   }
 }
 
+// DIAGNOSTICO TEMPORAL - BORRAR
+async function verificarAgentesActivosUI(loc, turnoCodigo) {
+  try {
+    let activosDB = [];
+    if (loc && loc.codigo) {
+      const key = turnoElegidoKey(turnoCodigo || "DIA");
+      activosDB =
+        (await fetchActivosHoy(loc.codigo, turnoCodigo || key.codigo, key, {
+          select: "id, agente, hora_entrada, hora_salida, local",
+          order: false,
+        })) || [];
+    } else {
+      const { data, error } = await supabase
+        .from("asistencias_dashboard_hoy")
+        .select("id, agente, hora_entrada, hora_salida, local")
+        .is("hora_salida", null);
+      if (error) {
+        console.error("DIAG: error consulta DB", error);
+        return;
+      }
+      activosDB = Array.isArray(data) ? data : [];
+    }
+
+    const cards = Array.from(document.querySelectorAll(".agente-card"));
+    const uiIds = cards
+      .map((card) => card.dataset.asistenciaId || card.dataset.agenteNombre)
+      .filter(Boolean)
+      .map(String);
+
+    const faltantesEnUI = activosDB.filter((registro) => {
+      const idKey =
+        registro && registro.id !== undefined && registro.id !== null
+          ? String(registro.id)
+          : null;
+      const agenteKey =
+        registro && registro.agente ? String(registro.agente) : null;
+      return (
+        !uiIds.includes(idKey || "") &&
+        !uiIds.includes(agenteKey || "")
+      );
+    });
+
+    if (faltantesEnUI.length) {
+      console.warn(
+        "DIAG: Agentes activos NO renderizados en UI:",
+        faltantesEnUI
+      );
+    } else {
+      console.info(
+        "DIAG: UI muestra todos los agentes activos (segÃºn DB). Total:",
+        activosDB.length
+      );
+    }
+  } catch (e) {
+    console.error("DIAG: fallo en verificaciÃ³n UI", e);
+  }
+}
+
 /* ===========================
    Modal de turno
 =========================== */
 function abrirModalTurno(loc) {
-  turnoModalLocal.textContent = `Local: ${loc.codigo} ÔÇö ${loc.nombre}`;
+  turnoModalLocal.textContent = `Local: ${loc.codigo} Ã”Ã‡Ã¶ ${loc.nombre}`;
   turnoModal.classList.remove("hidden");
 }
 function cerrarModalTurno() {
@@ -327,7 +407,7 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
     return String(a.agente || "").localeCompare(String(b.agente || ""));
   });
   /** ===============================
-   * C├ílculo "Faltan" por PUESTO
+   * Câ”œÃ­lculo "Faltan" por PUESTO
    * =============================== */
   const activosPorPuesto = new Map();
   for (const a of agentesActivos) {
@@ -346,7 +426,7 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
   }
 
   agentesSection.classList.remove("hidden");
-  agentesTitulo.textContent = `Agentes en ${loc.codigo} ÔÇö Turno ${labelTurno(turnoCodigo)}`;
+  agentesTitulo.textContent = `Agentes en ${loc.codigo} Ã”Ã‡Ã¶ Turno ${labelTurno(turnoCodigo)}`;
   badgeFaltan.textContent = `Faltan ${faltanTotal}`;
 
   agentesGrid.innerHTML = "";
@@ -358,7 +438,7 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
 
   for (const a of agentesActivos) {
     const horasFijas = getHorasFijas(loc.codigo, a.puesto, turnoCodigo);
-    const horasStr = horasFijas ? `${Number(horasFijas)}h` : "ÔÇö";
+    const horasStr = horasFijas ? `${Number(horasFijas)}h` : "Ã”Ã‡Ã¶";
     const puntual = !esTardanzaPolitica(a.hora_entrada);
     const pillPuntual = puntual ? `<span class="pill green">Puntual</span>` : `<span class="pill red">Tardanza</span>`;
 
@@ -372,6 +452,13 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
 
     const card = document.createElement("div");
     card.className = "agente-card";
+    // DIAGNOSTICO TEMPORAL - BORRAR
+    if (a?.id !== undefined && a?.id !== null) {
+      card.dataset.asistenciaId = String(a.id);
+    }
+    if (a?.agente) {
+      card.dataset.agenteNombre = String(a.agente);
+    }
     card.innerHTML = `
       <div class="agent-photo" data-foto="${foto || ""}" title="Ver foto">
         ${foto
@@ -404,6 +491,7 @@ async function mostrarAgentesLocalTurno(loc, turnoCodigo) {
   }
 
   ensureLiveTicker();
+  await verificarAgentesActivosUI(loc, turnoCodigo);
 }
 
 /* ===========================
@@ -449,6 +537,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   try {
     await cargarCatalogos();
     await renderLocales();
+    await verificarAgentesActivosUI();
 
     supabase
       .channel("asistencias-cambios-dashboard")
@@ -459,6 +548,9 @@ document.addEventListener("DOMContentLoaded", async () => {
           await renderLocales();
           if (localSeleccionado && turnoSeleccionado) {
             await mostrarAgentesLocalTurno(localSeleccionado, turnoSeleccionado);
+            await verificarAgentesActivosUI(localSeleccionado, turnoSeleccionado);
+          } else {
+            await verificarAgentesActivosUI();
           }
         }
       )
