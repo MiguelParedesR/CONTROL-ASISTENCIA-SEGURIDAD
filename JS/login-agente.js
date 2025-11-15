@@ -26,8 +26,8 @@ const V2_L2_MAX = 0.58;
 
 const CAPTURE_MAX_MS = 48000;
 const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-const PER_FRAME_V3_MS = IS_MOBILE ? 1800 : 1200;
-const PER_FRAME_V2_MS = IS_MOBILE ? 1800 : 1200;
+const PER_FRAME_V3_MS = IS_MOBILE ? 1400 : 900;
+const PER_FRAME_V2_MS = IS_MOBILE ? 1500 : 1000;
 const AUTOCAPTURE_STABLE_HITS = IS_MOBILE ? 3 : 4;
 const AUTOCAPTURE_TICK_MS = 700;
 const FACE_VALIDATION_MAX_MS = 5000;
@@ -40,6 +40,7 @@ const descriptorFieldMap = {
   v2: "face_descriptor_v2",
   v3: "face_descriptor_v3",
 };
+const SESSION_USER_FIELDS = Object.freeze(["id", "dni", "nombre", "foto_url"]);
 let modelsLoadingPromise = null;
 
 const state = {
@@ -55,6 +56,20 @@ const state = {
   cachedDni: "",
   faceButtonState: "disabled",
 };
+const credentialInputState = {
+  lastDni: "",
+  lastPin: "",
+};
+let credentialInputBaseReady = false;
+
+function ensureCredentialInputBaseAttrs() {
+  if (credentialInputBaseReady || !dom.credentialInput) return;
+  dom.credentialInput.setAttribute("autocorrect", "off");
+  dom.credentialInput.setAttribute("autocapitalize", "off");
+  dom.credentialInput.setAttribute("spellcheck", "false");
+  dom.credentialInput.spellcheck = false;
+  credentialInputBaseReady = true;
+}
 
 const dom = {
   credentialInput: null,
@@ -66,6 +81,142 @@ const dom = {
 };
 
 const STATUS_CLASSES = ["status-success", "status-error", "status-warn"];
+const statusState = { message: "", tone: "", loading: false };
+const LONG_CACHE_CONTROL = "public, max-age=31536000, immutable";
+const MODEL_CACHE_TARGETS = Object.freeze([
+  { url: "/libs/onnx/models/ultraface-320.onnx", preferCompressed: true, type: "binary" },
+  { url: "/libs/onnx/models/face_recognition_sface_2021dec.onnx", preferCompressed: true, type: "binary" },
+  { url: "/libs/faceapi/models/tiny_face_detector_model-shard1", preferCompressed: true, type: "binary" },
+  { url: "/libs/faceapi/models/face_landmark_68_model-shard1", preferCompressed: true, type: "binary" },
+  { url: "/libs/faceapi/models/face_recognition_model-shard1", preferCompressed: true, type: "binary" },
+  { url: "/libs/faceapi/models/face_recognition_model-shard2", preferCompressed: true, type: "binary" },
+  { url: "/libs/faceapi/models/tiny_face_detector_model-weights_manifest.json", type: "json" },
+  { url: "/libs/faceapi/models/face_landmark_68_model-weights_manifest.json", type: "json" },
+  { url: "/libs/faceapi/models/face_recognition_model-weights_manifest.json", type: "json" },
+  { url: "/assets/models/face_landmarker.task", preferCompressed: true, type: "binary" },
+  { url: "/libs/mediapipe/wasm/vision_wasm_internal.wasm", preferCompressed: true, type: "binary" },
+]);
+const MAX_REFERENCE_CACHE = 160;
+const MAX_USUARIO_CACHE = 80;
+const modelAssetCache = new Map();
+let modelAssetWarmupPromise = null;
+let modelAssetPrefetched = false;
+let modelFetchHookInstalled = false;
+
+function boundedMapSet(map, key, value, limit) {
+  if (!map || typeof map.set !== "function") return;
+  if (limit && limit > 0 && !map.has(key)) {
+    while (map.size >= limit) {
+      const oldestKey = map.keys().next().value;
+      if (typeof oldestKey === "undefined") break;
+      map.delete(oldestKey);
+    }
+  }
+  map.set(key, value);
+}
+
+function absoluteAssetUrl(url) {
+  if (!url) return null;
+  try {
+    const base =
+      (typeof window !== "undefined" && window.location && window.location.href) ||
+      (typeof location !== "undefined" && location.href) ||
+      "/";
+    return new URL(url, base).href;
+  } catch (_) {
+    return null;
+  }
+}
+
+function shouldCacheModelUrl(url) {
+  if (!url) return false;
+  const normalized = absoluteAssetUrl(url);
+  if (!normalized) return false;
+  return MODEL_CACHE_TARGETS.some((asset) => absoluteAssetUrl(asset.url) === normalized);
+}
+
+function installModelFetchCache() {
+  if (modelFetchHookInstalled) return;
+  if (typeof window === "undefined" || typeof window.fetch !== "function") return;
+  const originalFetch = window.fetch.bind(window);
+  modelFetchHookInstalled = true;
+  window.fetch = async (resource, init) => {
+    const requestUrl = typeof resource === "string" ? resource : resource?.url;
+    const normalized = absoluteAssetUrl(requestUrl);
+    if (normalized && modelAssetCache.has(normalized)) {
+      const cached = modelAssetCache.get(normalized);
+      if (cached) return cached.clone();
+    }
+    const response = await originalFetch(resource, init);
+    if (normalized && response?.ok && shouldCacheModelUrl(normalized)) {
+      modelAssetCache.set(normalized, response.clone());
+    }
+    return response;
+  };
+}
+
+async function fetchCompressedAsset(asset) {
+  if (!asset?.preferCompressed || typeof DecompressionStream !== "function") return null;
+  const compressedUrl = asset.url.endsWith(".br") ? asset.url : `${asset.url}.br`;
+  try {
+    const response = await fetch(compressedUrl, { cache: "force-cache" });
+    if (!response.ok || !response.body) return null;
+    const decompressed = response.body.pipeThrough(new DecompressionStream("br"));
+    const buffer = await new Response(decompressed).arrayBuffer();
+    return new Response(buffer, {
+      headers: {
+        "content-type": asset.type === "json" ? "application/json" : "application/octet-stream",
+        "cache-control": LONG_CACHE_CONTROL,
+        "x-cache-source": "compressed",
+      },
+    });
+  } catch (error) {
+    console.warn("Activo comprimido no disponible:", compressedUrl, error?.message || error);
+    return null;
+  }
+}
+
+async function fetchPlainAsset(asset) {
+  try {
+    const response = await fetch(asset.url, { cache: "force-cache" });
+    if (!response.ok) return null;
+    const buffer = await response.arrayBuffer();
+    return new Response(buffer, {
+      headers: {
+        "content-type": asset.type === "json" ? "application/json" : "application/octet-stream",
+        "cache-control": LONG_CACHE_CONTROL,
+        "x-cache-source": "plain",
+      },
+    });
+  } catch (error) {
+    console.warn("No se pudo precargar activo:", asset?.url, error?.message || error);
+    return null;
+  }
+}
+
+async function fetchAndStoreAsset(asset) {
+  const normalized = absoluteAssetUrl(asset.url);
+  if (!normalized || modelAssetCache.has(normalized)) return null;
+  const response = (await fetchCompressedAsset(asset)) || (await fetchPlainAsset(asset));
+  if (response) {
+    modelAssetCache.set(normalized, response.clone());
+  }
+  return response;
+}
+
+function prefetchModelAssets() {
+  if (modelAssetPrefetched) return Promise.resolve();
+  if (modelAssetWarmupPromise) return modelAssetWarmupPromise;
+  if (typeof fetch !== "function") return Promise.resolve();
+  installModelFetchCache();
+  modelAssetWarmupPromise = Promise.allSettled(MODEL_CACHE_TARGETS.map(fetchAndStoreAsset))
+    .catch(() => {})
+    .finally(() => {
+      modelAssetPrefetched = true;
+      modelAssetWarmupPromise = null;
+    });
+  return modelAssetWarmupPromise;
+}
 
 // ⚡ OPTIMIZACIÓN: Gestor centralizado para precarga y reutilización de modelos
 const modelManager = (() => {
@@ -79,6 +230,8 @@ const modelManager = (() => {
         return Promise.resolve(hasEngines);
       }
       if (ensurePromise) return ensurePromise;
+      installModelFetchCache();
+      prefetchModelAssets();
 
       const timed = (label, loader) => {
         const key = `login-agente:${label}`;
@@ -127,6 +280,16 @@ const cameraSession = {
 };
 const CAMERA_IDLE_TIMEOUT = 15_000;
 
+function stopMediaStream(stream) {
+  if (!stream) return;
+  const tracks = typeof stream.getTracks === "function" ? stream.getTracks() : [];
+  tracks.forEach((track) => {
+    try {
+      track.stop();
+    } catch (_) {}
+  });
+}
+
 // ⚡ OPTIMIZACIÓN: Supervisión ligera de memoria
 let lastMemoryTrim = 0;
 const MEMORY_TRIM_INTERVAL = 60_000;
@@ -157,9 +320,16 @@ function init() {
 
 function showStatus(message = "", tone = "info", options = {}) {
   if (!dom.status) return;
+  const loading = Boolean(options.loading);
+  if (statusState.message === message && statusState.tone === tone && statusState.loading === loading) {
+    return;
+  }
+  statusState.message = message;
+  statusState.tone = tone;
+  statusState.loading = loading;
   dom.status.textContent = message;
   dom.status.classList.remove(...STATUS_CLASSES);
-  dom.status.classList.toggle("is-loading", Boolean(options.loading));
+  dom.status.classList.toggle("is-loading", loading);
   if (!message) return;
   if (tone === "success") dom.status.classList.add("status-success");
   else if (tone === "error") dom.status.classList.add("status-error");
@@ -203,13 +373,7 @@ function scheduleCameraCleanup() {
     cameraSession.cleanupTimer = null;
   }
   cameraSession.cleanupTimer = setTimeout(() => {
-    if (cameraSession.stream) {
-      cameraSession.stream.getTracks().forEach((track) => {
-        try {
-          track.stop();
-        } catch (_) {}
-      });
-    }
+    stopMediaStream(cameraSession.stream);
     cameraSession.stream = null;
     cameraSession.trackSettings = null;
     cameraSession.reuseCounter = 0;
@@ -232,50 +396,58 @@ function scheduleMemoryTrim() {
   } catch (_) {}
 }
 
-function setCredentialMode(mode, { restore = false, clear = false } = {}) {
+function setCredentialMode(nextMode, { restore = false, clear = false } = {}) {
   if (!dom.credentialInput) return;
+  const mode = nextMode === "pin" ? "pin" : "dni";
   if (mode === state.credentialMode && !restore && !clear) return;
+  ensureCredentialInputBaseAttrs();
 
-  dom.credentialInput.setAttribute("autocorrect", "off");
-  dom.credentialInput.setAttribute("autocapitalize", "off");
-  dom.credentialInput.setAttribute("spellcheck", "false");
-  dom.credentialInput.spellcheck = false;
-
+  const input = dom.credentialInput;
   if (mode === "pin") {
-    state.cachedDni = dom.credentialInput.value || state.cachedDni || "";
-    dom.credentialInput.type = "password";
-    dom.credentialInput.placeholder = "Ingrese su PIN";
-    dom.credentialInput.maxLength = 4;
-    dom.credentialInput.setAttribute("inputmode", "numeric");
-    dom.credentialInput.setAttribute("autocomplete", "new-password");
-    dom.credentialInput.name = "pin";
-    dom.credentialInput.value = "";
-    dom.credentialInput.dataset.mode = "pin";
-    dom.credentialBlock?.classList.add("is-pin");
+    state.cachedDni = input.value || state.cachedDni || "";
+    if (input.type !== "password") input.type = "password";
+    if (input.placeholder !== "Ingrese su PIN") input.placeholder = "Ingrese su PIN";
+    if (input.maxLength !== 4) input.maxLength = 4;
+    if (input.name !== "pin") input.name = "pin";
+    input.setAttribute("inputmode", "numeric");
+    input.setAttribute("autocomplete", "new-password");
+    input.dataset.mode = "pin";
+    if (dom.credentialBlock && !dom.credentialBlock.classList.contains("is-pin")) {
+      dom.credentialBlock.classList.add("is-pin");
+    }
+    if (!restore) {
+      input.value = "";
+      credentialInputState.lastPin = "";
+    }
     state.credentialMode = "pin";
   } else {
-    dom.credentialInput.type = "text";
-    dom.credentialInput.placeholder = "Ingrese su DNI";
-    dom.credentialInput.maxLength = 8;
-    dom.credentialInput.setAttribute("inputmode", "numeric");
-    dom.credentialInput.setAttribute("autocomplete", "off");
-    dom.credentialInput.name = "dni";
-    dom.credentialInput.dataset.mode = "dni";
+    if (input.type !== "text") input.type = "text";
+    if (input.placeholder !== "Ingrese su DNI") input.placeholder = "Ingrese su DNI";
+    if (input.maxLength !== 8) input.maxLength = 8;
+    if (input.name !== "dni") input.name = "dni";
+    input.setAttribute("inputmode", "numeric");
+    input.setAttribute("autocomplete", "off");
+    input.dataset.mode = "dni";
     dom.credentialBlock?.classList.remove("is-pin");
+    credentialInputState.lastPin = "";
     if (restore) {
-      dom.credentialInput.value = state.cachedDni || "";
+      input.value = state.cachedDni || "";
     } else if (clear) {
-      dom.credentialInput.value = "";
+      input.value = "";
       state.cachedDni = "";
     }
+    credentialInputState.lastDni = input.value.replace(/\D/g, "").slice(0, 8);
     state.credentialMode = "dni";
   }
-  handleCredentialInput(null, { silent: true, skipValidation: true });
+  handleCredentialInput(null, { silent: true, skipValidation: true, force: true });
 }
 
 function focusCredential() {
   if (!dom.credentialInput) return;
-  setTimeout(() => dom.credentialInput.focus(), 60);
+  if (typeof document !== "undefined" && document.activeElement === dom.credentialInput) {
+    return;
+  }
+  requestAnimationFrame(() => dom.credentialInput?.focus());
 }
 
 function raceTimeout(promise, ms) {
@@ -311,19 +483,93 @@ function parseVec(value) {
   return null;
 }
 
-async function updateFaceDescriptorV3(userId, vec) {
-  if (!Array.isArray(vec) || !vec.length) return;
+function normalizeDescriptorVector(input) {
+  if (!input && input !== 0) return null;
+  if (Array.isArray(input)) {
+    const normalized = input.map((value) => {
+      const n = Number(value);
+      return Number.isFinite(n) ? n : 0;
+    });
+    return normalized.length ? normalized : null;
+  }
+  if (
+    typeof ArrayBuffer !== "undefined" &&
+    typeof ArrayBuffer.isView === "function" &&
+    ArrayBuffer.isView(input) &&
+    !(input instanceof DataView)
+  ) {
+    const normalized = Array.from(input, (value) => {
+      const n = Number(value);
+      return Number.isFinite(n) ? n : 0;
+    });
+    return normalized.length ? normalized : null;
+  }
+  const parsed = parseVec(input);
+  return Array.isArray(parsed) && parsed.length ? parsed : null;
+}
+
+function setDescriptorCacheValue(cacheKey, vec) {
+  const normalized = normalizeDescriptorVector(vec);
+  if (!normalized) return null;
+  boundedMapSet(referenceDescriptorCache, cacheKey, normalized, MAX_REFERENCE_CACHE);
+  return normalized;
+}
+
+function descriptorsAreEqual(a, b, tolerance = 1e-4) {
+  const left = normalizeDescriptorVector(a);
+  const right = normalizeDescriptorVector(b);
+  if (!left || !right || left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i += 1) {
+    if (Math.abs(left[i] - right[i]) > tolerance) return false;
+  }
+  return true;
+}
+
+function cacheUsuarioEntry(dni, usuario) {
+  if (!dni) return;
+  boundedMapSet(usuarioCache, dni, usuario, MAX_USUARIO_CACHE);
+}
+
+function serializeSessionUsuario(usuario) {
+  if (!usuario) return null;
+  return SESSION_USER_FIELDS.reduce((acc, field) => {
+    if (Object.prototype.hasOwnProperty.call(usuario, field)) {
+      acc[field] = usuario[field];
+    }
+    return acc;
+  }, {});
+}
+
+function persistSessionUsuario(usuario) {
+  if (typeof localStorage === "undefined") return;
+  const payload = serializeSessionUsuario(usuario);
+  if (!payload) return;
   try {
-    await supabase.from("usuarios").update({ face_descriptor_v3: vec }).eq("id", userId);
+    localStorage.setItem("agente", JSON.stringify(payload));
+  } catch (error) {
+    console.warn("No se pudo guardar agente en localStorage:", error);
+  }
+}
+
+async function updateFaceDescriptorV3(userId, vec, currentVec = null) {
+  if (!userId) return;
+  const normalized = normalizeDescriptorVector(vec);
+  if (!normalized?.length) return;
+  if (descriptorsAreEqual(normalized, currentVec)) return;
+  try {
+    await supabase.from("usuarios").update({ face_descriptor_v3: normalized }).eq("id", userId);
   } catch (error) {
     console.warn("No se pudo guardar face_descriptor_v3:", error?.message || error);
   }
 }
 
-async function updateFaceDescriptorV2(userId, vec) {
-  if (!Array.isArray(vec) || !vec.length) return;
+async function updateFaceDescriptorV2(userId, vec, currentVec = null) {
+  if (!userId) return;
+  const normalized = normalizeDescriptorVector(vec);
+  if (!normalized?.length) return;
+  if (descriptorsAreEqual(normalized, currentVec)) return;
   try {
-    await supabase.from("usuarios").update({ face_descriptor_v2: vec }).eq("id", userId);
+    await supabase.from("usuarios").update({ face_descriptor_v2: normalized }).eq("id", userId);
   } catch (error) {
     console.warn("No se pudo guardar face_descriptor_v2:", error?.message || error);
   }
@@ -340,7 +586,7 @@ async function fetchUsuario(dni) {
       .eq("dni", dni)
       .maybeSingle();
     if (error) throw error;
-    usuarioCache.set(dni, data ?? null);
+    cacheUsuarioEntry(dni, data ?? null);
     return data ?? null;
   } catch (err) {
     const wrapped = new Error("SUPABASE_ERROR");
@@ -352,37 +598,40 @@ async function fetchUsuario(dni) {
 function queueHydration(usuario, blobs, descriptors, { ensureV2 = false, ensureV3 = false } = {}) {
   (async () => {
     try {
-      if (ensureV3 && !parseVec(usuario.face_descriptor_v3)) {
+      let storedV3 = getStoredDescriptor(usuario, "v3");
+      let storedV2 = getStoredDescriptor(usuario, "v2");
+      const applyDescriptor = (slot, vec, normalizedValue = null) =>
+        applyDescriptorToUsuario(usuario, slot, normalizedValue || vec);
+
+      if (ensureV3 && !storedV3) {
         const v3 = descriptors ? await resolveDescriptor(descriptors, "v3") : await loginV3FromBlobs(blobs);
-        if (Array.isArray(v3)) {
-          await updateFaceDescriptorV3(usuario.id, v3);
-          usuario.face_descriptor_v3 = v3;
-          referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v3"), v3);
+        const normalizedV3 = normalizeDescriptorVector(v3);
+        if (normalizedV3) {
+          await updateFaceDescriptorV3(usuario.id, normalizedV3, storedV3);
+          storedV3 = applyDescriptor("v3", v3, normalizedV3);
         } else if (usuario.foto_url) {
           const refV3 = await getDescriptorFromUrlCached(usuario.foto_url, "v3", (url) =>
             onnxDescriptorFromUrl(url, 1400)
           );
-          if (Array.isArray(refV3)) {
-            await updateFaceDescriptorV3(usuario.id, refV3);
-            usuario.face_descriptor_v3 = refV3;
-            referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v3"), refV3);
+          if (refV3) {
+            await updateFaceDescriptorV3(usuario.id, refV3, storedV3);
+            storedV3 = applyDescriptor("v3", refV3, refV3);
           }
         }
       }
-      if (ensureV2 && !parseVec(usuario.face_descriptor_v2)) {
+      if (ensureV2 && !storedV2) {
         const v2 = descriptors ? await resolveDescriptor(descriptors, "v2") : await loginV2FromBlobs(blobs);
-        if (Array.isArray(v2)) {
-          await updateFaceDescriptorV2(usuario.id, v2);
-          usuario.face_descriptor_v2 = v2;
-          referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v2"), v2);
+        const normalizedV2 = normalizeDescriptorVector(v2);
+        if (normalizedV2) {
+          await updateFaceDescriptorV2(usuario.id, normalizedV2, storedV2);
+          storedV2 = applyDescriptor("v2", v2, normalizedV2);
         } else if (usuario.foto_url) {
           const refV2 = await getDescriptorFromUrlCached(usuario.foto_url, "v2", (url) =>
             faceApiDescriptorFromUrl(url, 1400)
           );
-          if (Array.isArray(refV2)) {
-            await updateFaceDescriptorV2(usuario.id, refV2);
-            usuario.face_descriptor_v2 = refV2;
-            referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v2"), refV2);
+          if (refV2) {
+            await updateFaceDescriptorV2(usuario.id, refV2, storedV2);
+            storedV2 = applyDescriptor("v2", refV2, refV2);
           }
         }
       }
@@ -391,39 +640,56 @@ function queueHydration(usuario, blobs, descriptors, { ensureV2 = false, ensureV
     }
   })();
 }
-async function loginV3FromBlobs(blobs) {
-  await loadModelsV3({ loadTimeoutMs: 3000 }).catch(() => null);
-  const settled = await Promise.allSettled(blobs.map((blob) => onnxDescriptorFromBlob(blob, PER_FRAME_V3_MS)));
+async function runDescriptorPipeline(blobs, { loader, resolver, perFrameMs }) {
+  if (!Array.isArray(blobs) || !blobs.length) return null;
+  if (typeof loader === "function") {
+    await loader().catch(() => null);
+  }
+  const settled = await Promise.allSettled(blobs.map((blob) => resolver(blob, perFrameMs)));
   const vecs = settled
-    .filter((item) => item.status === "fulfilled" && Array.isArray(item.value))
-    .map((item) => item.value);
+    .filter((item) => item.status === "fulfilled")
+    .map((item) => normalizeDescriptorVector(item.value))
+    .filter((value) => Array.isArray(value));
   if (!vecs.length) return null;
   return vecs.length === 1 ? vecs[0] : averageVectorsV1(vecs);
 }
 
-async function loginV2FromBlobs(blobs) {
-  await loadModelsV2({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" }).catch(() => null);
-  const settled = await Promise.allSettled(blobs.map((blob) => faceApiDescriptorFromBlob(blob, PER_FRAME_V2_MS)));
-  const vecs = settled
-    .filter((item) => item.status === "fulfilled" && Array.isArray(item.value))
-    .map((item) => item.value);
-  if (!vecs.length) return null;
-  return vecs.length === 1 ? vecs[0] : averageVectorsV1(vecs);
-}
+const loginV3FromBlobs = (blobs) =>
+  runDescriptorPipeline(blobs, {
+    loader: () => loadModelsV3({ loadTimeoutMs: 3000 }),
+    resolver: (blob, perFrameMs) => onnxDescriptorFromBlob(blob, perFrameMs || PER_FRAME_V3_MS),
+    perFrameMs: PER_FRAME_V3_MS,
+  });
 
-async function loginV1FromBlobs(blobs) {
-  await loadModelsV1().catch(() => null);
-  const settled = await Promise.allSettled(blobs.map((blob) => descriptorFromBlobV1(blob)));
-  const vecs = settled
-    .filter((item) => item.status === "fulfilled" && Array.isArray(item.value))
-    .map((item) => item.value);
-  if (!vecs.length) return null;
-  return vecs.length === 1 ? vecs[0] : averageVectorsV1(vecs);
-}
+const loginV2FromBlobs = (blobs) =>
+  runDescriptorPipeline(blobs, {
+    loader: () => loadModelsV2({ timeoutMs: 2500, baseUrl: "/libs/faceapi/models" }),
+    resolver: (blob, perFrameMs) => faceApiDescriptorFromBlob(blob, perFrameMs || PER_FRAME_V2_MS),
+    perFrameMs: PER_FRAME_V2_MS,
+  });
+
+const loginV1FromBlobs = (blobs) =>
+  runDescriptorPipeline(blobs, {
+    loader: () => loadModelsV1(),
+    resolver: (blob) => descriptorFromBlobV1(blob),
+    perFrameMs: undefined,
+  });
 
 function getDescriptorCacheKey(usuario, slot) {
   const id = usuario?.id ?? usuario?.dni ?? "unknown";
   return `${id}:${slot}`;
+}
+
+function applyDescriptorToUsuario(usuario, slot, vec) {
+  const normalized = normalizeDescriptorVector(vec);
+  if (!normalized) return null;
+  const cacheKey = getDescriptorCacheKey(usuario, slot);
+  setDescriptorCacheValue(cacheKey, normalized);
+  const field = descriptorFieldMap[slot];
+  if (field && usuario) {
+    usuario[field] = normalized;
+  }
+  return normalized;
 }
 
 function getStoredDescriptor(usuario, slot) {
@@ -433,10 +699,13 @@ function getStoredDescriptor(usuario, slot) {
   if (referenceDescriptorCache.has(cacheKey)) {
     return referenceDescriptorCache.get(cacheKey);
   }
-  const parsed = parseVec(usuario[field]);
-  if (Array.isArray(parsed)) {
-    referenceDescriptorCache.set(cacheKey, parsed);
-    return parsed;
+  const normalized = normalizeDescriptorVector(usuario?.[field]);
+  if (normalized) {
+    setDescriptorCacheValue(cacheKey, normalized);
+    if (usuario) {
+      usuario[field] = normalized;
+    }
+    return normalized;
   }
   return null;
 }
@@ -448,10 +717,7 @@ async function getDescriptorFromUrlCached(url, slot, loader) {
     return referenceDescriptorCache.get(cacheKey);
   }
   const descriptor = await loader(url);
-  if (Array.isArray(descriptor)) {
-    referenceDescriptorCache.set(cacheKey, descriptor);
-  }
-  return descriptor;
+  return setDescriptorCacheValue(cacheKey, descriptor);
 }
 
 function createDescriptorTasks(blobs) {
@@ -561,7 +827,7 @@ async function verifyWithV3(usuario, descriptors, blobs) {
   const loginVec = await resolveDescriptor(descriptors, "v3");
   if (!Array.isArray(loginVec)) return { ok: false };
 
-  const stored = getStoredDescriptor(usuario, "v3");
+  let stored = getStoredDescriptor(usuario, "v3");
   if (Array.isArray(stored) && stored.length === loginVec.length) {
     const similarity = onnxCosineSim(loginVec, stored);
     if (similarity >= V3_COS_MIN) {
@@ -578,9 +844,8 @@ async function verifyWithV3(usuario, descriptors, blobs) {
       if (Array.isArray(ref) && ref.length === loginVec.length) {
         const similarity = onnxCosineSim(loginVec, ref);
         if (similarity >= V3_COS_MIN) {
-          await updateFaceDescriptorV3(usuario.id, ref);
-          usuario.face_descriptor_v3 = ref;
-          referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v3"), ref);
+          await updateFaceDescriptorV3(usuario.id, ref, stored);
+          stored = applyDescriptorToUsuario(usuario, "v3", ref) || stored;
           queueHydration(usuario, blobs, descriptors, { ensureV2: !getStoredDescriptor(usuario, "v2") });
           return { ok: true, message: `Rostro validado (V3 desde foto)` };
         }
@@ -624,8 +889,8 @@ async function verifyWithAdvanced(usuario, descriptors, blobs) {
     resolveDescriptor(descriptors, "v3"),
     resolveDescriptor(descriptors, "v2"),
   ]);
-  const storedV3 = getStoredDescriptor(usuario, "v3");
-  const storedV2 = getStoredDescriptor(usuario, "v2");
+  let storedV3 = getStoredDescriptor(usuario, "v3");
+  let storedV2 = getStoredDescriptor(usuario, "v2");
 
   if (Array.isArray(descV3) && Array.isArray(storedV3) && storedV3.length === descV3.length) {
     const similarity = onnxCosineSim(descV3, storedV3);
@@ -652,9 +917,8 @@ async function verifyWithAdvanced(usuario, descriptors, blobs) {
         if (Array.isArray(refV3) && refV3.length === descV3.length) {
           const similarity = onnxCosineSim(descV3, refV3);
           if (similarity >= V3_COS_MIN) {
-            usuario.face_descriptor_v3 = refV3;
-            referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v3"), refV3);
-            await updateFaceDescriptorV3(usuario.id, refV3);
+            await updateFaceDescriptorV3(usuario.id, refV3, storedV3);
+            storedV3 = applyDescriptorToUsuario(usuario, "v3", refV3) || storedV3;
             queueHydration(usuario, blobs, descriptors, { ensureV2: !Array.isArray(storedV2) });
             return { ok: true, message: "Rostro validado (V3 desde foto)" };
           }
@@ -671,9 +935,8 @@ async function verifyWithAdvanced(usuario, descriptors, blobs) {
         if (Array.isArray(refV2) && refV2.length === descV2.length) {
           const distance = faceApiDistance(descV2, refV2);
           if (distance < V2_L2_MAX) {
-            usuario.face_descriptor_v2 = refV2;
-            referenceDescriptorCache.set(getDescriptorCacheKey(usuario, "v2"), refV2);
-            await updateFaceDescriptorV2(usuario.id, refV2);
+            await updateFaceDescriptorV2(usuario.id, refV2, storedV2);
+            storedV2 = applyDescriptorToUsuario(usuario, "v2", refV2) || storedV2;
             queueHydration(usuario, blobs, descriptors, { ensureV3: !Array.isArray(storedV3) });
             return { ok: true, message: "Rostro validado (V2 desde foto)" };
           }
@@ -689,9 +952,17 @@ async function verifyWithAdvanced(usuario, descriptors, blobs) {
 function handleCredentialInput(event, options = {}) {
   if (!dom.credentialInput) return;
   const target = event?.target || dom.credentialInput;
+  const force = Boolean(options.force);
   if (state.credentialMode === "pin") {
     const cleaned = target.value.replace(/\D/g, "").slice(0, 4);
     if (target.value !== cleaned) target.value = cleaned;
+    if (!force && cleaned === credentialInputState.lastPin) {
+      if (!options.skipValidation && cleaned.length === 4) {
+        handlePinValidation();
+      }
+      return;
+    }
+    credentialInputState.lastPin = cleaned;
     if (!options.silent && !cleaned.length) {
       showStatus("Ingrese su PIN.", "info");
     }
@@ -703,8 +974,10 @@ function handleCredentialInput(event, options = {}) {
 
   const cleaned = target.value.replace(/\D/g, "").slice(0, 8);
   if (target.value !== cleaned) target.value = cleaned;
-
   state.cachedDni = cleaned;
+  const valueChanged = cleaned !== credentialInputState.lastDni;
+  if (!valueChanged && !force) return;
+  credentialInputState.lastDni = cleaned;
   state.rostroValidado = false;
   state.rostroFallido = false;
   state.usuario = null;
@@ -729,7 +1002,7 @@ function handleFaceButtonClick() {
 
   if (state.credentialMode === "pin" && state.faceButtonState === "error") {
     setCredentialMode("dni", { restore: true });
-    handleCredentialInput(null, { silent: true });
+    handleCredentialInput(null, { silent: true, force: true });
     if (/^\d{8}$/.test(dom.credentialInput.value.trim())) {
       handleFaceValidation();
     } else {
@@ -892,6 +1165,7 @@ async function handlePinValidation() {
     showStatus("PIN incorrecto.", "error");
     showPinIncorrectModal();
     dom.credentialInput.value = "";
+    credentialInputState.lastPin = "";
     focusCredential();
     return;
   }
@@ -899,11 +1173,12 @@ async function handlePinValidation() {
   state.pinCheckInFlight = true;
   try {
     const usuario = state.usuario ?? (await fetchUsuario(dni));
-    if (!usuario) {
-      showStatus("DNI no registrado.", "error");
-      dom.credentialInput.value = "";
-      return;
-    }
+  if (!usuario) {
+    showStatus("DNI no registrado.", "error");
+    dom.credentialInput.value = "";
+    credentialInputState.lastPin = "";
+    return;
+  }
     state.usuario = usuario;
     doAutoLoginAfterPin(usuario);
   } catch (error) {
@@ -1024,11 +1299,7 @@ function openCameraModalLogin() {
     const cleanup = () => {
       document.body.style.overflow = previousOverflow || "";
       if (!cameraSession.stream && modalState.stream) {
-        modalState.stream.getTracks().forEach((track) => {
-          try {
-            track.stop();
-          } catch (_) {}
-        });
+        stopMediaStream(modalState.stream);
       }
       if (modalState.rafId) cancelAnimationFrame(modalState.rafId);
       if (modalState.pollTimer) clearTimeout(modalState.pollTimer);
@@ -1210,11 +1481,7 @@ function doAutoLoginAfterFace(usuario, statusMessage) {
   scheduleCameraCleanup();
   scheduleMemoryTrim();
 
-  try {
-    localStorage.setItem("agente", JSON.stringify(usuario));
-  } catch (error) {
-    console.warn("No se pudo guardar agente en localStorage:", error);
-  }
+  persistSessionUsuario(usuario);
 
   setTimeout(() => {
     window.location.href = "../html/dashboard-age.html";
@@ -1233,11 +1500,7 @@ function doAutoLoginAfterPin(usuario) {
   scheduleCameraCleanup();
   scheduleMemoryTrim();
 
-  try {
-    localStorage.setItem("agente", JSON.stringify(usuario));
-  } catch (error) {
-    console.warn("No se pudo guardar agente en localStorage:", error);
-  }
+  persistSessionUsuario(usuario);
 
   setTimeout(() => {
     window.location.href = "../html/dashboard-age.html";

@@ -69,6 +69,43 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   console.log("👤 Usuario cargado:", usuario);
 
+  const CACHE_KEYS = Object.freeze({
+    catalogos: "dashboard-age:catalogos:v1",
+    operadores: "dashboard-age:operadores:v1",
+  });
+  const CACHE_TTLS = Object.freeze({
+    catalogos: 6 * 60 * 60 * 1000,
+    operadores: 3 * 60 * 60 * 1000,
+  });
+  let catalogCacheTimestamp = 0;
+  let operadoresCacheTimestamp = 0;
+
+  function readJsonCache(key) {
+    if (typeof localStorage === "undefined") return null;
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (error) {
+      console.warn(`[dashboard-age] Cache corrupto (${key}):`, error);
+      return null;
+    }
+  }
+
+  function writeJsonCache(key, value) {
+    if (typeof localStorage === "undefined") return;
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+      console.warn(`[dashboard-age] No se pudo guardar cache (${key}):`, error);
+    }
+  }
+
+  function isCacheEntryFresh(timestamp, ttl) {
+    if (!timestamp || !Number.isFinite(timestamp)) return false;
+    return Date.now() - timestamp < ttl;
+  }
+
   // ====== BOTÓN CERRAR SESIÓN ======
   (function ensureLogoutButton() {
     const headerEl =
@@ -111,8 +148,9 @@ document.addEventListener("DOMContentLoaded", () => {
   let operadorTurno = null; // operador de turno elegido al ingresar
   let lockedByOpenAsistencia = false; // lock UI cuando hay asistencia abierta
   const operadoresExtras = new Set(); // operadores agregados manualmente
-  let operadoresCache = null; // cache del catálogo remoto
+  let operadoresCache = []; // cache del catálogo remoto
   let operadoresFetchPromise = null; // evita solicitudes duplicadas
+  hydrateOperadoresCache();
 
   // NUEVO: estado del flujo de “puesto no programado”
   let overrideNoProgramado = false; // si el usuario confirma seguir a pesar de no programado
@@ -347,6 +385,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let _locales = []; // [{id, codigo, nombre}]
   let _puestos = []; // [{id, local_id, nombre, activo}]
   let _turnosBase = []; // [{id, codigo, hora_inicio, hora_fin}]
+  hydrateCatalogCache();
 
   async function cargarCatalogosBasicos() {
     try {
@@ -382,6 +421,23 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  function hydrateCatalogCache() {
+    const cached = readJsonCache(CACHE_KEYS.catalogos);
+    if (!cached) return false;
+    if (Array.isArray(cached.locales)) _locales = cached.locales;
+    if (Array.isArray(cached.puestos)) _puestos = cached.puestos;
+    if (Array.isArray(cached.turnos)) _turnosBase = cached.turnos;
+    catalogCacheTimestamp = cached.timestamp || 0;
+    return isCacheEntryFresh(catalogCacheTimestamp, CACHE_TTLS.catalogos);
+  }
+
+  function hydrateOperadoresCache() {
+    const cached = readJsonCache(CACHE_KEYS.operadores);
+    if (!cached || !Array.isArray(cached.items) || !cached.items.length) return;
+    operadoresCache = cached.items;
+    operadoresCacheTimestamp = cached.timestamp || 0;
+  }
+
   // Pinta los locales en el <select id="local"> (respeta lock)
   function renderLocalesOptions() {
     if (!localSelect) return;
@@ -401,6 +457,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  if (_locales.length) {
+    renderLocalesOptions();
+  }
   cargarCatalogosBasicos();
 
   // 🔄 Utilidades: cargar operadores en un <select>
@@ -414,49 +473,54 @@ document.addEventListener("DOMContentLoaded", () => {
     operadoresExtras.add(normalizado);
   }
 
-  async function obtenerOperadores(forceRefresh = false) {
-    if (!forceRefresh) {
-      if (Array.isArray(operadoresCache) && operadoresCache.length) {
-        return [...operadoresCache];
-      }
-      if (operadoresFetchPromise) {
-        const cached = await operadoresFetchPromise;
-        return [...cached];
-      }
-    }
+  function ensureOperadoresFetch() {
+    if (operadoresFetchPromise) return operadoresFetchPromise;
+    operadoresFetchPromise = (async () => {
+      try {
+        const { data, error } = await supabase
+          .from("operadores_cc")
+          .select("nombre")
+          .order("nombre", { ascending: true });
+        if (error) throw error;
 
-    const fetchPromise = (async () => {
-      const { data, error } = await supabase
-        .from("operadores_cc")
-        .select("nombre")
-        .order("nombre", { ascending: true });
-      if (error) throw error;
-
-      const lista =
-        Array.isArray(data) && data.length
-          ? data
-              .map((item) => normalizarOperador(item?.nombre))
-              .filter(Boolean)
-          : [];
-      operadoresCache = lista;
-      return lista;
-    })();
-
-    operadoresFetchPromise = fetchPromise;
-
-    try {
-      const resultado = await fetchPromise;
-      return [...resultado];
-    } catch (err) {
-      if (!forceRefresh) {
-        operadoresCache = null;
-      }
-      throw err;
-    } finally {
-      if (operadoresFetchPromise === fetchPromise) {
+        const lista =
+          Array.isArray(data) && data.length
+            ? data
+                .map((item) => normalizarOperador(item?.nombre))
+                .filter(Boolean)
+            : [];
+        operadoresCache = lista;
+        operadoresCacheTimestamp = Date.now();
+        writeJsonCache(CACHE_KEYS.operadores, {
+          timestamp: operadoresCacheTimestamp,
+          items: lista,
+        });
+        return lista;
+      } finally {
         operadoresFetchPromise = null;
       }
+    })();
+    return operadoresFetchPromise;
+  }
+
+  async function obtenerOperadores(forceRefresh = false) {
+    const cacheHasData =
+      Array.isArray(operadoresCache) && operadoresCache.length > 0;
+    const cacheFresh =
+      cacheHasData &&
+      isCacheEntryFresh(operadoresCacheTimestamp, CACHE_TTLS.operadores);
+
+    if (!forceRefresh && cacheFresh) {
+      return [...operadoresCache];
     }
+
+    if (!forceRefresh && cacheHasData) {
+      ensureOperadoresFetch();
+      return [...operadoresCache];
+    }
+
+    const resultado = await ensureOperadoresFetch();
+    return [...resultado];
   }
 
   function ensureOptionValue(selectEl, value) {
@@ -1483,3 +1547,4 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 // fin de dashboard-age.js
+
