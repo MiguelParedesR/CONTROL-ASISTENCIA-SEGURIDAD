@@ -103,6 +103,19 @@ let modelAssetWarmupPromise = null;
 let modelAssetPrefetched = false;
 let modelFetchHookInstalled = false;
 
+if (typeof WebAssembly !== "undefined" && typeof WebAssembly.instantiateStreaming === "function") {
+  const originalInstantiateStreaming = WebAssembly.instantiateStreaming.bind(WebAssembly);
+  WebAssembly.instantiateStreaming = async function patchedInstantiateStreaming(source, importObject) {
+    const response = await Promise.resolve(source);
+    const contentType = response?.headers?.get("Content-Type") || "";
+    if (contentType.toLowerCase().includes("application/wasm")) {
+      return originalInstantiateStreaming(response, importObject);
+    }
+    const buffer = await response.arrayBuffer();
+    return WebAssembly.instantiate(buffer, importObject);
+  };
+}
+
 function boundedMapSet(map, key, value, limit) {
   if (!map || typeof map.set !== "function") return;
   if (limit && limit > 0 && !map.has(key)) {
