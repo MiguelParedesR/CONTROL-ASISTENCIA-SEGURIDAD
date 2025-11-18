@@ -1,232 +1,80 @@
-@import url("dashboard-adm.css");
-
-/* Mantén layout del proyecto: usamos .content-section tal cual */
-
-/* Título sección */
-.content-section h2 {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: #2c3e50;
-  margin: 0 0 0.75rem 0;
+/* Extras para la vista de reportes */
+body {
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-/* ===== Filtros en una sola fila (compacto y responsive) ===== */
+.sidebar.active {
+  transform: translateX(0) !important;
+}
+
+.sidebar-menu a.active {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 0.75rem;
+}
+
 .filters {
-  display: grid;
-  gap: 0.75rem;
-  background: #f9fafb;
-  padding: 0.75rem;
-  border-radius: 10px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
-}
-
-.filters--row {
-  /* Agente | Local | Puntualidad (dropdown) | Rango (desde-hasta) | Botones */
-  grid-template-columns: 1.2fr 0.8fr 1.1fr 1.3fr auto;
-  align-items: end;
-}
-
-@media (max-width: 1200px) {
-  .filters--row {
-    grid-template-columns: 1fr 1fr 1fr 1fr 1fr;
-  }
-}
-
-@media (max-width: 860px) {
-  .filters--row {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.filter-item label {
-  display: block;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #34495e;
-  margin-bottom: 0.35rem;
-}
-
-.filter-item input,
-.filter-item select,
-.selectlike-toggle {
   width: 100%;
-  padding: 0.5rem 0.6rem;
-  border-radius: 8px;
-  border: 1px solid #dfe3e8;
-  background: #fff;
-  min-width: 120px;
-  transition: border 0.2s;
-  font-size: 0.95rem;
 }
 
-.filter-item input:focus,
-.filter-item select:focus,
-.selectlike-toggle:focus {
-  border-color: #4a90e2;
-  outline: none;
+.filters .filter-item label,
+.filter-range label {
+  display: block;
 }
 
-/* Rango */
-.filter-range .range-inline {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.range-sep {
-  opacity: 0.6;
-}
-
-/* Acciones (compacto) */
-.filter-actions {
-  display: flex;
-  gap: 0.5rem;
-  justify-content: flex-end;
-  align-items: center;
-}
-
-.btn {
-  padding: 0.5rem 0.8rem;
-  /* compacto */
-  border-radius: 8px;
-  border: none;
-  cursor: pointer;
-  font-weight: 700;
-  transition: all 0.2s;
-  font-size: 0.95rem;
-}
-
-.btn-compact {
-  padding: 0.45rem 0.7rem;
-}
-
-.btn-primary {
-  background: #4a90e2;
-  color: #fff;
-}
-
-.btn-primary:hover {
-  background: #357ab7;
-}
-
-.btn-success {
-  background: #27ae60;
-  color: #fff;
-}
-
-.btn-success:hover {
-  background: #1e8449;
-}
-
-/* ===== Dropdown multi-select "select-like" (estética de select) ===== */
 .selectlike {
   position: relative;
-}
-
-.selectlike-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .5rem;
-  cursor: pointer;
-  font-weight: 600;
-  color: #34495e;
-  user-select: none;
-  width: 100%;
-}
-
-.selectlike-arrow {
-  font-size: .85rem;
-  opacity: .8;
-}
-
-.selectlike-panel {
-  position: absolute;
-  z-index: 15;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  background: #fff;
-  border: 1px solid #dfe3e8;
-  border-radius: 8px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .08);
-  padding: 0.5rem;
-  display: none;
 }
 
 .selectlike.open .selectlike-panel {
   display: block;
 }
 
-/* Opciones con radios bien alineados */
+.selectlike-panel {
+  position: absolute;
+  inset: auto 0 auto 0;
+  display: none;
+  z-index: 20;
+}
+
 .selectlike-option {
   display: flex;
   align-items: center;
-  gap: .55rem;
-  padding: 0.38rem 0.35rem;
-  border-radius: 6px;
-  cursor: pointer;
+  gap: 0.5rem;
+  padding: 0.35rem 0.25rem;
+  border-radius: 0.5rem;
   font-weight: 600;
-  color: #34495e;
-  line-height: 1.2;
+  color: #1f2937;
+  cursor: pointer;
 }
 
-.selectlike-option input[type="radio"] {
-  flex: 0 0 auto;
+.selectlike-option input {
   width: 16px;
   height: 16px;
-  accent-color: #4a90e2;
-  /* mejora de visibilidad */
-  margin: 0;
+  accent-color: #2563eb;
 }
 
-.selectlike-option label {
-  flex: 1 1 auto;
-  cursor: pointer;
-}
-
-.selectlike-option:hover {
-  background: #f5f8ff;
-}
-
-/* ===== Tabla ===== */
 #tablaExcel {
-  width: 100%;
   border-collapse: collapse;
-  margin-top: 0.75rem;
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 }
 
 #tablaExcel th,
 #tablaExcel td {
-  border: 1px solid #eef2f7;
-  padding: 11px 10px;
-  text-align: center;
-  font-size: 0.95rem;
-}
-
-#tablaExcel th {
-  background: #4a90e2;
-  color: white;
-  font-weight: 700;
-  text-transform: uppercase;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+  border-right: 1px solid rgba(226, 232, 240, 0.5);
 }
 
 #tablaExcel tr:nth-child(even) {
-  background: #f9fafb;
+  background: #f8fafc;
 }
 
 #tablaExcel tr:hover {
-  background: #eef6fd;
+  background: #ecf3ff;
 }
 
-/* Badges estado */
 .badge {
   display: inline-block;
-  padding: 0.25rem 0.55rem;
+  padding: 0.2rem 0.55rem;
   border-radius: 999px;
   font-weight: 700;
   font-size: 0.85rem;
@@ -244,18 +92,11 @@
   border: 1px solid #ffcccb;
 }
 
-/* Fila Falto (UI) - rojo */
 .row-falto {
   background: #fdecea !important;
 }
 
 .row-falto td {
   font-weight: 700;
-  color: #b71c1c;
-}
-
-.row-falto .badge {
-  background: #fdecea;
-  border-color: #ffcccb;
   color: #b71c1c;
 }

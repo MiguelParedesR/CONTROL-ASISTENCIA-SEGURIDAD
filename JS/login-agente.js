@@ -84,17 +84,17 @@ const STATUS_CLASSES = ["status-success", "status-error", "status-warn"];
 const statusState = { message: "", tone: "", loading: false };
 const LONG_CACHE_CONTROL = "public, max-age=31536000, immutable";
 const MODEL_CACHE_TARGETS = Object.freeze([
-  { url: "/libs/onnx/models/ultraface-320.onnx", preferCompressed: true, type: "binary" },
-  { url: "/libs/onnx/models/face_recognition_sface_2021dec.onnx", preferCompressed: true, type: "binary" },
-  { url: "/libs/faceapi/models/tiny_face_detector_model-shard1", preferCompressed: true, type: "binary" },
-  { url: "/libs/faceapi/models/face_landmark_68_model-shard1", preferCompressed: true, type: "binary" },
-  { url: "/libs/faceapi/models/face_recognition_model-shard1", preferCompressed: true, type: "binary" },
-  { url: "/libs/faceapi/models/face_recognition_model-shard2", preferCompressed: true, type: "binary" },
+  { url: "/libs/onnx/models/ultraface-320.onnx", preferCompressed: false, type: "binary" },
+  { url: "/libs/onnx/models/face_recognition_sface_2021dec.onnx", preferCompressed: false, type: "binary" },
+  { url: "/libs/faceapi/models/tiny_face_detector_model-shard1", preferCompressed: false, type: "binary" },
+  { url: "/libs/faceapi/models/face_landmark_68_model-shard1", preferCompressed: false, type: "binary" },
+  { url: "/libs/faceapi/models/face_recognition_model-shard1", preferCompressed: false, type: "binary" },
+  { url: "/libs/faceapi/models/face_recognition_model-shard2", preferCompressed: false, type: "binary" },
   { url: "/libs/faceapi/models/tiny_face_detector_model-weights_manifest.json", type: "json" },
   { url: "/libs/faceapi/models/face_landmark_68_model-weights_manifest.json", type: "json" },
   { url: "/libs/faceapi/models/face_recognition_model-weights_manifest.json", type: "json" },
-  { url: "/assets/models/face_landmarker.task", preferCompressed: true, type: "binary" },
-  { url: "/libs/mediapipe/wasm/vision_wasm_internal.wasm", preferCompressed: true, type: "binary" },
+  { url: "/assets/models/face_landmarker.task", preferCompressed: false, type: "binary" },
+  { url: "/libs/mediapipe/wasm/vision_wasm_internal.wasm", preferCompressed: false, type: "binary" },
 ]);
 const MAX_REFERENCE_CACHE = 160;
 const MAX_USUARIO_CACHE = 80;

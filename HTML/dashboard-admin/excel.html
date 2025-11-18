@@ -5,12 +5,24 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Reportes de Asistencias</title>
-
-  <!-- Estilos -->
   <link rel="stylesheet" href="../../CSS/dashboard-admin/excel.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+          },
+        },
+      },
+    };
+  </script>
 
   <!-- Fingerprint + ruta de bloqueo + guard -->
-  
   <!-- [TEMP-DISABLED 2025-10] Bloqueo de dispositivo deshabilitado -->
   <!-- <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" defer></script> -->
 
@@ -19,40 +31,68 @@
   <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 </head>
 
-<body>
+<body class="min-h-screen bg-slate-100 font-sans text-slate-900 antialiased overflow-x-hidden">
   <!-- Sidebar -->
-  <aside class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-      <h2>Menu</h2>
-      <button class="close-btn" id="closeSidebar">&times;</button>
+  <aside
+    class="sidebar fixed inset-y-0 left-0 z-50 flex w-64 -translate-x-full flex-col gap-6 bg-slate-900/95 px-5 py-6 text-white shadow-2xl transition-transform duration-200 md:translate-x-0"
+    id="sidebar"
+  >
+    <div class="sidebar-header flex items-center justify-between">
+      <h2 class="text-sm font-semibold uppercase tracking-[0.3em] text-white/70">Men&uacute;</h2>
+      <button
+        class="close-btn inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/20 text-xl font-bold text-white transition hover:bg-white/10 md:hidden"
+        id="closeSidebar"
+        type="button"
+        aria-label="Cerrar men&uacute;"
+      >
+        &times;
+      </button>
     </div>
-    <ul class="sidebar-menu">
-      <li><a href="dashboard-adm.html">Panel de agentes activos</a></li>
-      <li><a href="agentes.html">Búsqueda de agentes</a></li>
-      <li><a href="excel.html" class="active">Reportes</a></li>
+    <ul class="sidebar-menu space-y-1 text-sm font-semibold text-slate-200">
+      <li>
+        <a href="dashboard-adm.html" class="flex items-center justify-between rounded-xl px-3 py-2 transition hover:bg-white/10">
+          Panel de agentes activos
+        </a>
+      </li>
+      <li>
+        <a href="agentes.html" class="flex items-center justify-between rounded-xl px-3 py-2 transition hover:bg-white/10">
+          B&uacute;squeda de agentes
+        </a>
+      </li>
+      <li>
+        <a href="excel.html" class="active flex items-center justify-between rounded-xl px-3 py-2 transition">
+          Reportes
+        </a>
+      </li>
     </ul>
   </aside>
 
   <!-- Contenido principal -->
-  <div class="main-content">
-    <header class="topbar">
-      <button class="menu-btn" id="openSidebar">&#9776;</button>
-      <h1>Reportes de Asistencias</h1>
+  <div class="main-content min-h-screen w-full px-4 py-6 transition md:ml-64 md:w-[calc(100%-16rem)] md:px-8">
+    <header class="topbar mb-6 flex items-center gap-3 rounded-2xl border border-white/50 bg-white/80 px-4 py-3 shadow-sm backdrop-blur">
+      <button
+        class="menu-btn inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-xl font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 md:hidden"
+        id="openSidebar"
+        type="button"
+        aria-label="Abrir men&uacute;"
+      >
+        &#9776;
+      </button>
+      <h1 class="text-xl font-extrabold text-slate-900">Reportes de Asistencias</h1>
     </header>
 
-    <section class="content-section">
-      <h2>📊 Exportar Asistencias a Excel</h2>
+    <section class="content-section space-y-6 rounded-[32px] border border-white/60 bg-white/95 px-4 py-6 shadow-[0_20px_80px_rgba(15,23,42,0.08)] backdrop-blur-lg sm:px-6 sm:py-8">
+      <h2 class="text-lg font-bold text-slate-900">Exportar Asistencias a Excel</h2>
 
-      <!-- Filtros en una sola fila -->
-      <div class="filters filters--row">
-        <div class="filter-item">
-          <label for="filterAgente">Agente</label>
-          <input type="text" id="filterAgente" placeholder="Nombre o DNI" />
+      <div class="filters filters--row flex flex-wrap items-end gap-4 rounded-3xl border border-slate-200/80 bg-slate-50/80 p-4 shadow-inner">
+        <div class="filter-item min-w-[180px] flex-1">
+          <label class="text-sm font-semibold text-slate-600" for="filterAgente">Agente</label>
+          <input type="text" id="filterAgente" placeholder="Nombre o DNI" class="mt-1 w-full rounded-2xl border border-slate-200/80 bg-white px-4 py-2 text-sm font-medium text-slate-800 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-4 focus:ring-sky-100" />
         </div>
 
-        <div class="filter-item">
-          <label for="filterLocal">Local</label>
-          <select id="filterLocal">
+        <div class="filter-item min-w-[180px]">
+          <label class="text-sm font-semibold text-slate-600" for="filterLocal">Local</label>
+          <select id="filterLocal" class="mt-1 w-full rounded-2xl border border-slate-200/80 bg-white px-4 py-2 text-sm font-medium text-slate-800 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-4 focus:ring-sky-100">
             <option value="">Todos</option>
             <option value="TPP1">TPP1</option>
             <option value="TPP2">TPP2</option>
@@ -62,70 +102,76 @@
           </select>
         </div>
 
-        <!-- Dropdown select-like para Puntualidad -->
-        <div class="filter-item">
-          <label>Puntualidad</label>
-          <div class="selectlike" id="tipoSelectlike" tabindex="0">
-            <button type="button" class="selectlike-toggle" id="tipoToggle">
+        <div class="filter-item min-w-[220px]">
+          <label class="text-sm font-semibold text-slate-600">Puntualidad</label>
+          <div class="selectlike mt-1 w-full" id="tipoSelectlike" tabindex="0">
+            <button type="button" class="selectlike-toggle flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm" id="tipoToggle">
               <span id="tipoSummary">Todos</span>
-              <span class="selectlike-arrow">▾</span>
+              <span class="selectlike-arrow text-xs text-slate-400">▼</span>
             </button>
-            <div class="selectlike-panel" id="tipoPanel">
+            <div class="selectlike-panel mt-2 rounded-2xl border border-slate-200/70 bg-white p-3 shadow-lg" id="tipoPanel">
               <div class="selectlike-option">
-                <input type="radio" name="tipoRad" id="tipoTodos" value="" checked>
+                <input type="radio" name="tipoRad" id="tipoTodos" value="" checked />
                 <label for="tipoTodos">Todos</label>
               </div>
               <div class="selectlike-option">
-                <input type="radio" name="tipoRad" id="tipoPuntual" value="puntual">
+                <input type="radio" name="tipoRad" id="tipoPuntual" value="puntual" />
                 <label for="tipoPuntual">Puntual</label>
               </div>
               <div class="selectlike-option">
-                <input type="radio" name="tipoRad" id="tipoTardanza" value="tardanza">
+                <input type="radio" name="tipoRad" id="tipoTardanza" value="tardanza" />
                 <label for="tipoTardanza">Tardanza</label>
               </div>
               <div class="selectlike-option">
-                <input type="radio" name="tipoRad" id="tipoFalto" value="falto">
+                <input type="radio" name="tipoRad" id="tipoFalto" value="falto" />
                 <label for="tipoFalto">Falto</label>
               </div>
             </div>
           </div>
         </div>
 
-        <div class="filter-item filter-range">
-          <label>Rango</label>
-          <div class="range-inline">
-            <input type="date" id="filterDesde" />
-            <span class="range-sep">→</span>
-            <input type="date" id="filterHasta" />
+        <div class="filter-item filter-range min-w-[220px] flex-1">
+          <label class="text-sm font-semibold text-slate-600">Rango</label>
+          <div class="range-inline mt-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <input type="date" id="filterDesde" class="rounded-2xl border border-slate-200/80 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-4 focus:ring-sky-100" />
+            <span class="range-sep text-xs font-semibold text-slate-400">&ndash;</span>
+            <input type="date" id="filterHasta" class="rounded-2xl border border-slate-200/80 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-4 focus:ring-sky-100" />
           </div>
         </div>
 
-        <div class="filter-actions">
-          <button id="btnBuscar" class="btn btn-primary btn-compact">🔍 Buscar</button>
-          <button id="btnExportar" class="btn btn-success btn-compact">⬇ Exportar Excel</button>
+        <div class="filter-actions flex flex-wrap items-center gap-3">
+          <button id="btnBuscar" class="btn btn-primary rounded-2xl px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-blue-900/20" type="button">Buscar</button>
+          <button id="btnExportar" class="btn btn-success rounded-2xl px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-emerald-900/20" type="button">Exportar Excel</button>
         </div>
       </div>
 
-      <table id="tablaExcel">
-        <thead>
-          <tr>
-            <th>Nombre</th>
-            <th>DNI</th>
-            <th>Empresa</th>
-            <th>Local</th>
-            <th>Turno</th>
-            <th>Puesto</th>
-            <th>Fecha</th>
-            <th>Hora Entrada</th>
-            <th>Hora Salida</th>
-            <th>Puntualidad</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
+      <div class="w-full overflow-x-auto rounded-[28px] border border-white/60 bg-white/95 shadow-inner">
+        <table id="tablaExcel" class="w-full min-w-[920px] text-sm text-slate-700">
+          <thead class="text-xs font-semibold uppercase text-white">
+            <tr class="bg-gradient-to-r from-blue-600 to-sky-500">
+              <th class="px-4 py-3 text-left">Nombre</th>
+              <th class="px-4 py-3 text-left">DNI</th>
+              <th class="px-4 py-3 text-left">Empresa</th>
+              <th class="px-4 py-3 text-left">Local</th>
+              <th class="px-4 py-3 text-left">Turno</th>
+              <th class="px-4 py-3 text-left">Puesto</th>
+              <th class="px-4 py-3 text-center">Fecha</th>
+              <th class="px-4 py-3 text-center">Hora Entrada</th>
+              <th class="px-4 py-3 text-center">Hora Salida</th>
+              <th class="px-4 py-3 text-center">Puntualidad</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
     </section>
   </div>
 
+  <script>
+    const sidebar = document.getElementById("sidebar");
+    document.getElementById("openSidebar")?.addEventListener("click", () => sidebar.classList.add("active"));
+    document.getElementById("closeSidebar")?.addEventListener("click", () => sidebar.classList.remove("active"));
+  </script>
   <script type="module" src="../../JS/dashboard-admin/excel.js" defer></script>
 </body>
 

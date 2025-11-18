@@ -1,129 +1,24 @@
-/* LOGIN.CSS — versión pro, consistente con login-adm */
-/* [FIX 2025-10-31] Ajuste tipográfico y limpieza de duplicados */
-
-:root {
-  --bg1: #0f2027;
-  --bg2: #203a43;
-  --bg3: #2c5364;
-  --surface: #ffffff;
-  --text-strong: #17212b;
-  --text-muted: #5a6b7b;
-  --brand: #2c5364;
-  --brand-900: #203a43;
-  --border: #e6e9ee;
-  --ring: #4c9ffe;
-  --radius-lg: 16px;
-  --radius-sm: 10px;
-  --shadow-md: 0 10px 24px rgba(0, 0, 0, 0.18);
-  --shadow-lg: 0 16px 42px rgba(0, 0, 0, 0.22);
-  font-family: 'Corporate S BQ', 'Segoe UI', system-ui, sans-serif;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html,
-body {
-  height: 100%;
-}
-
-body {
-  margin: 0;
-  font-family: inherit;
-  color: var(--text-strong);
-  background:
-    radial-gradient(1200px 600px at 85% -10%, rgba(255, 255, 255, 0.1), transparent 60%),
-    linear-gradient(120deg, var(--bg1), var(--bg2), var(--bg3));
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
-
-.login-container {
-  width: min(420px, 92vw);
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-  padding: 34px 28px 28px;
-  box-shadow: var(--shadow-lg);
-  text-align: center;
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-}
-
+/* Halo decorativo para la tarjeta principal del login */
 .login-container::before {
   content: "";
   position: absolute;
-  inset: -35% -35% auto auto;
-  width: 320px;
-  height: 320px;
-  background: radial-gradient(closest-side, rgba(44, 83, 100, 0.18), transparent 70%);
-  transform: rotate(10deg);
+  inset: -30% -20% auto auto;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.25), transparent 65%);
+  filter: blur(6px);
   z-index: -1;
 }
 
-.titulo {
-  margin: 0;
-  font-size: clamp(20px, 4.5vw, 26px);
-  font-weight: 800;
-  color: var(--brand);
-  letter-spacing: 0.2px;
-}
-
-.subtitulo {
-  margin: 6px 0 22px;
-  color: var(--text-muted);
-  font-size: 14px;
-}
-
-.botones {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.btn {
-  padding: 13px 16px;
-  border: none;
-  border-radius: var(--radius-sm);
-  font-size: 1rem;
-  font-weight: 800;
-  cursor: pointer;
-  transition: transform 0.08s ease, box-shadow 0.18s ease, filter 0.18s ease;
-  box-shadow: var(--shadow-md);
-  font-family: inherit;
-}
-
-.btn.admin {
-  background: linear-gradient(180deg, #2f6575, var(--brand));
-  color: #fff;
-}
-
-.btn.agente {
-  background: linear-gradient(180deg, #05d16a, #00c853);
-  color: #fff;
-}
-
-@media (hover: hover) {
-  .btn:hover {
-    filter: brightness(1.03) saturate(1.02);
-  }
-}
-
-.btn:active {
-  transform: translateY(1px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .btn,
-  .login-container,
-  body {
-    transition: none !important;
-    animation: none !important;
-  }
+.login-container::after {
+  content: "";
+  position: absolute;
+  inset: auto auto -20% -15%;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(52, 211, 153, 0.2), transparent 70%);
+  filter: blur(10px);
+  z-index: -1;
 }

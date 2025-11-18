@@ -1,358 +1,40 @@
-:root {
-  --bg-color: #f9fafb;
-  --card-bg: #ffffff;
-  --text-color: #1f2937;
-  --muted-color: #6b7280;
-  --primary: #2563eb;
-  --primary-dark: #1e40af;
-  --secondary: #374151;
-  --border-color: #e5e7eb;
-  --success-bg: #e8f8f1;
-  --success-text: #0f5132;
-  --error-bg: #fce8e6;
-  --error-text: #b91c1c;
-  --face-disabled: #9ca3af;
-  --face-active: #00aeef;
-  --face-error: #f44336;
-  --radius-lg: 18px;
-  --radius-md: 12px;
-  --shadow-main: 0 24px 48px rgba(15, 23, 42, 0.12);
-  --shadow-soft: 0 10px 26px rgba(15, 23, 42, 0.12);
-  --transition: 0.25s ease;
-  font-family: "Segoe UI", Roboto, -apple-system, BlinkMacSystemFont, sans-serif;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html,
-body {
-  min-height: 100%;
-}
-
-body {
-  margin: 0;
-  background: var(--bg-color);
-  color: var(--text-color);
-  font-family: inherit;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-}
-
-.login-page {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 3.5rem 1.5rem;
-  background:
-    radial-gradient(1100px 540px at 12% -10%, rgba(226, 241, 255, 0.65), transparent 62%),
-    radial-gradient(1200px 620px at 105% 10%, rgba(240, 255, 244, 0.55), transparent 60%),
-    var(--bg-color);
-}
-
-.login-card {
-  position: relative;
-  width: min(420px, 100%);
-  background: var(--card-bg);
-  border-radius: var(--radius-lg);
-  padding: 3rem 3rem 2.5rem;
-  box-shadow: var(--shadow-main);
-  display: grid;
-  gap: 1.2rem;
-  text-align: center;
-}
-
-.back-button {
-  position: absolute;
-  top: 1.4rem;
-  left: 1.4rem;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: none;
-  background: linear-gradient(180deg, #ffffff, #e5ebf6);
-  color: var(--secondary);
-  font-size: 1.4rem;
-  box-shadow: var(--shadow-soft);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
-}
-
-.back-button:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 3px;
-}
-
-.back-button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 18px 26px rgba(15, 23, 42, 0.16);
-  color: var(--primary);
-}
-
-.back-button:active {
-  transform: translateY(0);
-  box-shadow: var(--shadow-soft);
-}
-
-.login-title {
-  margin: 0.5rem 0 0;
-  font-size: 1.9rem;
-  font-weight: 800;
-  letter-spacing: 0.4px;
-}
-
-.status-banner {
-  min-height: 44px;
-  border-radius: var(--radius-md);
-  padding: 0.75rem 1rem;
-  background: rgba(37, 99, 235, 0.08);
-  color: var(--primary);
-  font-weight: 600;
-  font-size: 0.98rem;
-  transition: background var(--transition), color var(--transition), opacity var(--transition);
-}
-
-.status-banner:empty {
-  padding: 0;
-  min-height: 0;
-  opacity: 0;
-}
-
-.status-banner.status-success {
-  background: var(--success-bg);
-  color: var(--success-text);
-}
-
-.status-banner.status-error {
-  background: var(--error-bg);
-  color: var(--error-text);
-}
-
-.status-banner.status-warn {
-  background: rgba(253, 224, 71, 0.25);
-  color: #92400e;
-}
-
-.status-banner.is-loading {
-  position: relative;
-  padding-right: 2.75rem;
-}
-
-.status-banner.is-loading::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  right: 1rem;
-  width: 0.65rem;
-  height: 0.65rem;
-  border-radius: 50%;
-  background: currentColor;
-  transform: translateY(-50%);
-  animation: status-pulse 0.9s ease-in-out infinite;
-}
-
-@keyframes status-pulse {
-  0% {
-    opacity: 0.2;
-    transform: translateY(-50%) scale(0.8);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(-50%) scale(1.15);
-  }
-  100% {
-    opacity: 0.2;
-    transform: translateY(-50%) scale(0.8);
-  }
-}
-
-.input-inline {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  width: 100%;
-  background: #fdfdff;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-color);
-  padding: 0.35rem 0.4rem 0.35rem 0.6rem;
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
-}
-
-.input-inline.is-pin {
-  border-color: rgba(244, 67, 54, 0.45);
-  box-shadow: 0 0 0 4px rgba(244, 67, 54, 0.08);
-}
-
-.input-inline:focus-within {
-  border-color: rgba(37, 99, 235, 0.95);
-  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
-}
-
-.input-inline input {
-  flex: 1;
-  border: none;
-  background: transparent;
-  font-size: 1rem;
-  font-weight: 500;
-  padding: 0.85rem 0.65rem 0.85rem 0;
-}
-
-.input-inline input::placeholder {
-  color: var(--muted-color);
-  font-weight: 400;
-}
-
-.input-inline input:focus {
-  outline: none;
-}
-
-.input-inline input:disabled {
-  color: #9ca3af;
-}
-
-input:-webkit-autofill,
-input:-webkit-autofill:hover,
-input:-webkit-autofill:focus,
-input:-webkit-autofill:active {
-  transition: background-color 9999s ease-in-out 0s;
-  -webkit-text-fill-color: var(--text-color) !important;
-}
-
-.model-status {
-  margin: 0;
-  font-size: 0.95rem;
-  color: var(--muted-color);
-}
-
-.face-button {
-  width: 52px;
-  height: 52px;
-  min-width: 52px;
-  border-radius: 16px;
-  border: none;
-  background: rgba(156, 163, 175, 0.18);
-  color: var(--face-disabled);
-  display: grid;
-  place-items: center;
-  cursor: not-allowed;
-  transition: background 0.3s ease, color 0.3s ease, transform 0.25s ease;
-  position: relative;
-}
-
-.face-button svg {
-  width: 26px;
-  height: 26px;
-  transition: transform 0.4s ease;
-}
-
-.face-button:not(:disabled) {
-  cursor: pointer;
-  background: linear-gradient(135deg, rgba(0, 174, 239, 0.15), rgba(37, 99, 235, 0.25));
-  color: var(--face-active);
-}
-
-.face-button:not(:disabled):hover {
-  transform: translateY(-1px);
-  box-shadow: 0 12px 24px rgba(0, 174, 239, 0.18);
-}
-
-.face-button:not(:disabled):active {
-  transform: translateY(0);
-  box-shadow: 0 6px 14px rgba(0, 174, 239, 0.16);
-}
-
-.face-button.is-ready {
-  background: linear-gradient(135deg, rgba(0, 174, 239, 0.22), rgba(37, 99, 235, 0.32));
-  color: var(--face-active);
-  cursor: pointer;
-}
-
-.face-button.is-error {
-  background: rgba(244, 67, 54, 0.12);
-  color: var(--face-error);
-  cursor: pointer;
-}
-
-.face-button.is-processing {
-  background: linear-gradient(135deg, rgba(0, 174, 239, 0.35), rgba(37, 99, 235, 0.45));
-  color: #fff;
-  cursor: progress;
-}
-
-.face-button.is-processing svg {
-  animation: face-spin 0.9s linear infinite;
-}
-
-.face-button.is-disabled {
-  cursor: not-allowed;
-  background: rgba(156, 163, 175, 0.12);
-  color: var(--face-disabled);
-}
-
-@keyframes face-spin {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
-}
-
-.bottom-links {
-  display: flex;
-  justify-content: center;
-  margin-top: 0.75rem;
-  font-size: 0.95rem;
-  color: var(--muted-color);
-}
-
-.registro-link a {
-  color: var(--primary);
-  font-weight: 700;
-  text-decoration: none;
-  transition: color 0.2s ease;
-}
-
-.registro-link a:hover {
-  color: var(--primary-dark);
-}
-
-/* Modal de cámara heredado */
+/* Estilos minimos necesarios para el modal de camara heredado */
 .cam-backdrop {
   position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  background: rgba(0, 0, 0, 0.58);
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.72);
   z-index: 2147483647;
 }
 
 .cam-dialog {
   position: relative;
-  background: #ffffff;
-  width: min(420px, 94vw);
+  width: min(94vw, 420px);
   max-height: 92vh;
-  border-radius: 16px;
-  padding: 18px;
-  display: grid;
-  gap: 0.75rem;
+  background: #ffffff;
+  padding: 20px;
+  border-radius: 24px;
   text-align: center;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 25px 65px rgba(15, 23, 42, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
 }
 
-.cam-dialog video {
-  width: 100%;
-  border-radius: 12px;
-  background: #000000;
+.cam-dialog h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cam-hint {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #64748b;
 }
 
 .face-guide {
@@ -360,12 +42,12 @@ input:-webkit-autofill:active {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 220px;
-  height: 220px;
+  width: 14rem;
+  height: 14rem;
   border-radius: 50%;
-  border: 2px dashed rgba(255, 255, 255, 0.95);
+  border: 2px dashed rgba(255, 255, 255, 0.9);
   pointer-events: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 0 18px rgba(15, 23, 42, 0.35);
 }
 
 #countdownBubble {
@@ -373,10 +55,10 @@ input:-webkit-autofill:active {
   left: 50%;
   top: calc(50% - 140px);
   transform: translate(-50%, -50%);
-  font-size: 2.1rem;
+  font-size: 2.25rem;
   font-weight: 700;
   color: #ffffff;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  text-shadow: 0 4px 18px rgba(15, 23, 42, 0.45);
   display: none;
 }
 
@@ -384,64 +66,31 @@ input:-webkit-autofill:active {
   display: flex;
   justify-content: center;
   gap: 0.75rem;
+  margin-top: 0.25rem;
 }
 
 .cam-actions button {
-  border-radius: 10px;
   border: none;
-  padding: 0.65rem 1rem;
-  cursor: pointer;
-}
-
-.cam-hint {
+  padding: 0.65rem 1.1rem;
+  border-radius: 12px;
   font-size: 0.95rem;
-  color: var(--muted-color);
-  margin: 0 0 0.5rem 0;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
 }
 
-@media (max-width: 540px) {
-  .login-page {
-    padding: 2.5rem 1.25rem;
-  }
-
-  .login-card {
-    padding: 2.6rem 1.75rem 2.2rem;
-  }
-
-  .back-button {
-    top: 1.1rem;
-    left: 1.1rem;
-    width: 42px;
-    height: 42px;
-  }
-
-  .login-title {
-    font-size: 1.7rem;
-  }
+.cam-actions button:active {
+  transform: scale(0.98);
 }
 
-@media (max-width: 400px) {
-  .login-page {
-    padding: 2rem 1rem;
-  }
+#btnShotLogin {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #ffffff;
+  box-shadow: 0 12px 25px rgba(59, 130, 246, 0.35);
+}
 
-  .login-card {
-    padding: 2.3rem 1.4rem 2rem;
-  }
-
-  .login-title {
-    font-size: 1.5rem;
-  }
-
-  input {
-    font-size: 0.98rem;
-  }
-  .input-inline {
-    padding: 0.3rem 0.35rem 0.3rem 0.5rem;
-  }
-  .face-button {
-    width: 48px;
-    height: 48px;
-    min-width: 48px;
-  }
+#btnCancelLogin {
+  background: #f1f5f9;
+  color: #475569;
+  box-shadow: 0 10px 20px rgba(15, 23, 42, 0.08);
 }

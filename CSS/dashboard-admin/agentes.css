@@ -1,181 +1,101 @@
-/* AGENTES.CSS */
-/* Reutiliza estilos del dashboard */
-@import url("dashboard-adm.css");
-
-/* ====== Filtros ====== */
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  align-items: center;
-  margin: 0.8rem 0 1rem;
-  background: #f9fafb;
-  padding: 0.8rem;
-  border-radius: 10px;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+/* Extras necesarios para la vista de agentes */
+.toggle-btn {
+  transition: transform 0.15s ease, filter 0.15s ease;
+  color: #ffffff;
 }
 
-.filters input,
-.filters select,
-.filters button {
-  padding: 0.55rem 0.7rem;
-  border-radius: 8px;
-  border: 1px solid #dcdfe4;
-  background: #fff;
-  font-size: 0.95rem;
+.toggle-btn:active {
+  transform: scale(0.98);
 }
 
-.filters input:focus,
-.filters select:focus {
-  outline: none;
-  border-color: #4a90e2;
-  box-shadow: 0 0 0 3px rgba(74,144,226,0.15);
+.toggle-green {
+  background: linear-gradient(135deg, #059669, #10b981);
+  color: #ffffff;
 }
 
-#btnAplicarFiltros {
-  border: none;
-  background: #4a90e2;
-  color: #fff;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease;
+.toggle-red {
+  background: linear-gradient(135deg, #dc2626, #ef4444);
+  color: #ffffff;
 }
 
-#btnAplicarFiltros:hover {
-  background: #357ab7;
+.toggle-badge {
+  background: rgba(255, 255, 255, 0.2);
 }
 
-/* ====== Tabla ====== */
-.tabla-container {
-  margin-top: 0.8rem;
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-  overflow: hidden;
-}
-
-/* Scroll horizontal si hay muchas columnas en pantallas pequeñas */
-.tabla-container {
-  overflow-x: auto;
-}
-
-table {
+#tablaAgentes {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.95rem;
-  min-width: 980px; /* asegura que las columnas no se aplasten de más */
+  min-width: 980px;
 }
 
-table thead th {
+#tablaAgentes thead th {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #f4f6f9;
-  color: #263238;
+  background: #f8fafc;
+  color: #475569;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.02em;
-  font-size: 0.82rem;
-  border-bottom: 1px solid #e6e9ef;
+  letter-spacing: 0.04em;
 }
 
-table th, table td {
+#tablaAgentes th,
+#tablaAgentes td {
   padding: 12px 14px;
-  text-align: left;
-  border-bottom: 1px solid #edf1f5;
+  border-bottom: 1px solid #e2e8f0;
   white-space: nowrap;
 }
 
-tr:hover td {
-  background: #f9fbfd;
+#tablaAgentes tbody tr:hover td {
+  background: #fdfdfd;
 }
 
-/* Anchos y alineaciones por columna */
-/* Orden de columnas:
-   1 N°, 2 Fecha, 3 Agente, 4 Empresa, 5 Local, 6 Puesto, 7 CCTV, 8 Hora Entr., 9 Hora Sal., 10 Horas Trab., 11 Estado, 12 Observación
-*/
-table th:nth-child(1),
-table td:nth-child(1) {
+#tablaAgentes th:nth-child(1),
+#tablaAgentes td:nth-child(1) {
   width: 56px;
   text-align: center;
 }
 
-table th:nth-child(8),
-table td:nth-child(8),
-table th:nth-child(9),
-table td:nth-child(9),
-table th:nth-child(10),
-table td:nth-child(10),
-table th:nth-child(11),
-table td:nth-child(11),
-table th:nth-child(12),
-table td:nth-child(12) {
+#tablaAgentes th:nth-child(n + 8):nth-child(-n + 12),
+#tablaAgentes td:nth-child(n + 8):nth-child(-n + 12) {
   text-align: center;
 }
 
-table td:nth-child(10) {
+#tablaAgentes td:nth-child(10) {
   font-variant-numeric: tabular-nums;
 }
 
-/* ====== Badges / Estados / Observación ====== */
 .badge {
-  display: inline-block;
-  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
   border-radius: 9999px;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-/* Estado */
 .badge-estado-activo {
-  background: #4c6fff;     /* azul/morado */
-  color: #fff;
+  background: #4c6fff;
+  color: #ffffff;
 }
 
 .badge-estado-desactivado {
-  background: #9aa0a6;     /* gris */
-  color: #fff;
+  background: #94a3b8;
+  color: #ffffff;
 }
 
-/* Observación */
 .badge-tardanza {
-  background: #fdecea;     /* rojo suave de fondo */
-  color: #c0392b;          /* rojo texto */
+  background: #fdecea;
+  color: #c0392b;
   border: 1px solid #f5c6c2;
 }
 
 .badge-puntual {
-  background: #e8f5e9;     /* verde suave */
-  color: #2e7d32;          /* verde texto */
+  background: #e8f5e9;
+  color: #2e7d32;
   border: 1px solid #c9e5cc;
-}
-
-/* ====== Utilidades pequeñas ====== */
-.text-center { text-align: center; }
-.text-right  { text-align: right; }
-.mono        { font-variant-numeric: tabular-nums; }
-
-/* ====== Responsivo suave ====== */
-@media (max-width: 960px) {
-  .filters {
-    gap: 0.5rem;
-  }
-  .filters input,
-  .filters select {
-    min-width: 160px;
-  }
-}
-
-@media (max-width: 640px) {
-  .filters {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .filters input,
-  .filters select,
-  .filters button {
-    width: 100%;
-  }
 }

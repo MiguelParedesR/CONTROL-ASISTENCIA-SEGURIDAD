@@ -7,7 +7,7 @@ import { supabase } from "../../config.js";
 let registrosCache = [];
 let liveTimer = null;
 let autoRefresher = null;
-let modoVista = "DIA"; // "DIA" = Asistencia del día, "PEND" = Marcación de Salida Pendiente
+let modoVista = "DIA"; // "DIA" = Asistencia del dia, "PEND" = Marcacion de Salida PENDIENTE
 let asistenciaIdAConfirmar = null;
 
 const tituloVista = document.getElementById("tituloVista");
@@ -177,7 +177,7 @@ function computeStartEpochLima(r) {
 }
 
 /* ===========================
-   Reglas nuevas PUNTUAL/TARDE (para Observación)
+   Reglas nuevas PUNTUAL/TARDE (para Observaci    n)
 =========================== */
 function hhmmss(s) {
   if (!s) return "00:00:00";
@@ -194,7 +194,7 @@ function cmp(a, b) {
   if (A === B) return 0;
   return A < B ? -1 : 1;
 }
-/** ⚠️ Corregido: evaluar NOCHE primero (cubre 18:45–18:59 y 00:00–06:59) */
+/**              Corregido: evaluar NOCHE primero (cubre 18:45        18:59 y 00:00        06:59) */
 function turnoFromHora(hora) {
   const H = hhmmss(hora);
   if (cmp(H, "18:45:00") >= 0 || cmp(H, "07:00:00") < 0) return "NOCHE";
@@ -210,7 +210,7 @@ function esTardanzaPolitica(horaEntrada) {
 }
 
 /* ===========================
-   Carga "Asistencia del día" (vista)
+   Carga "Asistencia del dia" (vista)
 =========================== */
 async function cargarAsistenciaDia({ agente = "", local = "", estado = "" } = {}) {
   const { data, error } = await supabase
@@ -246,10 +246,10 @@ async function cargarAsistenciaDia({ agente = "", local = "", estado = "" } = {}
 }
 
 /* ===========================
-   Carga "Pendientes por marcar salida" (tabla base)
+   Carga "PENDIENTEs por marcar salida" (tabla base)
 =========================== */
-async function cargarPendientesSalida({ agente = "", local = "" } = {}) {
-  // Traemos desde la tabla asistencias + join de usuario/empresa vía subselects
+async function cargarPENDIENTEsSalida({ agente = "", local = "" } = {}) {
+  // Traemos desde la tabla asistencias + join de usuario/empresa v  a subselects
   let query = supabase
     .from("asistencias")
     .select(`
@@ -280,11 +280,11 @@ async function cargarPendientesSalida({ agente = "", local = "" } = {}) {
       empresa: empresaNombre,
       local: a.local,
       puesto: a.puesto,
-      cctv_turno: "", // no tenemos operador aquí
+      cctv_turno: "", // no tenemos operador aqu  
       hora_entrada: a.hora_ingreso,
       hora_salida: a.hora_salida,
       horas_trabajadas: null, // calcularemos en vivo
-      estado: "Activado", // para pendientes lo trataremos como activados
+      estado: "Activado", // para PENDIENTEs lo trataremos como activados
       observacion: "Jornada Completa",
       // auxiliares para horas en vivo:
       fecha_ingreso: a.fecha_ingreso,
@@ -313,12 +313,12 @@ function renderTabla(registros) {
   const theadRow = document.getElementById("theadRow");
   tbody.innerHTML = "";
 
-  // Encabezados dinámicos (solo cambiamos el último)
+  // Encabezados din    micos (solo cambiamos el     ltimo)
   if (modoVista === "PEND") {
-    // Cambiar texto de subtítulo y cabecera
-    tituloVista.textContent = "📋 Registro de Agente - Marcación de Salida Pendiente";
+    // Cambiar texto de subt  tulo y cabecera
+    tituloVista.textContent = "Registro de Agentes - Marcacion de salida pendiente";
     theadRow.innerHTML = `
-      <th>N°</th>
+      <th>Nro</th>
       <th>Fecha</th>
       <th>Agente</th>
       <th>Empresa</th>
@@ -332,9 +332,9 @@ function renderTabla(registros) {
       <th>Corregir</th>
     `;
   } else {
-    tituloVista.textContent = "📋 Registro de Agentes - Asistencia del día";
+    tituloVista.textContent = "Registro de Agentes - Asistencia del dia";
     theadRow.innerHTML = `
-      <th>N°</th>
+      <th>Nro</th>
       <th>Fecha</th>
       <th>Agente</th>
       <th>Empresa</th>
@@ -345,7 +345,7 @@ function renderTabla(registros) {
       <th>Hora Salida</th>
       <th>Horas Trabajadas</th>
       <th>Estado</th>
-      <th>Observación</th>
+      <th>Observaci    n</th>
     `;
   }
 
@@ -367,7 +367,7 @@ function renderTabla(registros) {
         ? "badge badge-estado-activo"
         : "badge badge-estado-desactivado";
 
-    // Observación: recalculamos puntualidad con la regla nueva
+    // Observaci    n: recalculamos puntualidad con la regla nueva
     const obsTxt = modoVista === "PEND"
       ? "Jornada Completa"
       : (esTardanzaPolitica(r.hora_entrada) ? "Tardanza" : "Puntual");
@@ -389,7 +389,7 @@ function renderTabla(registros) {
       horasTdHTML = horasDecimalesToHMS(r.horas_trabajadas);
     }
 
-    // Última columna (Observación normal o Corregir para pendientes)
+    //     ltima columna (Observaci    n normal o Corregir para PENDIENTEs)
     let lastColHTML = `<span class="${clsObs}">${obsTxt}</span>`;
     if (modoVista === "PEND") {
       lastColHTML = `
@@ -415,7 +415,7 @@ function renderTabla(registros) {
       <td>${lastColHTML}</td>
     `;
 
-    // Wire para botón "Marcar salida" (solo en modo pendientes)
+    // Wire para bot    n "Marcar salida" (solo en modo PENDIENTEs)
     if (modoVista === "PEND") {
       tr.querySelector(".btnMarcarSalida")?.addEventListener("click", (e) => {
         const id = e.currentTarget.getAttribute("data-id");
@@ -447,7 +447,7 @@ function tickLiveTimes() {
 }
 
 /* ===========================
-   Toggle botón (una sola acción con conteo)
+   Toggle bot    n (una sola acci    n con conteo)
 =========================== */
 async function refrescarVistaActual() {
   const agente = document.getElementById("filtroAgente")?.value || "";
@@ -465,20 +465,20 @@ async function refrescarVistaActual() {
       toggleContador.textContent = String(activos);
       btnToggleVista.classList.remove("toggle-red");
       btnToggleVista.classList.add("toggle-green");
-      toggleTexto.textContent = "Asistencia del día";
+      toggleTexto.textContent = "Asistencia del dia";
     } else {
-      const registros = await cargarPendientesSalida({ agente, local });
+      const registros = await cargarPENDIENTEsSalida({ agente, local });
       registrosCache = registros;
       renderTabla(registros);
 
-      // contador = pendientes
+      // contador = PENDIENTEs
       toggleContador.textContent = String(registros.length);
       btnToggleVista.classList.remove("toggle-green");
       btnToggleVista.classList.add("toggle-red");
-      toggleTexto.textContent = "Marcación de salida pendiente";
+      toggleTexto.textContent = "Marcacion de salida PENDIENTE";
     }
   } catch (err) {
-    console.error("❌ Error al refrescar vista:", err);
+    console.error("       Error al refrescar vista:", err);
     const tbody = document.querySelector("#tablaAgentes tbody");
     tbody.innerHTML = `<tr><td colspan="12">Error cargando registros</td></tr>`;
   }
@@ -541,10 +541,10 @@ btnConfirmSi?.addEventListener("click", async () => {
 
     if (e2) throw e2;
   } catch (err) {
-    console.error("❌ Error marcando salida por admin:", err);
+    console.error("       Error marcando salida por admin:", err);
   } finally {
     cerrarConfirmModal();
-    await refrescarVistaActual(); // refrescar listado actual (pendientes o día)
+    await refrescarVistaActual(); // refrescar listado actual (PENDIENTEs o dia)
   }
 });
 
@@ -559,7 +559,7 @@ const channel = supabase
     () => refrescarVistaActual()
   )
   .subscribe((status) => {
-    console.log("📡 Canal realtime asistencias:", status);
+    console.log("          Canal realtime asistencias:", status);
   });
 
 function startAutoRefresh() {
@@ -603,7 +603,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     modoVista = "DIA"; // por defecto
     await refrescarVistaActual();
   } catch (err) {
-    console.error("Error inicializando módulo agentes:", err);
+    console.error("Error inicializando m    dulo agentes:", err);
     const tbody = document.querySelector("#tablaAgentes tbody");
     tbody.innerHTML = `<tr><td colspan="12">Error cargando registros</td></tr>`;
   }
@@ -619,3 +619,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 });
 // AGENTES.JS
+
+
+
+
+

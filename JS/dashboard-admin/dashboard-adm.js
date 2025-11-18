@@ -220,11 +220,19 @@ async function renderLocales() {
     const card = document.createElement("div");
     card.className = "local-card";
     card.innerHTML = `
-      <div class="local-title">${loc.codigo}</div>
-      <div class="local-subtitle">${loc.nombre}</div>
-      <div class="local-meta" style="display:flex;align-items:center;justify-content:space-between;margin-top:.5rem;">
-        <span class="badge success">Activos: ${activos}</span>
-        <span class="badge info">Turnos: 2</span>
+      <div class="local-head">
+        <p class="local-title">${loc.codigo}</p>
+        <p class="local-subtitle">${loc.nombre}</p>
+      </div>
+      <div class="local-meta">
+        <span class="badge success">
+          <span class="badge-label">Activos</span>
+          <span class="badge-value">${activos}</span>
+        </span>
+        <span class="badge info">
+          <span class="badge-label">Turnos</span>
+          <span class="badge-value">2</span>
+        </span>
       </div>
     `;
     card.addEventListener("click", () => {

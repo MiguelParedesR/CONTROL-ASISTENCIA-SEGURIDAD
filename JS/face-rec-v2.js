@@ -9,6 +9,7 @@ let _ready = false;
 let _loading = null;
 let faceapi = null;
 let _detector = "tiny"; // "tiny" o "ssd"
+const HAS_LOCAL_FACEAPI_ESM = false;
 
 // CDN de modelos (coincide con face-api@0.22.2)
 const CDN_MODELS = "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights";
@@ -55,16 +56,18 @@ async function loadFaceApiLibrary(timeoutMs) {
     return faceapi;
   }
 
-  // 1) Intentar ESM local
-  try {
-    const mod = await withTimeout(
-      import("/libs/faceapi/face-api.esm.js"),
-      Math.max(2500, timeoutMs || 4000),
-      "carga face-api ESM local"
-    );
-    faceapi = mod;
-    return faceapi;
-  } catch (_) {}
+  // 1) Intentar ESM local (opcional)
+  if (HAS_LOCAL_FACEAPI_ESM) {
+    try {
+      const mod = await withTimeout(
+        import("/libs/faceapi/face-api.esm.js"),
+        Math.max(2500, timeoutMs || 4000),
+        "carga face-api ESM local"
+      );
+      faceapi = mod;
+      return faceapi;
+    } catch (_) {}
+  }
 
   // 2) Intentar UMD local
   try {
