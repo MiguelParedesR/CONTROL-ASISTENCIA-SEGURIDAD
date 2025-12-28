@@ -9,9 +9,9 @@ export const CFG = {
   COMPREFACE_API_KEY: null,
 
   // Supabase
-  SUPABASE_URL: "https://gimwlrxdfakqtqsvxmxv.supabase.co",
+  SUPABASE_URL: "https://cfurkypnrorpbusfqzny.supabase.co",
   SUPABASE_ANON_KEY:
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdpbXdscnhkZmFrcXRxc3Z4bXh2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTU5NzE3MzksImV4cCI6MjA3MTU0NzczOX0.J4XGNI9Iy_TEQTWShsMmgMerIWgmizMIL2dB-B1fDoc",
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNmdXJreXBucm9ycGJ1c2Zxem55Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjY5Mjk2ODEsImV4cCI6MjA4MjUwNTY4MX0.M3D8kxwRv-ijVCmtHmMTMAixfyzIcQJsRkMl3UnIPZU",
 };
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
