@@ -23,3 +23,5 @@ Vue 3.5.22 (distribución global de producción) y ExcelJS 4.4.0 se sirven local
 Editor de rol con digitación directa, flechas, Enter/Tab, F2, selección por arrastre y Shift+flechas, Ctrl+C/V, Supr, Ctrl+Z/Y, aplicación de turno o condición a rangos. La paleta identifica cobertura; no se altera el motor de fórmulas ni la exportación del rol. Dashboard y superficies sin tarjetas. Sincronización automática con Supabase después de autenticar y aceptar la copia inicial mediante envío o recuperación. Guardado local persistente y cola de envíos con control de revisión. Si falla queda en pausa; no se descartan los cambios locales. Auth requiere alta administrativa. No se publica ningún dato real. Consultar DESIGN.md.
 
 V7.5: importación de rol mensual XLSX hasta 25 MB; valida título, días, locales y colaboradores, colores directos y temas de plantilla original (3, 7, 8 con tinte 0.4). Reemplaza solo el rol del mes; se puede deshacer. Control H.E. exporta XLSX nativo.
+
+V8: pestañas mensuales persistentes y grilla compacta de ancho adaptable; el formato de exportación no cambia.
