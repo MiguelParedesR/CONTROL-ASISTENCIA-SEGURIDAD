@@ -44,3 +44,5 @@ for(const options of [{sixDays:true},{onlyTwoNight:true},{restricted:true}]){
  assert.ok(Object.keys(repaired.changes).every(k=>k.endsWith("2027-01-01")));
 }
 console.log("PASS: 5–12 disponibles, restricciones, fin de ciclo y reparación de OTRO");
+
+{const r={transicionesPermitidas:{p10:["B8>A8"],p1:["C12>B8"],p2:["C8>B8"]}};for(const [id,a,b,ok] of [["p3","B8","A8",false],["p3","B8","A12",false],["p10","B8","A8",true],["p10","B8","A12",false],["p3","A8","B8",true],["p3","A12","B8",true],["p1","C12","B8",true],["p2","C8","B8",true],["p3","C8","B8",false],["p1","C12","A8",false]])assert.equal(P.transition(id,a,b,r).ok,ok);console.log("PASS: matriz individual y descanso nominal")}
