@@ -78,3 +78,5 @@ button,input,select{border-radius:3px}button:disabled{cursor:not-allowed;opacity
 .session-boot{min-height:65vh;display:grid;place-items:center;padding:24px;text-align:center;color:#172d3b}.session-boot h2{font-size:21px;margin:8px 0}.session-boot p{color:#52636b}.boot-mark{display:inline-block;width:8px;height:8px;background:#176d65;margin-bottom:8px}.session-boot button{margin-top:8px}
 
 .rotation-options{display:grid;grid-template-columns:repeat(2,minmax(72px,1fr));gap:5px 9px;min-width:170px}.rotation-options .restrict-check:has(input:checked){color:#8a5e20}.restriction-table th small{display:block;font-weight:400;color:#647580}
+
+.restriction-table select[data-role]{min-width:106px;max-width:150px}.restriction-table td:nth-child(2){white-space:nowrap}.workbook[data-planning=true] .suggest-role{opacity:.75;cursor:progress}.plan-dialog .plan-summary td{font-variant-numeric:tabular-nums}

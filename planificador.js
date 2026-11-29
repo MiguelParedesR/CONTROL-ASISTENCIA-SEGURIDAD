@@ -216,7 +216,7 @@ function generate(state,month,options={}){
  }
  // Reopen a bounded work window around a residual coverage gap. Existing non-work
  // conditions and dates outside the requested generation scope remain immutable.
- const originalDates=best.repairDates,scope=new Set(options.regenerate?dates:dates.filter(d=>originalDates.includes(d)||state.people.some(p=>!state.roster?.[p.id+"|"+d]?.code)));
+ const originalDates=best.repairDates,scope=new Set(options.regenerate?dates:dates.filter(d=>originalDates.includes(d)||state.people.every(p=>!work(state.roster?.[p.id+"|"+d]?.code))));
  for(let pass=0;pass<3;pass++){
   const bad=Array.from(new Set(best.issues.filter(x=>x.includes("h nominales sin cobertura")||x.includes("no existe turno/local compatible")).map(x=>x.slice(0,10)))).filter(d=>scope.has(d));
   if(!bad.length)break;let improved=false;
