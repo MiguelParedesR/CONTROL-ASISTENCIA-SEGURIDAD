@@ -1,13 +1,13 @@
 "use strict";
 (function(){
 const stage=document.getElementById("mascotStage"),input=document.getElementById("pin");if(!stage||!input)return;
-let closed=false,mode="idle",paused=false,until=0,px=0,py=0;
+let closed=false,mode="idle",paused=false,until=0,px=0,py=0;stage.dataset.renderer="css";
 const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
-function privacy(v){closed=!!v;stage.classList.toggle("privacy",closed)}
+function privacy(v){closed=!!v;stage.classList.toggle("privacy",closed);stage.dataset.privacy=closed?"covered":"open"}
 function focus(){privacy(document.activeElement===input&&input.type==="password")}
 input.addEventListener("focus",focus);input.addEventListener("blur",focus);input.addEventListener("input",focus);
-document.addEventListener("pointermove",e=>{if(paused)return;const r=stage.getBoundingClientRect();px=Math.max(-1,Math.min(1,(e.clientX-r.left-r.width/2)/(r.width/2)));py=Math.max(-1,Math.min(1,(e.clientY-r.top-r.height/2)/(r.height/2)))},{passive:true});
-window.CCTVMascota={privacy,react(s){mode=s;until=performance.now()+950},pause(){paused=true}};
+document.addEventListener("pointermove",e=>{if(paused)return;const r=stage.getBoundingClientRect();px=Math.max(-1,Math.min(1,(e.clientX-r.left-r.width/2)/(r.width/2)));py=Math.max(-1,Math.min(1,(e.clientY-r.top-r.height/2)/(r.height/2)));stage.style.setProperty("--look-x",(px*5)+"px");stage.style.setProperty("--look-y",(py*4)+"px")},{passive:true});
+window.CCTVMascota={privacy,react(s){mode=s;stage.dataset.reaction=s;until=performance.now()+950;setTimeout(()=>{if(stage.dataset.reaction===s)stage.dataset.reaction="idle"},950)},pause(){paused=true}};
 const T=window.THREE;if(!T)return;
 try{
 const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:"low-power"});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.outputColorSpace=T.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
@@ -33,15 +33,15 @@ for(const side of [-1,1]){
 ell(head,black,0,-.24,.91,.11,.071,.065);const curve=new T.CatmullRomCurve3([new T.Vector3(-.14,-.37,.89),new T.Vector3(0,-.42,.92),new T.Vector3(.14,-.37,.89)]);head.add(new T.Mesh(new T.TubeGeometry(curve,20,.025,8,false),black));
 const shadow=new T.Mesh(new T.CircleGeometry(1.12,48),new T.MeshBasicMaterial({color:0x98aaa7,transparent:true,opacity:.33}));shadow.rotation.x=-Math.PI/2;shadow.position.y=-.085;shadow.scale.set(1.1,.63,1);scene.add(shadow);
 function resize(){const r=stage.getBoundingClientRect();if(r.width<1||r.height<1)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix()}
-stage.appendChild(renderer.domElement);resize();stage.classList.add("three-ready");const ro=new ResizeObserver(resize);ro.observe(stage);
+stage.appendChild(renderer.domElement);resize();const ro=new ResizeObserver(resize);ro.observe(stage);let rendered=false,failed=false;function fallback(){failed=true;stage.dataset.renderer="css";stage.classList.remove("three-ready");renderer.domElement.remove();ro.disconnect();renderer.dispose()}renderer.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();fallback()});
 let cover=0,nextBlink=performance.now()+3000,blinkEnd=0;
-function frame(t){if(paused){ro.disconnect();renderer.dispose();return}requestAnimationFrame(frame);if(t>until&&mode!=="idle")mode="idle";
+function frame(t){if(failed)return;if(paused){ro.disconnect();renderer.dispose();return}requestAnimationFrame(frame);if(t>until&&mode!=="idle")mode="idle";
  const desired=closed?1:0;cover=reduce?desired:cover+(desired-cover)*.13;const motion=reduce?0:1;const blink=t>nextBlink&&t<nextBlink+150;if(t>nextBlink+150)nextBlink=t+2800;
  head.rotation.y+=( (closed?0:px*.13)*motion-head.rotation.y)*.1;head.rotation.x+=( (closed?.035:py*.06)*motion-head.rotation.x)*.1;head.rotation.z=(mode==="error"?Math.sin(t*.024)*.075:0)*motion;
  root.position.y=(mode==="success"?Math.abs(Math.sin(t*.018))*.16:Math.sin(t*.002)*.025)*motion;
  for(const {eye,pupil} of eyes){eye.scale.y=closed||blink?.08:1;pupil.position.x=closed?0:px*.055;pupil.position.y=closed?0:-py*.042}
  for(const {paw,side} of paws){paw.position.set(side*(.76-.38*cover),.80+1.30*cover,.46+.59*cover);paw.rotation.z=side*(-.40+.27*cover)}
- renderer.render(scene,camera)}
+ try{renderer.render(scene,camera);if(!rendered){rendered=true;stage.dataset.renderer="threejs";stage.classList.add("three-ready")}}catch(err){fallback()}}
 requestAnimationFrame(frame);
-}catch(e){stage.classList.remove("three-ready")}
+}catch(e){stage.dataset.renderer="css";stage.classList.remove("three-ready");stage.querySelector("canvas")?.remove()}
 })();
