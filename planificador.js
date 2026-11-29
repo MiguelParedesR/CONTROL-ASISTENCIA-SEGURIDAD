@@ -57,7 +57,7 @@ function run(state,month,{onlyRests=false,regenerate=false,weight=10}={}){
   const fullMask=available.reduce((m,i)=>m|(1<<i),0),siteOptions=[];
   function eligible(i,code,site){const p=people[i],c=counters[i],f=fixedDay[p.id];if(!allowed(p,code,site,d))return false;if(night(c.previous)&&!night(code))return false;if(f?.dias.includes(day(d))&&(code!==f.codigo||site!==f.local))return false;
    // Do not schedule night on the eve of a fixed day unless tomorrow is a known non-work day or due rest.
-   if(night(code)&&f){for(let delta=1;delta<=7;delta++){const nextDate=add(d,delta),next=base[p.id+"|"+nextDate]||vac[p.id+"|"+nextDate];if((next?.code&&!work(next.code))||c.streak+delta>=(reg.jornadas??7)||on[p.id]===nextDate.slice(5))break;if(f.dias.includes(day(nextDate)))return false}}
+   if(night(code)&&f&&!night(f.codigo)){for(let delta=1;delta<=7;delta++){const nextDate=add(d,delta),next=base[p.id+"|"+nextDate]||vac[p.id+"|"+nextDate];if((next?.code&&!work(next.code))||c.streak+delta>=(reg.jornadas??7)||on[p.id]===nextDate.slice(5))break;if(f.dias.includes(day(nextDate)))return false}}
    return true
   }
   function preference(i,code,site){const p=people[i],c=counters[i];let want=c.phase===2?2:c.phase===1&&c.streak>=4?1:0;if(noNight.has(p.id)&&want===2)want=c.streak>=4?1:0;let s=group(code)===want?0:10;if(c.previous&&work(c.previous)&&group(c.previous)!==group(code))s+=4;if(code==="B8"&&c.b8>=(reg.maxB8??3))s+=28;if(site!==p.home)s+=5;return s}
