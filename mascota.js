@@ -1,0 +1,47 @@
+"use strict";
+(function(){
+const stage=document.getElementById("mascotStage"),input=document.getElementById("pin");if(!stage||!input)return;
+let closed=false,mode="idle",paused=false,until=0,px=0,py=0;
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function privacy(v){closed=!!v;stage.classList.toggle("privacy",closed)}
+function focus(){privacy(document.activeElement===input&&input.type==="password")}
+input.addEventListener("focus",focus);input.addEventListener("blur",focus);input.addEventListener("input",focus);
+document.addEventListener("pointermove",e=>{if(paused)return;const r=stage.getBoundingClientRect();px=Math.max(-1,Math.min(1,(e.clientX-r.left-r.width/2)/(r.width/2)));py=Math.max(-1,Math.min(1,(e.clientY-r.top-r.height/2)/(r.height/2)))},{passive:true});
+window.CCTVMascota={privacy,react(s){mode=s;until=performance.now()+950},pause(){paused=true}};
+const T=window.THREE;if(!T)return;
+try{
+const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:"low-power"});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.outputColorSpace=T.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,100);camera.position.set(0,2.0,8.8);camera.lookAt(0,1.65,0);
+scene.add(new T.HemisphereLight(0xfff5e9,0x738f97,2.0));const key=new T.DirectionalLight(0xfff3da,3.0);key.position.set(-4,7,6);scene.add(key);const rim=new T.DirectionalLight(0xa7d7de,1.8);rim.position.set(4,3,-4);scene.add(rim);
+const navy=new T.MeshStandardMaterial({color:0x233d48,roughness:.65}),face=new T.MeshStandardMaterial({color:0xf2d4b0,roughness:.82}),inner=new T.MeshStandardMaterial({color:0xde958b,roughness:.85}),white=new T.MeshStandardMaterial({color:0xfffcf6,roughness:.3}),iris=new T.MeshStandardMaterial({color:0x416985,roughness:.35}),black=new T.MeshStandardMaterial({color:0x111c2b,roughness:.4}),shine=new T.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:.35}),mint=new T.MeshStandardMaterial({color:0x75b5a7,roughness:.55});
+const root=new T.Group();scene.add(root);const head=new T.Group();head.position.set(0,2.05,0);root.add(head);
+const sphere=new T.SphereGeometry(1,40,28);
+function ell(parent,mat,x,y,z,sx,sy,sz){const m=new T.Mesh(sphere,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);parent.add(m);return m}
+ell(root,navy,0,.65,0,.72,.76,.52);ell(root,face,0,.63,.43,.46,.5,.12);ell(root,mint,0,1.02,.52,.15,.12,.065);
+for(const side of [-1,1]){
+ const ear=new T.Mesh(new T.ConeGeometry(.40,.88,3),navy);ear.rotation.y=Math.PI/2;ear.rotation.z=-side*.32;ear.position.set(side*.72,.88,-.04);head.add(ear);
+ const ie=new T.Mesh(new T.ConeGeometry(.22,.49,3),inner);ie.rotation.y=Math.PI/2;ie.rotation.z=-side*.32;ie.position.set(side*.74,.91,.21);head.add(ie);
+ ell(root,navy,side*.46,.15,.28,.32,.22,.35)
+}
+ell(head,navy,0,0,0,1.08,.92,.76);ell(head,face,0,-.15,.57,.88,.67,.33);
+const eyes=[],paws=[];
+for(const side of [-1,1]){
+ const eye=new T.Group();eye.position.set(side*.38,.03,.84);head.add(eye);ell(eye,white,0,0,0,.20,.245,.10);const pupil=new T.Group();eye.add(pupil);ell(pupil,iris,0,0,.075,.12,.16,.055);ell(pupil,black,0,0,.115,.075,.115,.035);ell(pupil,shine,-.036,.065,.143,.033,.044,.018);eyes.push({eye,pupil});
+ const paw=new T.Group();root.add(paw);ell(paw,navy,0,0,0,.27,.36,.24);ell(paw,inner,0,.02,.19,.15,.14,.04);for(let j=-1;j<=1;j++)ell(paw,inner,j*.083,.21,.17,.039,.055,.035);paws.push({paw,side});
+ ell(head,inner,side*.62,-.27,.78,.12,.055,.027);
+}
+ell(head,black,0,-.24,.91,.11,.071,.065);const curve=new T.CatmullRomCurve3([new T.Vector3(-.14,-.37,.89),new T.Vector3(0,-.42,.92),new T.Vector3(.14,-.37,.89)]);head.add(new T.Mesh(new T.TubeGeometry(curve,20,.025,8,false),black));
+const shadow=new T.Mesh(new T.CircleGeometry(1.12,48),new T.MeshBasicMaterial({color:0x98aaa7,transparent:true,opacity:.33}));shadow.rotation.x=-Math.PI/2;shadow.position.y=-.085;shadow.scale.set(1.1,.63,1);scene.add(shadow);
+function resize(){const r=stage.getBoundingClientRect();if(r.width<1||r.height<1)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix()}
+stage.appendChild(renderer.domElement);resize();stage.classList.add("three-ready");const ro=new ResizeObserver(resize);ro.observe(stage);
+let cover=0,nextBlink=performance.now()+3000,blinkEnd=0;
+function frame(t){if(paused){ro.disconnect();renderer.dispose();return}requestAnimationFrame(frame);if(t>until&&mode!=="idle")mode="idle";
+ const desired=closed?1:0;cover=reduce?desired:cover+(desired-cover)*.13;const motion=reduce?0:1;const blink=t>nextBlink&&t<nextBlink+150;if(t>nextBlink+150)nextBlink=t+2800;
+ head.rotation.y+=( (closed?0:px*.13)*motion-head.rotation.y)*.1;head.rotation.x+=( (closed?.035:py*.06)*motion-head.rotation.x)*.1;head.rotation.z=(mode==="error"?Math.sin(t*.024)*.075:0)*motion;
+ root.position.y=(mode==="success"?Math.abs(Math.sin(t*.018))*.16:Math.sin(t*.002)*.025)*motion;
+ for(const {eye,pupil} of eyes){eye.scale.y=closed||blink?.08:1;pupil.position.x=closed?0:px*.055;pupil.position.y=closed?0:-py*.042}
+ for(const {paw,side} of paws){paw.position.set(side*(.76-.38*cover),.80+1.30*cover,.46+.59*cover);paw.rotation.z=side*(-.40+.27*cover)}
+ renderer.render(scene,camera)}
+requestAnimationFrame(frame);
+}catch(e){stage.classList.remove("three-ready")}
+})();

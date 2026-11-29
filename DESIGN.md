@@ -6,3 +6,5 @@ Regla de datos: color derivado del código de turno y local, no color arbitrario
 La copia de una celda blanca conserva la jornada en el local habitual del destinatario; una cobertura explícita mantiene el local destino original. Importar un libro exige mes, filas de colaboradores y colores inequívocos.
 
 V8: pestañas inferiores de hoja mensual, estado de guardado superior, ajuste al ancho y alto del escritorio, Calibri y colores originales. En ventanas pequeñas o zoom alto se permite scroll natural. No cambia el formato de exportación.
+
+V9: acceso compacto, personaje original 3D y formulario de PIN único. Referencias de interacción: https://github.com/wen-iz/login-UI ; https://github.com/lucy-sees/panda_login_form ; https://github.com/Maryam-alashqar/Interactive-login . Se implementan patrones de mirada, privacidad y reacciones sin copiar sus modelos ni código.
