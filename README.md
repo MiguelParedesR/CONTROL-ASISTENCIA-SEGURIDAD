@@ -25,3 +25,5 @@ Editor de rol con digitación directa, flechas, Enter/Tab, F2, selección por ar
 V7.5: importación de rol mensual XLSX hasta 25 MB; valida título, días, locales y colaboradores, colores directos y temas de plantilla original (3, 7, 8 con tinte 0.4). Reemplaza solo el rol del mes; se puede deshacer. Control H.E. exporta XLSX nativo.
 
 V8: pestañas mensuales persistentes y grilla compacta de ancho adaptable; el formato de exportación no cambia.
+
+V8: libro centralizado en Supabase. Sin cuentas individuales ni persistencia local activa; acceso mediante enlace privado de 256 bits, no publicado en el repositorio. El fragmento URL es la capacidad de acceso: debe mantenerse privado. RPC con hash y control de revisión; guardado inmediato, cola en memoria, avisos Realtime sin datos de personal y consulta de respaldo cada 5 s. Si hay conflicto o conexión fallida, no se sobreescribe el servidor; exporta el respaldo o reconcilia antes de cerrar. Migración inicial opcional del IndexedDB anterior, solo lectura y previa confirmación. No se garantiza el guardado de cambios pendientes si se cierra antes de recibir confirmación.

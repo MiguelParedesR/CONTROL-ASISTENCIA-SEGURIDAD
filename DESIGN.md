@@ -4,3 +4,5 @@ Referencias consultadas: https://github.com/samber/cc-skills/tree/main/skills/fr
 Regla de datos: color derivado del código de turno y local, no color arbitrario. Paleta selecciona semántica; entrada de cobertura TPP requiere turno explícito o color reconocido. Pegar un rango es atómico; se rechaza si hay códigos ambiguos o fuera de rango. La copia interna conserva local y turno; HTML con color explícito es interoperable, texto plano sin turno requiere selección de paleta.
 
 La copia de una celda blanca conserva la jornada en el local habitual del destinatario; una cobertura explícita mantiene el local destino original. Importar un libro exige mes, filas de colaboradores y colores inequívocos.
+
+V8: pestañas inferiores de hoja mensual, estado de guardado superior, ajuste al ancho y alto del escritorio, Calibri y colores originales. En ventanas pequeñas o zoom alto se permite scroll natural. No cambia el formato de exportación.
