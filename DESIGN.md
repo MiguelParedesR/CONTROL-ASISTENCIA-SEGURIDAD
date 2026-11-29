@@ -8,3 +8,5 @@ La copia de una celda blanca conserva la jornada en el local habitual del destin
 V8: pestañas inferiores de hoja mensual, estado de guardado superior, ajuste al ancho y alto del escritorio, Calibri y colores originales. En ventanas pequeñas o zoom alto se permite scroll natural. No cambia el formato de exportación.
 
 V9: acceso compacto, personaje original 3D y formulario de PIN único. Referencias de interacción: https://github.com/wen-iz/login-UI ; https://github.com/lucy-sees/panda_login_form ; https://github.com/Maryam-alashqar/Interactive-login . Se implementan patrones de mirada, privacidad y reacciones sin copiar sus modelos ni código.
+
+V10.1: Centinela, lobo gris de uniforme oscuro modelado proceduralmente en Three.js, figura con hombros anchos y mirada más definida. Sin tarjeta ni fondo delimitado; composición libre en pantalla con formulario compacto. Fallback HTML/CSS mantiene privacidad y movimiento.
