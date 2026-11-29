@@ -114,10 +114,10 @@ function run(state,month,{onlyRests=false,regenerate=false,weight=10}={}){
  function compatible(p,d,v){if(!allowed(p,v.code,v.site,d))return false;const prev=base[p.id+"|"+add(d,-1)]||changes[p.id+"|"+add(d,-1)]||ref[p.id+"|"+add(d,-1)],next=base[p.id+"|"+add(d,1)]||changes[p.id+"|"+add(d,1)];return !(night(prev?.code)&&!night(v.code))&&!(night(v.code)&&work(next?.code)&&!night(next.code))}
  for(let pass=0;pass<80&&score(personal,periodPersonal)>1e-8;pass++){
   let best=null;
-  for(const d of dates)for(const a of tpp)for(const b of rest){
+  for(const d of dates)for(const a of people)for(const b of people){if(a.id>=b.id)continue;
    const ka=a.id+"|"+d,kb=b.id+"|"+d,x=changes[ka],y=changes[kb];
    if(!work(x?.code)||!work(y?.code)||x.code==="REM"||y.code==="REM"||!compatible(a,d,y)||!compatible(b,d,x))continue;
-   const h=personalHours(y.code,d)-personalHours(x.code,d);if(h<=0)continue;
+   const h=personalHours(y.code,d)-personalHours(x.code,d);if(h===0)continue;
    const pp={...personal,[a.id]:personal[a.id]+h,[b.id]:personal[b.id]-h},cc={...periodPersonal};
    if(cut.has(d)){cc[a.id]+=h;cc[b.id]-=h}const gain=score(personal,periodPersonal)-score(pp,cc);
    if(gain>1e-8&&(!best||gain>best.gain))best={ka,kb,x,y,pp,cc,gain};
