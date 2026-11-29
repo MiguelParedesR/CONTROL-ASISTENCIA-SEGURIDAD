@@ -304,11 +304,12 @@ function generateCycles(state,month,options={}){
   if(phase===1&&(tail<1||tail>maxB||tail<aB))return;
   const remainingLate=phase===1?Math.max(0,tail-aB):0;
   const beginLate=anchor.length&&aB>0?0:Math.max(0,ds.length-remainingLate);
-  if(phase===1&&anchor.length&&aB>0&&ds.length>remainingLate)return;
+  const lateException=phase===1&&anchor.length&&aB>0&&ds.length>remainingLate&&(r.transicionesPermitidas?.[p.id]||[]).includes("B8>A8");
+  if(phase===1&&anchor.length&&aB>0&&ds.length>remainingLate&&!lateException)return;
   if(phase===1&&!anchor.length&&beginLate===0&&ds.length>1)return;
   let last=anchor.at(-1),pending=0,ex=0,he=0,cutHE=0,arr=[],localCost=0;
   for(let j=0;j<ds.length;j++){
-   const d=ds[j],di=index[d],fam=phase===2?2:phase===1&&j>=beginLate?1:0;
+   const d=ds[j],di=index[d],fam=phase===2?2:phase===1&&j>=beginLate&&!(lateException&&j>=remainingLate)?1:0;
    const f=fixed(p,d),long=style===1||style===2&&j%2===0||style===3&&j%2===1||style>=4&&j===style-4;
    let choices=fam===2?(long?["C12","C8"]:["C8","C12"]):fam===1?["B8"]:(long?["A12","A8"]:["A8","A12"]);
    if(f){choices=choices.filter(c=>c===f.codigo);if(!choices.length&&!anchor.length)return; if(f.local!==site&&!anchor.length)return;}
@@ -321,7 +322,7 @@ function generateCycles(state,month,options={}){
     if(work(future?.code)&&!transition(p.id,c,future.code,r,paramsAt(d),paramsAt(nextDate)).ok)continue;
     found={code:c,site,date:d,exception:t.exception};break
    }
-   if(!found){pending++;arr.push({di,fam,code:"OTRO",site:p.home,mask:0,h:0});continue}
+   if(!found){if(!anchor.length)return;pending++;arr.push({di,fam,code:"OTRO",site:p.home,mask:0,h:0});continue}
    last=found;if(found.exception)ex++;
    const h=hourTable[di][found.code];he+=h;if(cut.has(d))cutHE+=h;
    arr.push({di,fam,code:found.code,site,mask:bit[found.code],h});
@@ -349,15 +350,33 @@ function generateCycles(state,month,options={}){
   return true
  };
  const siteMask=people.map(p=>dates.map(d=>[0,1,2].map(f=>sites.reduce((m,site,i)=>m|((f===0?["A8","A12"]:f===1?["B8"]:["C8","C12"]).some(c=>allowed(p,d,c,site))?1<<i:0),0))));
+ const possibleCodes=dates.map((d,di)=>[0,1,2].map(f=>people.map(p=>sites.map((site,si)=>{
+  const cs=f===0?["A12","A8"]:f===1?["B8"]:["C12","C8"];const c=cs.find(c=>allowed(p,d,c,site));return c?((1<<si)|((c==="A12"||c==="C12")?(1<<(si+4)):0)):0;
+ }))));
+ const reachableCache=dates.map(()=>[new Map(),new Map(),new Map()]),potentialCache=dates.map(()=>new Map());
+ function reachable(di,f,mask){
+  const cache=reachableCache[di][f];if(cache.has(mask))return cache.get(mask);
+  let states=[0];for(let pi=0;pi<people.length;pi++)if(mask&(1<<pi)){
+   const next=new Set(states);for(const st of states)for(const a of possibleCodes[di][f][pi])if(a&&!(st&a&15))next.add(st|a);
+   states=[...next];
+  }
+  const maximal=states.filter(x=>!states.some(y=>x!==y&&(x&y)===x));cache.set(mask,maximal);return maximal;
+ }
+ function potential(di,a,b,c){
+  const k=a+4096*b+16777216*c,cache=potentialCache[di];if(cache.has(k))return cache.get(k);
+  let best=Infinity;const A=reachable(di,0,a),B=reachable(di,1,b),C=reachable(di,2,c);
+  for(const x of A)for(const y of B)for(const z of C){let score=0;for(let si=0;si<4;si++){const q=1<<si,l=q<<4;let m=0;if(x&q)m|=bit[x&l?"A12":"A8"];if(y&q)m|=bit.B8;if(z&q)m|=bit[z&l?"C12":"C8"];score+=(24-cov[m])*(si===3?1:100)}if(score<best)best=score}
+  cache.set(k,best);return best;
+ }
  function evaluate(sel,details=false){
-  const masks=new Uint8Array(dates.length*4),counts=new Uint8Array(dates.length*6),possible=new Uint8Array(dates.length*3),heSite=[0,0,0,0],personal=Object.fromEntries(people.map(p=>[p.id,0])),period=Object.fromEntries(people.map((p,i)=>[p.id,past[i]]));let pending=0,exceptions=0,rotation=0,away=0,siteChanges=0,shortMix=0,illegal=0;
+  const masks=new Uint8Array(dates.length*4),families=new Uint16Array(dates.length*3),counts=new Uint8Array(dates.length*6),possible=new Uint8Array(dates.length*3),heSite=[0,0,0,0],personal=Object.fromEntries(people.map(p=>[p.id,0])),period=Object.fromEntries(people.map((p,i)=>[p.id,past[i]]));let pending=0,exceptions=0,rotation=0,away=0,siteChanges=0,shortMix=0,illegal=0;
   for(let i=0;i<blocks.length;i++){
    const b=blocks[i],o=sel[i],prev=b.prev!==null?sel[b.prev]:null,prior=prev?.phase??b.previous;
    if(!b.anchor.length&&prior!==null){if(prior===2&&o.phase===2)illegal++;if(o.phase!==expected(b.p,prior))rotation++}
    if(prev&&prev.site!==o.site)siteChanges++;
    if(o.phase===1)shortMix+=Math.max(0,Math.min(maxB,b.ds.length-1)-o.tail);
    pending+=o.pending;exceptions+=o.ex;away+=o.localCost;personal[b.p.id]+=o.he;period[b.p.id]+=o.cutHE;
-   for(const v of o.arr)if(v.mask){const si=sites.indexOf(v.site),fam=v.fam;let a=siteMask[b.pi][v.di][fam];masks[v.di*4+si]|=v.mask;heSite[si]+=v.h;counts[v.di*6+fam]++;if(a&7)counts[v.di*6+3+fam]++;possible[v.di*3+fam]|=a}
+   for(const v of o.arr)if(v.mask){const si=sites.indexOf(v.site),fam=v.fam;let a=siteMask[b.pi][v.di][fam];masks[v.di*4+si]|=v.mask;heSite[si]+=v.h;families[v.di*3+fam]|=1<<b.pi;counts[v.di*6+fam]++;if(a&7)counts[v.di*6+3+fam]++;possible[v.di*3+fam]|=a}
   }
   const gaps=[0,0,0,0];let critical=0;
   for(let i=0;i<masks.length;i++){const gap=24-cov[masks[i]];gaps[i%4]+=gap;if(i%4!==3)critical+=gap}
@@ -365,20 +384,21 @@ function generateCycles(state,month,options={}){
   let potentialCritical=0,potentialAll=0;
   function relaxed(n,d,b,k){const x=k-Math.min(k,n),y=k-Math.min(k,d),both=Math.min(x,y),double=Math.min(b,both),single=Math.min(b-double,x+y-2*both);return (x+y)*12-double*8-single*4}
   for(let i=0;i<dates.length;i++){let k=i*6;potentialCritical+=relaxed(counts[k+5],counts[k+3],counts[k+4],3);potentialAll+=relaxed(counts[k+2],counts[k],counts[k+1],4);for(let f of [0,2])for(let j=0;j<4;j++)if(!(possible[i*3+f]&(1<<j))){if(j<3)potentialCritical+=6;else potentialAll+=6}}
-  const score=illegal*1e10+potentialCritical*150000+potentialAll*30000+critical*16000+gaps[3]*4000+pending*50000+exceptions*1200+rotation*6500+shortMix*500+away*20+siteChanges*60+(em.cargo+ec.cargo)*8+(em.individual+ec.individual)*3+em.local*3;
+  let optimum=0;for(let i=0;i<dates.length;i++)optimum+=potential(i,families[i*3],families[i*3+1],families[i*3+2]);
+  const score=illegal*1e10+optimum*10000+critical*9000+gaps[3]*5000+pending*200000+exceptions*1200+rotation*10000+shortMix*500+away*20+siteChanges*60+(em.cargo+ec.cargo)*8+(em.individual+ec.individual)*3+em.local*3;
   return details?{score,masks,gaps,he,personal,period,em,ec,pending,exceptions,rotation,illegal}:score;
  }
  let best=null,bestScore=Infinity;
  const count=blocks.length;
- for(let restart=0;restart<6;restart++){
+ for(let restart=0;restart<5;restart++){
   const sel=[];
   for(let i=0;i<count;i++){const b=blocks[i],prev=b.prev!==null?sel[b.prev]?.phase:b.previous,target=expected(b.p,prev);
    const eligible=b.options.filter(o=>compatible(sel,i,o));const pool=eligible.length?eligible:[fallback(b)],ordered=pool.slice().sort((a,b2)=>(a.pending-b2.pending)*1000+(Number(a.phase!==target)-Number(b2.phase!==target))*100+(a.localCost-b2.localCost));sel.push(ordered[Math.floor(rand()*Math.min(ordered.length,restart?12:3))])}
   let value=evaluate(sel);if(value<bestScore){bestScore=value;best=sel.slice()}
-  const iterations= Math.max(4500,count*330);
+  const iterations= Math.max(4000,count*260);
   for(let k=0;k<iterations&&count;k++){
    const i=Math.floor(rand()*count),b=blocks[i],o=b.options[Math.floor(rand()*b.options.length)],prior=sel[i];if(o===prior||!compatible(sel,i,o))continue;
-   sel[i]=o;const v=evaluate(sel),temp=300000*Math.pow(.00008,k/iterations);
+   sel[i]=o;const v=evaluate(sel),temp=900000*Math.pow(.000025,k/iterations);
    if(v<=value||rand()<Math.exp((value-v)/temp)){value=v;if(v<bestScore){bestScore=v;best=sel.slice()}}else sel[i]=prior;
   }
  }
@@ -408,7 +428,7 @@ function generateCycles(state,month,options={}){
   }
   for(let si=0;si<4;si++){
    const site=sites[si],opt=new Map();
-   for(const pat of patterns){
+   for(const pat of [["A12","C12"],["A8","B8","C8"],["A8","B8","C12"],["A12","B8","C8"]]){
     function rec(j,mask,a,cost,cm){
      if(j===pat.length){const gap=24-cov[cm],v=cost+gap*(si===3?100000:1000000+(2-si)*1000),old=opt.get(mask);if(!old||v<old.v)opt.set(mask,{v,a:[...a]});return}
      rec(j+1,mask,a,cost,cm);const code=pat[j];
