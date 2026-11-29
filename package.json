@@ -1,0 +1,20 @@
+{
+  "name": "cctv-control-integral",
+  "version": "6.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node test.cjs && node --test tests/audit.test.mjs"
+  },
+  "dependencies": {
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "exceljs": "4.4.0"
+  },
+  "devDependencies": {
+    "vite": "7.1.2",
+    "@vitejs/plugin-react": "5.0.2"
+  }
+}

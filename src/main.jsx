@@ -1,0 +1,10 @@
+import React from "react";
+import {createRoot} from "react-dom/client";
+import Audit from "./Audit.jsx";
+import "../style.css";
+import "./audit.css";
+import "../engine.js";
+import "../export.js";
+let root=null;
+globalThis.CCTVAudit={unmount(){if(root){root.unmount();root=null}},mount(el,props){root=createRoot(el);root.render(<Audit {...props}/>)}};
+import("../app.js");
