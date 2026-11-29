@@ -81,8 +81,8 @@ function run(state,month,{onlyRests=false,regenerate=false,weight=2,variant=0,al
  const original=state.roster||{},base={...original},repairDates=new Set(targetDates||[]);if(!targetDates&&!onlyRests&&!regenerate)for(const [k,v] of Object.entries(base))if(k.split("|")[1]?.startsWith(month+"-")&&v.code==="OTRO")repairDates.add(k.split("|")[1]);if(!onlyRests)for(const [k,v] of Object.entries(base))if(k.split("|")[1]?.startsWith(month+"-")&&(regenerate||repairDates.has(k.split("|")[1]))&&(work(v.code)||v.code==="OTRO"))delete base[k];const ref=cfg.referencia||{},vac=cfg.vacaciones||{},on=cfg.onomasticos||{},restr=cfg.restricciones||{},noNight=new Set(restr.sinNoche||[]),fixedDay=restr.diaFijo||{},reg=restr.reglas||{},banSites=restr.localesProhibidos||{},banCodes=restr.turnosProhibidos||{},personal=Object.fromEntries(people.map(p=>[p.id,0])),periodPersonal={...personal},cut=new Set(E.cutDates(month)),paramsCut={...E.defaults,...state.rules?.[month]};
  const lookup=(id,d)=>base[id+"|"+d]||changes[id+"|"+d]||ref[id+"|"+d]||vac[id+"|"+d],counters=people.map((p,i)=>initialCounter(p,first,lookup,i));
  counters.forEach((c,i)=>{if(c.uncertain)assumptions.push(people[i].name+": historial previo incompleto; revisar descanso inicial")});
- const params={...E.defaults,...state.rules?.[month]},paramsAt=d=>({...E.defaults,...state.rules?.[d.slice(0,7)]}),check=(p,from,to,d)=>transition(p.id,from,to,restr,paramsAt(add(d,-1)),paramsAt(d)),usable=t=>t.ok&&(!t.exception||allowExceptions),holiday=d=>!!(state.holidays?.[d]||calendar(+d.slice(0,4))[d]);
- const personalHours=(code,d)=>sum(E.rule(code,holiday(d),params));for(const p of people)for(const d of cut){if(d.startsWith(month+"-"))continue;const v=original[p.id+"|"+d]||ref[p.id+"|"+d];if(v)periodPersonal[p.id]+=personalHours(v.code,d)}
+ const params={...E.defaults,...state.rules?.[month]},paramsAt=d=>({...E.defaults,...state.rules?.[d.slice(0,7)]}),check=(p,from,to,d)=>transition(p.id,from,to,restr,paramsAt(add(d,-1)),paramsAt(d)),usable=t=>t.ok&&(!t.exception||allowExceptions),cal={...calendar(+month.slice(0,4)-1),...calendar(+month.slice(0,4)),...calendar(+month.slice(0,4)+1)},holiday=d=>!!(state.holidays?.[d]||cal[d]);
+ const hourCache=new Map(),personalHours=(code,d)=>{const k=code+"|"+Number(holiday(d));if(!hourCache.has(k))hourCache.set(k,sum(E.rule(code,holiday(d),params)));return hourCache.get(k)};for(const p of people)for(const d of cut){if(d.startsWith(month+"-"))continue;const v=original[p.id+"|"+d]||ref[p.id+"|"+d];if(v)periodPersonal[p.id]+=personalHours(v.code,d)}
  const allowed=(p,code,site,d)=>!(banSites[p.id]||[]).includes(site)&&!(banCodes[p.id]||[]).includes(code)&&!(noNight.has(p.id)&&night(code))&&(!fixedDay[p.id]?.dias.includes(day(d))||(fixedDay[p.id].codigo===code&&fixedDay[p.id].local===site));
  const serviceCodes=["A8","B8","C8","A12","C12"],bit=Object.fromEntries(serviceCodes.map((c,i)=>[c,1<<i])),coverage=Array.from({length:32},(_,m)=>{const mins=new Uint8Array(1440);for(const code of serviceCodes)if(m&bit[code]){const s=E.shiftFor(code,params),t=s.start.split(":").map(Number),start=t[0]*60+t[1];for(let k=0;k<Math.round(s.hours*60);k++)mins[(start+k)%1440]=1}return sum(mins)/60});const maskOf=vs=>vs.reduce((m,v)=>m|(bit[v.code]||0),0);const gapCost=(si,h)=>h*(si===3?100000:1000000+(2-si)*1000);const support=[],unresolved=[];
  function validPattern(codes){return codes.every((c,i)=>E.shiftFor(c,params).end===E.shiftFor(codes[(i+1)%codes.length],params).start)}
@@ -95,7 +95,7 @@ function run(state,month,{onlyRests=false,regenerate=false,weight=2,variant=0,al
    if(!value&&v)value={code:"VAC",site:p.home};
    if(!value&&reason)value={code:"D",site:p.home};
    if(!value&&birthday)value={code:"CUMP",site:p.home};
-   if(value){record[i]=value;locked.push(i);if(!old)changes[k]=value;
+   if(value){record[i]=value;locked.push(i);if(!old)changes[k]=value;if(value.code==="OTRO")unresolved.push(d+" · "+p.name+": pendiente OTRO conservado fuera de la ventana de reparación.");
     if(value.code==="D"&&!reason&&c.streak<(reg.jornadas??7)&&c.previous!=="D")issues.push(d+" · "+p.name+": descanso existente antes de siete jornadas.");
     if(reason&&work(value.code))issues.push(d+" · "+p.name+": turno existente cuando corresponde descanso.");
     if(work(value.code)&&((banSites[p.id]||[]).includes(value.site)||(banCodes[p.id]||[]).includes(value.code)))issues.push(d+" · "+p.name+": local o turno existente restringido.");
@@ -124,7 +124,7 @@ function run(state,month,{onlyRests=false,regenerate=false,weight=2,variant=0,al
      if(j===slots.length){const missing=24-coverage[coveredMask],score=cost+gapCost(si,missing);const old=opts.get(mask);if(!old||score<old.score)opts.set(mask,{score,as:[...as],missing,pattern:pat});return}
      const code=slots[j];rec(j+1,mask,as,cost,coveredMask);
      for(const i of available){if(mask&(1<<i)||!cache.has(i+"|"+site+"|"+code))continue;
-      const hrs=sum(E.rule(code,holiday(d),params));const priority=si===0?1.8:si===1?1.2:si===2?.6:0;
+      const hrs=personalHours(code,d);const priority=si===0?1.8:si===1?1.2:si===2?.6:0;
       // HE weighted by service site, with accumulated feedback; gaps dominate any preference.
       const imbalance=si>0&&he[E.sites[si-1]]<he[site]?1:0;
       const p=people[i],cargo=roleOf(restr,p),rate=(reg.prioridadCargo===false?0:cargo==="asistente"?-4:cargo==="asistente_prioritario"?(targetEconomy.prioritario>=(targetEconomy.operadoresTPP2??Infinity)?-8:targetEconomy.prioritario<=(targetEconomy.asistentes??-1)?3:-1):p.home==="TPP2"?3:1.5)*roleWeight;
@@ -218,7 +218,7 @@ function generate(state,month,options={}){
  // conditions and dates outside the requested generation scope remain immutable.
  const originalDates=best.repairDates,scope=new Set(options.regenerate?dates:dates.filter(d=>originalDates.includes(d)||state.people.every(p=>!work(state.roster?.[p.id+"|"+d]?.code))));
  for(let pass=0;pass<3;pass++){
-  const bad=Array.from(new Set(best.issues.filter(x=>x.includes("h nominales sin cobertura")||x.includes("no existe turno/local compatible")).map(x=>x.slice(0,10)))).filter(d=>scope.has(d));
+  const bad=Array.from(new Set(best.issues.filter(x=>x.includes("h nominales sin cobertura")||x.includes("no existe turno/local compatible")||x.includes("pendiente OTRO conservado")).map(x=>x.slice(0,10)))).filter(d=>scope.has(d));
   if(!bad.length)break;let improved=false;
   for(const d of bad.slice(0,8)){
    const targetDates=dates.filter(x=>scope.has(x)&&x>=add(d,-4)&&x<=add(d,1));if(!targetDates.length)continue;
