@@ -84,7 +84,26 @@ function generate(state,month,{onlyRests=false}={}){
   for(const i of available){const p=people[i],k=p.id+"|"+d;if(!record[i]){record[i]={code:"OTRO",site:p.home};issues.push(d+" · "+p.name+": sin asignación compatible; revisar manualmente.")}changes[k]=record[i]}
   for(let i=0;i<people.length;i++){const v=record[i];if(work(v.code)&&v.code!=="REM")he[v.site]+=sum(E.rule(v.code,holiday(d),params));update(counters[i],v.code)}
  }
- if(!onlyRests)for(let i=0;i<3;i++)if(he[E.sites[i]]<he[E.sites[i+1]])issues.push("Prioridad mensual HE no alcanzada: "+E.sites[i]+" < "+E.sites[i+1]+".");
+ if(!onlyRests){
+ // Exchange whole, fully-covered, generated site patterns only. Individual codes/rests stay unchanged.
+ const rankPenalty=h=>E.sites.slice(0,-1).reduce((v,s,i)=>v+Math.max(0,.01+h[E.sites[i+1]]-h[s]),0);
+ for(let pass=0;pass<12&&rankPenalty(he)>0;pass++){
+  let best=null;
+  for(const d of dates)for(let a=0;a<3;a++)for(let b=a+1;b<4;b++){
+   const sa=E.sites[a],sb=E.sites[b],left=[],right=[];let blocked=false;
+   for(const p of people){const k=p.id+"|"+d,v=base[k]||changes[k];if(!v||!work(v.code)||v.code==="REM"||![sa,sb].includes(v.site))continue;
+    if(base[k]?.code||fixedDay[p.id]?.dias.includes(day(d))){blocked=true;break}(v.site===sa?left:right).push({p,k,v})}
+   if(blocked||!patterns.some(p=>p.length===left.length&&p.every(c=>left.some(x=>x.v.code===c)))||!patterns.some(p=>p.length===right.length&&p.every(c=>right.some(x=>x.v.code===c))))continue;
+   const h1=sum(left.map(x=>sum(E.rule(x.v.code,holiday(d),params)))),h2=sum(right.map(x=>sum(E.rule(x.v.code,holiday(d),params))));if(h1===h2)continue;
+   const h={...he,[sa]:he[sa]+h2-h1,[sb]:he[sb]+h1-h2},gain=rankPenalty(he)-rankPenalty(h);
+   if(gain<=0)continue;
+   const travel=left.reduce((v,x)=>v+Number(x.p.home!==sb)-Number(x.p.home!==sa),0)+right.reduce((v,x)=>v+Number(x.p.home!==sa)-Number(x.p.home!==sb),0);
+   if(!best||gain>best.gain+1e-8||(Math.abs(gain-best.gain)<1e-8&&travel<best.travel))best={sa,sb,left,right,h,gain,travel}
+  }
+  if(!best)break;for(const x of best.left)changes[x.k]={...x.v,site:best.sb};for(const x of best.right)changes[x.k]={...x.v,site:best.sa};Object.assign(he,best.h)
+ }
+ for(let i=0;i<3;i++)if(he[E.sites[i]]<=he[E.sites[i+1]])issues.push("Prioridad mensual HE no alcanzada: "+E.sites[i]+" no supera a "+E.sites[i+1]+".");
+}
  return {changes,issues,assumptions,he:Object.fromEntries(Object.entries(he).map(([k,v])=>[k,round(v)])),gaps,onlyRests}
 }
 g.CCTVPlan={generate,calendar,add,day,initialCounter,restReason,update};
