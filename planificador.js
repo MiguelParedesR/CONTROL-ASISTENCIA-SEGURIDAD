@@ -23,28 +23,31 @@ function update(counter,code){
  else if(work(code)){counter.streak++;if(code==="B8")counter.b8++;if(night(code))counter.phase=2}
  counter.previous=code
 }
-function restReason(c,d){return c.previous==="D"&&day(add(d,-1))===6?"Fin de semana":c.streak>=7?"Siete jornadas":null}
-function generate(state,month,{onlyRests=false}={}){
+function restReason(c,d,reg={}){return reg.finSemana!==false&&c.previous==="D"&&day(add(d,-1))===6?"Fin de semana":c.streak>=(reg.jornadas??7)?"Jornadas consecutivas":null}
+function run(state,month,{onlyRests=false,regenerate=false,weight=10}={}){
  const cfg=state.planificacion||{},people=state.people,dates=E.monthDates(month),first=dates[0],changes={},issues=[],assumptions=[],he=Object.fromEntries(E.sites.map(s=>[s,0])),gaps=Object.fromEntries(E.sites.map(s=>[s,0]));
  if(people.length!==12)throw Error("El generador está parametrizado para 12 operadores.");
- const base=state.roster||{},ref=cfg.referencia||{},vac=cfg.vacaciones||{},on=cfg.onomasticos||{},restr=cfg.restricciones||{},noNight=new Set(restr.sinNoche||[]),fixedDay=restr.diaFijo||{};
+ const original=state.roster||{},base={...original};if(regenerate)for(const [k,v] of Object.entries(base))if(k.split("|")[1]?.startsWith(month+"-")&&(work(v.code)||v.code==="OTRO"))delete base[k];const ref=cfg.referencia||{},vac=cfg.vacaciones||{},on=cfg.onomasticos||{},restr=cfg.restricciones||{},noNight=new Set(restr.sinNoche||[]),fixedDay=restr.diaFijo||{},reg=restr.reglas||{},banSites=restr.localesProhibidos||{},banCodes=restr.turnosProhibidos||{},personal=Object.fromEntries(people.map(p=>[p.id,0])),periodPersonal={...personal},cut=new Set(E.cutDates(month)),paramsCut={...E.defaults,...state.rules?.[month]};
  const lookup=(id,d)=>base[id+"|"+d]||changes[id+"|"+d]||ref[id+"|"+d]||vac[id+"|"+d],counters=people.map((p,i)=>initialCounter(p,first,lookup,i));
  counters.forEach((c,i)=>{if(c.uncertain)assumptions.push(people[i].name+": historial previo incompleto; revisar descanso inicial")});
  const params={...E.defaults,...state.rules?.[month]},holiday=d=>!!(state.holidays?.[d]||calendar(+d.slice(0,4))[d]);
+ const personalHours=(code,d)=>sum(E.rule(code,holiday(d),params));for(const p of people)for(const d of cut){if(d.startsWith(month+"-"))continue;const v=original[p.id+"|"+d]||ref[p.id+"|"+d];if(v)periodPersonal[p.id]+=personalHours(v.code,d)}
+ const allowed=(p,code,site,d)=>!(banSites[p.id]||[]).includes(site)&&!(banCodes[p.id]||[]).includes(code)&&!(noNight.has(p.id)&&night(code))&&(!fixedDay[p.id]?.dias.includes(day(d))||(fixedDay[p.id].codigo===code&&fixedDay[p.id].local===site));
  const coverageHours=code=>E.shiftFor(code,params)?.hours||0;
  function validPattern(codes){return codes.every((c,i)=>E.shiftFor(c,params).end===E.shiftFor(codes[(i+1)%codes.length],params).start)}
  if(!patterns.every(validPattern))issues.push("Horarios parametrizados no encadenan 24 h; revisar Parámetros antes de aprobar.");
  for(const d of dates){
   const locked=[],available=[],record={};
   for(let i=0;i<people.length;i++){
-   const p=people[i],k=p.id+"|"+d,c=counters[i],old=base[k],v=vac[k],reason=restReason(c,d),birthday=on[p.id]===d.slice(5),f=fixedDay[p.id];
+   const p=people[i],k=p.id+"|"+d,c=counters[i],old=base[k],v=vac[k],reason=restReason(c,d,reg),birthday=on[p.id]===d.slice(5),f=fixedDay[p.id];
    let value=old?.code?old:null;
    if(!value&&v)value={code:"VAC",site:p.home};
    if(!value&&reason)value={code:"D",site:p.home};
    if(!value&&birthday)value={code:"CUMP",site:p.home};
    if(value){record[i]=value;locked.push(i);if(!old)changes[k]=value;
-    if(value.code==="D"&&!reason&&c.streak<7&&c.previous!=="D")issues.push(d+" · "+p.name+": descanso existente antes de siete jornadas.");
+    if(value.code==="D"&&!reason&&c.streak<(reg.jornadas??7)&&c.previous!=="D")issues.push(d+" · "+p.name+": descanso existente antes de siete jornadas.");
     if(reason&&work(value.code))issues.push(d+" · "+p.name+": turno existente cuando corresponde descanso.");
+    if(work(value.code)&&((banSites[p.id]||[]).includes(value.site)||(banCodes[p.id]||[]).includes(value.code)))issues.push(d+" · "+p.name+": local o turno existente restringido.");
     if(noNight.has(p.id)&&night(value.code))issues.push(d+" · "+p.name+": turno nocturno existente prohibido.");
     if(night(c.previous)&&work(value.code)&&!night(value.code))issues.push(d+" · "+p.name+": transición nocturna existente prohibida.");
     if(f?.dias.includes(day(d))&&work(value.code)&&(value.code!==f.codigo||value.site!==f.local))issues.push(d+" · "+p.name+": turno fijo existente incompatible.");
@@ -52,12 +55,12 @@ function generate(state,month,{onlyRests=false}={}){
   }
   if(onlyRests){for(let i=0;i<people.length;i++)update(counters[i],record[i]?.code||"A8");continue}
   const fullMask=available.reduce((m,i)=>m|(1<<i),0),siteOptions=[];
-  function eligible(i,code,site){const p=people[i],c=counters[i],f=fixedDay[p.id];if(noNight.has(p.id)&&night(code))return false;if(night(c.previous)&&!night(code))return false;if(f?.dias.includes(day(d))&&(code!==f.codigo||site!==f.local))return false;
+  function eligible(i,code,site){const p=people[i],c=counters[i],f=fixedDay[p.id];if(!allowed(p,code,site,d))return false;if(night(c.previous)&&!night(code))return false;if(f?.dias.includes(day(d))&&(code!==f.codigo||site!==f.local))return false;
    // Do not schedule night on the eve of a fixed day unless tomorrow is a known non-work day or due rest.
-   if(night(code)&&f){for(let delta=1;delta<=7;delta++){const nextDate=add(d,delta),next=base[p.id+"|"+nextDate]||vac[p.id+"|"+nextDate];if((next?.code&&!work(next.code))||c.streak+delta>=7||on[p.id]===nextDate.slice(5))break;if(f.dias.includes(day(nextDate)))return false}}
+   if(night(code)&&f){for(let delta=1;delta<=7;delta++){const nextDate=add(d,delta),next=base[p.id+"|"+nextDate]||vac[p.id+"|"+nextDate];if((next?.code&&!work(next.code))||c.streak+delta>=(reg.jornadas??7)||on[p.id]===nextDate.slice(5))break;if(f.dias.includes(day(nextDate)))return false}}
    return true
   }
-  function preference(i,code,site){const p=people[i],c=counters[i];let want=c.phase===2?2:c.phase===1&&c.streak>=4?1:0;if(noNight.has(p.id)&&want===2)want=c.streak>=4?1:0;let s=group(code)===want?0:10;if(c.previous&&work(c.previous)&&group(c.previous)!==group(code))s+=4;if(code==="B8"&&c.b8>=3)s+=18;if(site!==p.home)s+=5;return s}
+  function preference(i,code,site){const p=people[i],c=counters[i];let want=c.phase===2?2:c.phase===1&&c.streak>=4?1:0;if(noNight.has(p.id)&&want===2)want=c.streak>=4?1:0;let s=group(code)===want?0:10;if(c.previous&&work(c.previous)&&group(c.previous)!==group(code))s+=4;if(code==="B8"&&c.b8>=(reg.maxB8??3))s+=28;if(site!==p.home)s+=5;return s}
   for(let si=0;si<E.sites.length;si++){
    const site=E.sites[si],fixed=locked.filter(i=>record[i].site===site&&work(record[i].code)&&record[i].code!=="REM"),opts=new Map();
    for(const pat of patterns){
@@ -70,7 +73,7 @@ function generate(state,month,{onlyRests=false}={}){
       const hrs=sum(E.rule(code,holiday(d),params));const priority=si===0?4:si===1?2.5:si===2?1.1:0;
       // HE weighted by service site, with accumulated feedback; gaps dominate any preference.
       const imbalance=si>0&&he[E.sites[si-1]]<he[site]?4:0;
-      as.push([i,{code,site}]);rec(j+1,mask|(1<<i),as,cost+preference(i,code,site)-hrs*(priority-imbalance),missing);as.pop()
+      as.push([i,{code,site}]);rec(j+1,mask|(1<<i),as,cost+preference(i,code,site)-hrs*(priority-imbalance+(reg.prioridadPersonas===false?0:people[i].home==="TPP1"?weight:0)+(reg.prioridadPersonas===false?0:people[i].home==="TPP1"?Math.min(6,Math.max(0,(Math.max(...people.filter(p=>p.home==="TPP1").map(p=>personal[p.id]))-personal[people[i].id])/3)):0)),missing);as.pop()
      }
     }
     rec(0,0,[],0,0)
@@ -82,7 +85,7 @@ function generate(state,month,{onlyRests=false}={}){
   let best=null;for(const [mask,v] of dp){const leftover=available.filter(i=>!(mask&(1<<i))).length,score=v.score+leftover*130;if(!best||score<best.score)best={...v,score,mask}}
   if(best){best.as.forEach(([i,v])=>record[i]=v);best.coverage.forEach((o,i)=>{if(o.missing||o.bad){gaps[E.sites[i]]+=o.missing;issues.push(d+" · "+E.sites[i]+": "+(o.missing?o.missing+" h de cobertura nominal pendiente":"")+(o.bad?" / turnos existentes incompatibles":""))}})}
   for(const i of available){const p=people[i],k=p.id+"|"+d;if(!record[i]){record[i]={code:"OTRO",site:p.home};issues.push(d+" · "+p.name+": sin asignación compatible; revisar manualmente.")}changes[k]=record[i]}
-  for(let i=0;i<people.length;i++){const v=record[i];if(work(v.code)&&v.code!=="REM")he[v.site]+=sum(E.rule(v.code,holiday(d),params));update(counters[i],v.code)}
+  for(let i=0;i<people.length;i++){const v=record[i];if(work(v.code)){const h=personalHours(v.code,d);personal[people[i].id]+=h;if(cut.has(d))periodPersonal[people[i].id]+=h;if(v.code!=="REM")he[v.site]+=h}update(counters[i],v.code)}
  }
  if(!onlyRests){
  // Exchange whole, fully-covered, generated site patterns only. Individual codes/rests stay unchanged.
@@ -92,7 +95,7 @@ function generate(state,month,{onlyRests=false}={}){
   for(const d of dates)for(let a=0;a<3;a++)for(let b=a+1;b<4;b++){
    const sa=E.sites[a],sb=E.sites[b],left=[],right=[];let blocked=false;
    for(const p of people){const k=p.id+"|"+d,v=base[k]||changes[k];if(!v||!work(v.code)||v.code==="REM"||![sa,sb].includes(v.site))continue;
-    if(base[k]?.code||fixedDay[p.id]?.dias.includes(day(d))){blocked=true;break}(v.site===sa?left:right).push({p,k,v})}
+    if(base[k]?.code||fixedDay[p.id]?.dias.includes(day(d))||!allowed(p,v.code,v.site===sa?sb:sa,d)){blocked=true;break}(v.site===sa?left:right).push({p,k,v})}
    if(blocked||!patterns.some(p=>p.length===left.length&&p.every(c=>left.some(x=>x.v.code===c)))||!patterns.some(p=>p.length===right.length&&p.every(c=>right.some(x=>x.v.code===c))))continue;
    const h1=sum(left.map(x=>sum(E.rule(x.v.code,holiday(d),params)))),h2=sum(right.map(x=>sum(E.rule(x.v.code,holiday(d),params))));if(h1===h2)continue;
    const h={...he,[sa]:he[sa]+h2-h1,[sb]:he[sb]+h1-h2},gain=rankPenalty(he)-rankPenalty(h);
@@ -104,7 +107,29 @@ function generate(state,month,{onlyRests=false}={}){
  }
  for(let i=0;i<3;i++)if(he[E.sites[i]]<=he[E.sites[i+1]])issues.push("Prioridad mensual HE no alcanzada: "+E.sites[i]+" no supera a "+E.sites[i+1]+".");
 }
- return {changes,issues,assumptions,he:Object.fromEntries(Object.entries(he).map(([k,v])=>[k,round(v)])),gaps,onlyRests}
+ if(!onlyRests&&reg.prioridadPersonas!==false){
+ const tpp=people.filter(p=>p.home==="TPP1"),rest=people.filter(p=>p.home!=="TPP1");
+ const penalty=h=>tpp.reduce((s,p)=>s+rest.reduce((n,q)=>n+Math.max(0,.25+h[q.id]-h[p.id]),0),0);
+ const score=(a,b)=>penalty(a)+penalty(b)*1.5;
+ function compatible(p,d,v){if(!allowed(p,v.code,v.site,d))return false;const prev=base[p.id+"|"+add(d,-1)]||changes[p.id+"|"+add(d,-1)]||ref[p.id+"|"+add(d,-1)],next=base[p.id+"|"+add(d,1)]||changes[p.id+"|"+add(d,1)];return !(night(prev?.code)&&!night(v.code))&&!(night(v.code)&&work(next?.code)&&!night(next.code))}
+ for(let pass=0;pass<80&&score(personal,periodPersonal)>1e-8;pass++){
+  let best=null;
+  for(const d of dates)for(const a of tpp)for(const b of rest){
+   const ka=a.id+"|"+d,kb=b.id+"|"+d,x=changes[ka],y=changes[kb];
+   if(!work(x?.code)||!work(y?.code)||x.code==="REM"||y.code==="REM"||!compatible(a,d,y)||!compatible(b,d,x))continue;
+   const h=personalHours(y.code,d)-personalHours(x.code,d);if(h<=0)continue;
+   const pp={...personal,[a.id]:personal[a.id]+h,[b.id]:personal[b.id]-h},cc={...periodPersonal};
+   if(cut.has(d)){cc[a.id]+=h;cc[b.id]-=h}const gain=score(personal,periodPersonal)-score(pp,cc);
+   if(gain>1e-8&&(!best||gain>best.gain))best={ka,kb,x,y,pp,cc,gain};
+  }
+  if(!best)break;changes[best.ka]=best.y;changes[best.kb]=best.x;Object.assign(personal,best.pp);Object.assign(periodPersonal,best.cc)
+ }
+ if(penalty(personal)>0)issues.push("Prioridad individual mensual TPP1 no alcanzada; revisar restricciones, descansos y jornadas bloqueadas.");
+ if(penalty(periodPersonal)>0)issues.push("Prioridad individual del corte 19–18 no alcanzada; parte del periodo corresponde a otro mes.");
+ }
+ const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,h:round(personal[p.id]),cut:round(periodPersonal[p.id])})).sort((a,b)=>b.h-a.h);
+ return {rankings,regenerate,changes,issues,assumptions,he:Object.fromEntries(Object.entries(he).map(([k,v])=>[k,round(v)])),gaps,onlyRests}
 }
+function generate(state,month,options={}){return run(state,month,options)}
 g.CCTVPlan={generate,calendar,add,day,initialCounter,restReason,update};
 })(globalThis);
