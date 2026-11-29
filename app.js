@@ -80,9 +80,16 @@ $("sheetCancel").onclick=()=>$("sheetDialog").close();
 
 if(location.hash)history.replaceState(null,"",location.pathname+location.search);
 let sesionActiva=false,detenerRealtime=null,relojConsulta=null;
-$("save").textContent="Sesión cerrada";
-function abrirLibro(d){state=initState(d);revision=d.revision;setMonth(monthsOf(state).at(-1));$("migrateOld").hidden=revision!==0;render();globalThis.CCTVMascota?.react("success");$("pin").value="";sesionActiva=true;$("workspace").hidden=false;$("locked").hidden=true;$("logout").hidden=false;estadoGuardado(revision?"Guardado en Supabase":"Libro nuevo · Supabase","ok");if(!globalThis.CCTVModern)$("notice").textContent="No se cargó el editor moderno. Recarga la página.";detenerRealtime=CCTVNube.subscribe(()=>pull(),v=>{$("live").textContent=v?"En vivo":"Consulta periódica";$("live").dataset.live=v?"yes":"no"});relojConsulta=setInterval(()=>pull(),5000);globalThis.CCTVMascota?.pause();}
-(async()=>{try{$("pinSubmit").disabled=true;const d=await CCTVNube.resume();if(d)abrirLibro(d)}catch(e){$("lockedMessage").textContent="No se pudo recuperar la sesión: "+e.message+". Recarga para reintentar."}finally{$("pinSubmit").disabled=false}})();
+$("save").textContent="Verificando sesión…";
+function abrirLibro(d){state=initState(d);revision=d.revision;setMonth(monthsOf(state).at(-1));$("migrateOld").hidden=revision!==0;render();globalThis.CCTVMascota?.react("success");$("pin").value="";sesionActiva=true;$("workspace").hidden=false;$("locked").hidden=true;$("sessionBoot").hidden=true;$("logout").hidden=false;estadoGuardado(revision?"Guardado en Supabase":"Libro nuevo · Supabase","ok");if(!globalThis.CCTVModern)$("notice").textContent="No se cargó el editor moderno. Recarga la página.";detenerRealtime=CCTVNube.subscribe(()=>pull(),v=>{$("live").textContent=v?"En vivo":"Consulta periódica";$("live").dataset.live=v?"yes":"no"});relojConsulta=setInterval(()=>pull(),5000);globalThis.CCTVMascota?.pause();}
+async function recuperarSesion(){
+ $("locked").hidden=true;$("sessionBoot").hidden=false;$("sessionBootMessage").textContent="Recuperando sesión en Supabase…";$("sessionBootRetry").hidden=true;$("save").textContent="Verificando sesión…";$("pinSubmit").disabled=true;
+ try{const d=await CCTVNube.resume();if(d){abrirLibro(d);return} $("sessionBoot").hidden=true;$("locked").hidden=false;estadoGuardado("Sesión cerrada","");}
+ catch(e){$("sessionBootMessage").textContent="No se pudo recuperar la sesión: "+e.message+". Tu sesión no se ha cerrado."; $("sessionBootRetry").hidden=false;$("save").textContent="Sesión pendiente de conexión";}
+ finally{$("pinSubmit").disabled=false}
+}
+$("sessionBootRetry").onclick=recuperarSesion;
+recuperarSesion();
 $("pinForm").onsubmit=async e=>{e.preventDefault();if(sesionActiva||$("pinSubmit").disabled)return;const input=$("pin"),pin=input.value;if(!/^[0-9]{3,12}$/.test(pin)){ $("lockedMessage").textContent="Escribe un PIN numérico válido.";return}
  $("pinSubmit").disabled=true;$("pinSubmit").textContent="Verificando…";$("lockedMessage").textContent="";globalThis.CCTVMascota?.react("busy");
  try{const d=await CCTVNube.connect(pin);abrirLibro(d); }
