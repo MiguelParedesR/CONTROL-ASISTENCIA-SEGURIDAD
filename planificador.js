@@ -303,10 +303,20 @@ function generateCycles(state,month,options={}){
   // A mixed cycle has a day segment followed by at most maxB late shifts.
   if(phase===1&&(tail<1||tail>maxB||tail<aB))return;
   const remainingLate=phase===1?Math.max(0,tail-aB):0;
-  const beginLate=anchor.length&&aB>0?0:Math.max(0,ds.length-remainingLate);
+  // Do not treat the end of the visible sheet as the end of the work cycle.
+  let continuation=0,futureFirst=null,futureAfterRest=null;
+  if(ds.at(-1)===dates.at(-1)){
+   let afterRest=false;for(let i=1;i<=jornadas+2;i++){const d=add(ds.at(-1),i),v=original[p.id+"|"+d];if(!v){if(!afterRest)continuation+=Math.max(0,jornadas-anchor.length-ds.length-continuation);break}
+    if(v.code==="D"||v.code==="VAC"){afterRest=true;continue}
+    if(work(v.code)){if(afterRest){futureAfterRest=v;break}if(!futureFirst)futureFirst=v;continuation++}
+   }
+  }
+  if(futureFirst&&((phase===2)!==night(futureFirst.code)))return;
+  if(futureAfterRest&&phase===2&&night(futureAfterRest.code))return;
+  const beginLate=anchor.length&&aB>0?0:Math.max(0,ds.length+continuation-remainingLate);
   const lateException=phase===1&&anchor.length&&aB>0&&ds.length>remainingLate&&(r.transicionesPermitidas?.[p.id]||[]).includes("B8>A8");
   if(phase===1&&anchor.length&&aB>0&&ds.length>remainingLate&&!lateException)return;
-  if(phase===1&&!anchor.length&&beginLate===0&&ds.length>1)return;
+  if(phase===1&&!anchor.length&&beginLate===0&&ds.length>1)return;if(phase===1&&futureFirst?.code==="B8"&&remainingLate===0)return;
   let last=anchor.at(-1),pending=0,ex=0,he=0,cutHE=0,arr=[],localCost=0;
   for(let j=0;j<ds.length;j++){
    const d=ds[j],di=index[d],fam=phase===2?2:phase===1&&j>=beginLate&&!(lateException&&j>=remainingLate)?1:0;
