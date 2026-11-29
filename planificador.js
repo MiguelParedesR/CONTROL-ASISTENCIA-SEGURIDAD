@@ -54,8 +54,7 @@ function generate(state,month,{onlyRests=false}={}){
   const fullMask=available.reduce((m,i)=>m|(1<<i),0),siteOptions=[];
   function eligible(i,code,site){const p=people[i],c=counters[i],f=fixedDay[p.id];if(noNight.has(p.id)&&night(code))return false;if(night(c.previous)&&!night(code))return false;if(f?.dias.includes(day(d))&&(code!==f.codigo||site!==f.local))return false;
    // Do not schedule night on the eve of a fixed day unless tomorrow is a known non-work day or due rest.
-   const tomorrow=add(d,1),next=base[p.id+"|"+tomorrow]||vac[p.id+"|"+tomorrow];
-   if(night(code)&&f?.dias.includes(day(tomorrow))&&c.streak<6&&!(next?.code&&!work(next.code)))return false;
+   if(night(code)&&f){for(let delta=1;delta<=7;delta++){const nextDate=add(d,delta),next=base[p.id+"|"+nextDate]||vac[p.id+"|"+nextDate];if((next?.code&&!work(next.code))||c.streak+delta>=7||on[p.id]===nextDate.slice(5))break;if(f.dias.includes(day(nextDate)))return false}}
    return true
   }
   function preference(i,code,site){const p=people[i],c=counters[i];let want=c.phase===2?2:c.phase===1&&c.streak>=4?1:0;if(noNight.has(p.id)&&want===2)want=c.streak>=4?1:0;let s=group(code)===want?0:10;if(c.previous&&work(c.previous)&&group(c.previous)!==group(code))s+=4;if(code==="B8"&&c.b8>=3)s+=18;if(site!==p.home)s+=5;return s}
