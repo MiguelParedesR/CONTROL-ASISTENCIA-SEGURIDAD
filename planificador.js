@@ -311,7 +311,7 @@ function generateCycles(state,month,options={}){
    const d=ds[j],di=index[d],fam=phase===2?2:phase===1&&j>=beginLate?1:0;
    const f=fixed(p,d),long=style===1||style===2&&j%2===0||style===3&&j%2===1||style>=4&&j===style-4;
    let choices=fam===2?(long?["C12","C8"]:["C8","C12"]):fam===1?["B8"]:(long?["A12","A8"]:["A8","A12"]);
-   if(f)choices=choices.filter(c=>c===f.codigo);
+   if(f){choices=choices.filter(c=>c===f.codigo);if(!choices.length&&!anchor.length)return; if(f.local!==site&&!anchor.length)return;}
    const nextDate=add(d,1),future=!nextDate.startsWith(month+"-")?original[p.id+"|"+nextDate]:null;
    let found=null;
    for(const c of choices){
@@ -321,10 +321,10 @@ function generateCycles(state,month,options={}){
     if(work(future?.code)&&!transition(p.id,c,future.code,r,paramsAt(d),paramsAt(nextDate)).ok)continue;
     found={code:c,site,date:d,exception:t.exception};break
    }
-   if(!found){pending++;arr.push({di,code:"OTRO",site:p.home,mask:0,h:0});continue}
+   if(!found){pending++;arr.push({di,fam,code:"OTRO",site:p.home,mask:0,h:0});continue}
    last=found;if(found.exception)ex++;
    const h=hourTable[di][found.code];he+=h;if(cut.has(d))cutHE+=h;
-   arr.push({di,code:found.code,site,mask:bit[found.code],h});
+   arr.push({di,fam,code:found.code,site,mask:bit[found.code],h});
    if(site!==p.home)localCost++;
   }
   return {phase,site,arr,pending,ex,he,cutHE,localCost,tail}
@@ -348,20 +348,24 @@ function generateCycles(state,month,options={}){
   if(next?.phase===2&&o.phase===2)return false;
   return true
  };
+ const siteMask=people.map(p=>dates.map(d=>[0,1,2].map(f=>sites.reduce((m,site,i)=>m|((f===0?["A8","A12"]:f===1?["B8"]:["C8","C12"]).some(c=>allowed(p,d,c,site))?1<<i:0),0))));
  function evaluate(sel,details=false){
-  const masks=new Uint8Array(dates.length*4),heSite=[0,0,0,0],personal=Object.fromEntries(people.map(p=>[p.id,0])),period=Object.fromEntries(people.map((p,i)=>[p.id,past[i]]));let pending=0,exceptions=0,rotation=0,away=0,siteChanges=0,shortMix=0,illegal=0;
+  const masks=new Uint8Array(dates.length*4),counts=new Uint8Array(dates.length*6),possible=new Uint8Array(dates.length*3),heSite=[0,0,0,0],personal=Object.fromEntries(people.map(p=>[p.id,0])),period=Object.fromEntries(people.map((p,i)=>[p.id,past[i]]));let pending=0,exceptions=0,rotation=0,away=0,siteChanges=0,shortMix=0,illegal=0;
   for(let i=0;i<blocks.length;i++){
    const b=blocks[i],o=sel[i],prev=b.prev!==null?sel[b.prev]:null,prior=prev?.phase??b.previous;
    if(!b.anchor.length&&prior!==null){if(prior===2&&o.phase===2)illegal++;if(o.phase!==expected(b.p,prior))rotation++}
    if(prev&&prev.site!==o.site)siteChanges++;
    if(o.phase===1)shortMix+=Math.max(0,Math.min(maxB,b.ds.length-1)-o.tail);
    pending+=o.pending;exceptions+=o.ex;away+=o.localCost;personal[b.p.id]+=o.he;period[b.p.id]+=o.cutHE;
-   for(const v of o.arr)if(v.mask){const si=sites.indexOf(v.site);masks[v.di*4+si]|=v.mask;heSite[si]+=v.h}
+   for(const v of o.arr)if(v.mask){const si=sites.indexOf(v.site),fam=v.fam;let a=siteMask[b.pi][v.di][fam];masks[v.di*4+si]|=v.mask;heSite[si]+=v.h;counts[v.di*6+fam]++;if(a&7)counts[v.di*6+3+fam]++;possible[v.di*3+fam]|=a}
   }
   const gaps=[0,0,0,0];let critical=0;
   for(let i=0;i<masks.length;i++){const gap=24-cov[masks[i]];gaps[i%4]+=gap;if(i%4!==3)critical+=gap}
   const he=Object.fromEntries(sites.map((s,i)=>[s,heSite[i]])),em=economics(people,r,personal,he),ec=economics(people,r,period);
-  const score=illegal*1e10+critical*100000+gaps[3]*10000+pending*30000+exceptions*1200+rotation*3500+shortMix*300+away*20+siteChanges*60+(em.cargo+ec.cargo)*8+(em.individual+ec.individual)*3+em.local*3;
+  let potentialCritical=0,potentialAll=0;
+  function relaxed(n,d,b,k){const x=k-Math.min(k,n),y=k-Math.min(k,d),both=Math.min(x,y),double=Math.min(b,both),single=Math.min(b-double,x+y-2*both);return (x+y)*12-double*8-single*4}
+  for(let i=0;i<dates.length;i++){let k=i*6;potentialCritical+=relaxed(counts[k+5],counts[k+3],counts[k+4],3);potentialAll+=relaxed(counts[k+2],counts[k],counts[k+1],4);for(let f of [0,2])for(let j=0;j<4;j++)if(!(possible[i*3+f]&(1<<j))){if(j<3)potentialCritical+=6;else potentialAll+=6}}
+  const score=illegal*1e10+potentialCritical*150000+potentialAll*30000+critical*16000+gaps[3]*4000+pending*50000+exceptions*1200+rotation*6500+shortMix*500+away*20+siteChanges*60+(em.cargo+ec.cargo)*8+(em.individual+ec.individual)*3+em.local*3;
   return details?{score,masks,gaps,he,personal,period,em,ec,pending,exceptions,rotation,illegal}:score;
  }
  let best=null,bestScore=Infinity;
@@ -371,24 +375,69 @@ function generateCycles(state,month,options={}){
   for(let i=0;i<count;i++){const b=blocks[i],prev=b.prev!==null?sel[b.prev]?.phase:b.previous,target=expected(b.p,prev);
    const eligible=b.options.filter(o=>compatible(sel,i,o));const pool=eligible.length?eligible:[fallback(b)],ordered=pool.slice().sort((a,b2)=>(a.pending-b2.pending)*1000+(Number(a.phase!==target)-Number(b2.phase!==target))*100+(a.localCost-b2.localCost));sel.push(ordered[Math.floor(rand()*Math.min(ordered.length,restart?12:3))])}
   let value=evaluate(sel);if(value<bestScore){bestScore=value;best=sel.slice()}
-  const iterations= Math.max(3500,count*240);
+  const iterations= Math.max(4500,count*330);
   for(let k=0;k<iterations&&count;k++){
    const i=Math.floor(rand()*count),b=blocks[i],o=b.options[Math.floor(rand()*b.options.length)],prior=sel[i];if(o===prior||!compatible(sel,i,o))continue;
-   sel[i]=o;const v=evaluate(sel),temp=90000*Math.pow(.00025,k/iterations);
+   sel[i]=o;const v=evaluate(sel),temp=300000*Math.pow(.00008,k/iterations);
    if(v<=value||rand()<Math.exp((value-v)/temp)){value=v;if(v<bestScore){bestScore=v;best=sel.slice()}}else sel[i]=prior;
   }
  }
  if(!best)best=[];
  // Deterministic polishing of the selected whole-cycle solution.
  for(let pass=0;pass<3;pass++){let improved=false;for(let i=0;i<count;i++){const prior=best[i];let winner=prior;for(const o of blocks[i].options){if(o===winner||!compatible(best,i,o))continue;best[i]=o;const v=evaluate(best);if(v<bestScore-1e-8){bestScore=v;winner=o;improved=true}}best[i]=winner}if(!improved)break}
- const result=evaluate(best,true),unresolved=[],cycleObservations=[],support=[],cycleSummary=[];
+ const initial=evaluate(best,true),unresolved=[],cycleObservations=[],support=[],cycleSummary=[],familyByDate={},preferred={};
  for(let i=0;i<count;i++){
   const b=blocks[i],o=best[i],prior=b.prev!==null?best[b.prev].phase:b.previous,exp=expected(b.p,prior);
-  for(const v of o.arr){const d=dates[v.di],k=b.p.id+"|"+d;changes[k]={code:v.code,site:v.site};if(v.code==="OTRO")unresolved.push(d+" · "+b.p.name+": pendiente; no se rompe el ciclo ni la restricción para forzar cobertura.")}
+  for(const v of o.arr){const d=dates[v.di],k=b.p.id+"|"+d;changes[k]={code:v.code,site:v.site};if(v.fam!==undefined)familyByDate[k]=v.fam;preferred[k]=o.site}
   if(!b.anchor.length&&exp!==null&&o.phase!==exp)cycleObservations.push(b.ds[0]+" · "+b.p.name+": ciclo "+["día","mixto","noche"][o.phase]+" en vez de "+["día","mixto","noche"][exp]+"; revisar cobertura/restricciones.");
   cycleSummary.push({id:b.p.id,name:b.p.name,from:b.ds[0],to:b.ds.at(-1),site:o.site,phase:["Día","Mixto","Noche"][o.phase],pending:o.pending});
  }
+ // Repair only the local and nominal duration, never the chosen family.
+ // The exact daily set-packing solver checks the two legal coverage patterns.
+ const localExceptions=[];
+ function repairDay(d){
+  const available=people.map((p,i)=>({p,i,k:p.id+"|"+d})).filter(x=>Object.prototype.hasOwnProperty.call(familyByDate,x.k)),optsBySite=[],current={...base,...changes};
+  if(!available.length)return;
+  const elig=new Map();
+  for(const {p,i,k} of available)for(const site of sites)for(const code of codes){
+   if(group(code)!==familyByDate[k]||!allowed(p,d,code,site))continue;
+   const pd=add(d,-1),nd=add(d,1),pv=current[p.id+"|"+pd]||ref[p.id+"|"+pd],nv=current[p.id+"|"+nd];
+   if(!transition(p.id,pv?.code,code,r,paramsAt(pd),paramsAt(d)).ok||!transition(p.id,code,nv?.code,r,paramsAt(d),paramsAt(nd)).ok)continue;
+   const cost=Number(site!==preferred[k])*1600+Number(work(pv?.code)&&pv.site!==site)*250+Number(work(nv?.code)&&nv.site!==site)*250+Number(site!==p.home)*40+Number(code!==changes[k]?.code)*6;
+   elig.set(i+"|"+site+"|"+code,cost);
+  }
+  for(let si=0;si<4;si++){
+   const site=sites[si],opt=new Map();
+   for(const pat of patterns){
+    function rec(j,mask,a,cost,cm){
+     if(j===pat.length){const gap=24-cov[cm],v=cost+gap*(si===3?100000:1000000+(2-si)*1000),old=opt.get(mask);if(!old||v<old.v)opt.set(mask,{v,a:[...a]});return}
+     rec(j+1,mask,a,cost,cm);const code=pat[j];
+     for(const x of available){if(mask&(1<<x.i)||!elig.has(x.i+"|"+site+"|"+code))continue;a.push([x.i,{code,site}]);rec(j+1,mask|(1<<x.i),a,cost+elig.get(x.i+"|"+site+"|"+code),cm|bit[code]);a.pop()}
+    }rec(0,0,[],0,0);
+   }optsBySite.push(opt)
+  }
+  const full=available.reduce((m,x)=>m|(1<<x.i),0);let dp=new Map([[0,{v:0,a:[]}]]);
+  for(const opt of optsBySite){const next=new Map();for(const [used,o] of dp){const free=full&~used;for(let sub=free;;sub=(sub-1)&free){const p=opt.get(sub);if(p){const mask=used|sub,v=o.v+p.v,old=next.get(mask);if(!old||v<old.v)next.set(mask,{v,a:o.a.concat(p.a)})}if(!sub)break}}dp=next}
+  let winner=null;for(const [mask,o] of dp){const score=o.v+available.filter(x=>!(mask&(1<<x.i))).length*10000;if(!winner||score<winner.score)winner={...o,score}}
+  if(!winner)return;const assignment=Object.fromEntries(winner.a),masks=Object.fromEntries(sites.map(site=>[site,0]));
+  for(const x of Object.values(assignment))masks[x.site]|=bit[x.code];
+  for(const x of available)if(!assignment[x.i]){let best=null;for(const site of sites)for(const code of codes){const cost=elig.get(x.i+"|"+site+"|"+code);if(cost===undefined)continue;const gain=cov[masks[site]|bit[code]]-cov[masks[site]],score=cost-gain*(site==="TPP4"?100000:1000000);if(!best||score<best.score)best={code,site,score}}
+   if(best){assignment[x.i]={code:best.code,site:best.site};masks[best.site]|=bit[best.code]}else assignment[x.i]={code:"OTRO",site:x.p.home}
+  }
+  // Never exchange continuity for an identical or worse coverage result.
+  const oldMask=Object.fromEntries(sites.map(site=>[site,0]));for(const x of available){const v=changes[x.k];if(bit[v.code])oldMask[v.site]|=bit[v.code]}
+  const measure=m=>sites.reduce((n,site,i)=>n+(24-cov[m[site]])*(i===3?1:100),0);
+  const oldPending=available.filter(x=>changes[x.k]?.code==="OTRO").length,newPending=Object.values(assignment).filter(v=>v.code==="OTRO").length;
+  if(measure(masks)<measure(oldMask)-1e-8||measure(masks)===measure(oldMask)&&newPending<oldPending)for(const x of available)changes[x.k]=assignment[x.i]
+ }
+ for(const d of dates)repairDay(d);
  const merged={...original,...changes};
+ // Recompute all measurements after the last assignment, never retain stale optimizer totals.
+ const masks=new Uint8Array(dates.length*4),personal=Object.fromEntries(people.map(p=>[p.id,0])),period=Object.fromEntries(people.map((p,i)=>[p.id,past[i]])),he=Object.fromEntries(sites.map(s=>[s,0])),gaps=[0,0,0,0];
+ for(const p of people)for(const d of dates){const k=p.id+"|"+d,v=merged[k];if(v?.code==="OTRO")unresolved.push(d+" · "+p.name+": pendiente; no se rompe el ciclo ni la restricción para forzar cobertura.");if(!work(v?.code))continue;const h=hrs(v.code,d);personal[p.id]+=h;if(cut.has(d))period[p.id]+=h;if(bit[v.code]){masks[index[d]*4+sites.indexOf(v.site)]|=bit[v.code];he[v.site]+=h}if(preferred[k]&&v.site!==preferred[k])localExceptions.push(d+" · "+p.name+": cobertura excepcional en "+v.site+" (ciclo en "+preferred[k]+"), conserva familia de turno.")}
+ for(let i=0;i<masks.length;i++)gaps[i%4]+=24-cov[masks[i]];
+ const result={masks,gaps,personal,period,he,em:economics(people,r,personal,he),ec:economics(people,r,period)};
+ for(const c of cycleSummary)c.pending=dates.filter(d=>d>=c.from&&d<=c.to&&merged[c.id+"|"+d]?.code==="OTRO").length;
  for(let di=0;di<dates.length;di++)for(let si=0;si<4;si++){const h=24-cov[result.masks[di*4+si]];if(h>1e-6)issues.push(dates[di]+" · "+sites[si]+": "+round(h)+" h nominales sin cobertura.")}
  for(const d of dates)for(const site of sites){let mask=0;const vs=people.map(p=>({p,v:merged[p.id+"|"+d]})).filter(x=>x.v?.site===site&&bit[x.v.code]).sort((a,b)=>E.shiftFor(b.v.code,params).hours-E.shiftFor(a.v.code,params).hours);for(const x of vs){const next=mask|bit[x.v.code];if(cov[next]===cov[mask])support.push(d+" · "+x.p.name+": "+x.v.code+" en "+site+" (apoyo; no suma cobertura simultánea).");mask=next}}
  const rotations=transitionAudit(state,merged).filter(x=>x.date.startsWith(month+"-")||x.date===add(dates.at(-1),1)),exceptions=rotations.filter(x=>x.ok&&x.exception),invalid=rotations.filter(x=>!x.ok);
@@ -397,7 +446,7 @@ function generateCycles(state,month,options={}){
  if(result.em.individual>0||result.ec.individual>0)issues.push("Prioridad individual TPP1 no alcanzada íntegramente.");
  if(result.em.local>0)issues.push("Prioridad económica por local no alcanzada íntegramente.");
  const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,cargo:roleOf(r,p),h:round(result.personal[p.id]),cut:round(result.period[p.id])})).sort((a,b)=>b.h-a.h);
- return {rankings,quality:continuity(people,dates,(id,d)=>merged[id+"|"+d]||ref[id+"|"+d],r),economicMonth:result.em,economicCut:result.ec,exceptions,invalid,regenerate:true,repairDates:[],support,unresolved,changes,issues:issues.concat(unresolved,cycleObservations),assumptions,he:Object.fromEntries(sites.map(s=>[s,round(result.he[s])])),gaps:Object.fromEntries(sites.map((s,i)=>[s,result.gaps[i]])),cycleObservations,cycleSummary,strictCycles:true};
+ return {rankings,quality:continuity(people,dates,(id,d)=>merged[id+"|"+d]||ref[id+"|"+d],r),economicMonth:result.em,economicCut:result.ec,exceptions,invalid,regenerate:true,repairDates:[],support,unresolved,changes,issues:issues.concat(unresolved,cycleObservations,localExceptions),assumptions,he:Object.fromEntries(sites.map(s=>[s,round(result.he[s])])),gaps:Object.fromEntries(sites.map((s,i)=>[s,result.gaps[i]])),cycleObservations,localExceptions,cycleSummary,strictCycles:true};
 }
 function generate(state,month,options={}){
  if(options.onlyRests||state.planificacion?.restricciones?.reglas?.continuidadCiclo===false)return generateLegacy(state,month,options);
