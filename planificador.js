@@ -203,7 +203,7 @@ function run(state,month,{onlyRests=false,regenerate=false,weight=2,variant=0,al
  const rotations=onlyRests?[]:transitionAudit(state,{...original,...changes}).filter(x=>x.date.startsWith(month+"-")||x.date===add(dates.at(-1),1));const exceptions=rotations.filter(x=>x.ok&&x.exception),invalid=rotations.filter(x=>!x.ok);for(const x of invalid)if(!issues.some(y=>y.includes(x.date)&&y.includes(x.key.replace(">"," → "))))issues.push(x.message);const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,cargo:roleOf(restr,p),h:round(personal[p.id]),cut:round(periodPersonal[p.id])})).sort((a,b)=>b.h-a.h);
  return {rankings,quality,economicMonth,economicCut,exceptions,invalid,regenerate,repairDates:[...repairDates],support,unresolved,changes,issues:issues.concat(unresolved),assumptions,he:Object.fromEntries(Object.entries(he).map(([k,v])=>[k,round(v)])),gaps,onlyRests}
 }
-function generate(state,month,options={}){
+function generateLegacy(state,month,options={}){
  if(options.onlyRests)return run(state,month,options);
  const reg=state.planificacion?.restricciones?.reglas||{},dates=E.monthDates(month),enabled=Object.values(state.planificacion?.restricciones?.transicionesPermitidas||{}).some(a=>a.length);
  const score=r=>{const g=r.gaps,q=r.quality,x=r.economicMonth,y=r.economicCut,critical=g.TPP1+g.TPP2+g.TPP3;
@@ -258,5 +258,151 @@ function generate(state,month,options={}){
  }
  return best
 }
-g.CCTVPlan={generate,calendar,add,day,initialCounter,restReason,update,transition,transitionAudit,newTransitionWarnings,exceptionCodes,continuity,economics};
+
+// V15: the decision unit is a complete work cycle, not a single daily slot.
+// Each candidate has one physical site and one family: day, day+late, or night.
+// Daily durations may vary, but the family cannot be cut into a night shift.
+function generateCycles(state,month,options={}){
+ const people=state.people,dates=E.monthDates(month),r=state.planificacion?.restricciones||{},reg=r.reglas||{},cfg=state.planificacion||{},original=state.roster||{},ref=cfg.referencia||{},vac=cfg.vacaciones||{},params={...E.defaults,...state.rules?.[month]},cut=new Set(E.cutDates(month)),sites=E.sites,codes=["A8","B8","C8","A12","C12"],bit=Object.fromEntries(codes.map((c,i)=>[c,1<<i])),index=Object.fromEntries(dates.map((d,i)=>[d,i])),maxB=reg.maxB8??3,jornadas=reg.jornadas??7;
+ if(!people.length||people.length>12)throw Error("El generador admite de 1 a 12 colaboradores.");
+ const stripped={...original};for(const [k,v] of Object.entries(stripped))if(k.split("|")[1]?.startsWith(month+"-")&&(work(v.code)||v.code==="OTRO"))delete stripped[k];
+ const rest=run({...state,roster:stripped},month,{onlyRests:true}),base={...stripped,...rest.changes},changes={...rest.changes},issues=[],assumptions=rest.assumptions.slice(),blocks=[],byPerson=[],paramsAt=d=>({...E.defaults,...state.rules?.[d.slice(0,7)]}),lookup=(id,d)=>base[id+"|"+d]||(!d.startsWith(month+"-")?ref[id+"|"+d]:null)||vac[id+"|"+d];
+ const cal={...calendar(+month.slice(0,4)-1),...calendar(+month.slice(0,4)),...calendar(+month.slice(0,4)+1)},holiday=d=>!!(state.holidays?.[d]||cal[d]),hrs=(c,d)=>sum(E.rule(c,holiday(d),params)),hourTable=dates.map(d=>Object.fromEntries(codes.map(c=>[c,hrs(c,d)])));
+ const cov=Array.from({length:32},(_,m)=>{const a=new Uint8Array(1440);for(const c of codes)if(m&bit[c]){const sh=E.shiftFor(c,params),[h,n]=sh.start.split(":").map(Number);for(let j=0;j<Math.round(sh.hours*60);j++)a[(h*60+n+j)%1440]=1}return sum(a)/60});
+ const noNight=p=>(r.sinNoche||[]).includes(p.id)||["C8","C12"].every(c=>(r.turnosProhibidos?.[p.id]||[]).includes(c));
+ const fixed=(p,d)=>r.diaFijo?.[p.id]?.dias.includes(day(d))?r.diaFijo[p.id]:null;
+ const allowed=(p,d,c,s)=>!(r.localesProhibidos?.[p.id]||[]).includes(s)&&!(r.turnosProhibidos?.[p.id]||[]).includes(c)&&!(night(c)&&noNight(p))&&(!fixed(p,d)||(fixed(p,d).codigo===c&&fixed(p,d).local===s));
+ const prevLookup=(p,d)=>lookup(p.id,d),phaseOf=cs=>cs.some(x=>night(x.code))?2:cs.some(x=>x.code==="B8")?1:cs.some(x=>work(x.code))?0:null;
+ function history(p){
+  let current=[],prior=[],inPrior=false;
+  for(let i=1;i<=62;i++){const d=add(dates[0],-i),v=prevLookup(p,d);if(!v)break;if(v.code==="D"||v.code==="VAC"){if(inPrior&&prior.length)break;inPrior=true;continue}if(work(v.code))(inPrior?prior:current).unshift({...v,date:d});}
+  return {current,prior,phase:phaseOf(prior)};
+ }
+ for(let pi=0;pi<people.length;pi++){
+  const p=people[pi],hist=history(p),list=[],cur=[];let first=true;
+  function flush(){
+   if(!cur.length)return;
+   const anchor=first?hist.current:[],previous=first?hist.phase:null;
+   const b={pi,p,ds:cur.splice(0),anchor,previous,options:[],prev:list.length?list.at(-1):null,next:null};
+   if(b.prev!==null)blocks[b.prev].next=blocks.length;
+   list.push(blocks.length);blocks.push(b);first=false;
+  }
+  for(const d of dates){const v=base[p.id+"|"+d];if(v?.code==="D"||v?.code==="VAC"){flush();first=false;continue}if(v?.code&&!work(v.code))continue;cur.push(d)}flush();
+  // If the month begins with a rest, the first new work cycle follows the last known cycle.
+  if(list.length&&!blocks[list[0]].anchor.length){blocks[list[0]].previous=phaseOf(hist.current)??hist.phase}
+  byPerson.push(list);
+ }
+ const past=people.map(p=>{let h=0;for(const d of cut)if(!d.startsWith(month+"-")){const v=original[p.id+"|"+d]||ref[p.id+"|"+d];if(v)h+=hrs(v.code,d)}return h});
+ function candidate(b,phase,site,tail,style){
+  const {p,ds,anchor}=b,ac=phaseOf(anchor),aB=anchor.filter(x=>x.code==="B8").length;
+  if(anchor.length&&phase!==ac&&!(ac===0&&phase===1))return;
+  if(phase===2&&noNight(p))return;
+  if(anchor.length&&site!==anchor.at(-1).site&&anchor.at(-1).code!=="REM")return;
+  if(anchor.some(v=>night(v.code))&&phase!==2)return;
+  if(anchor.some(v=>v.code==="B8")&&phase!==1)return;
+  // A mixed cycle has a day segment followed by at most maxB late shifts.
+  if(phase===1&&(tail<1||tail>maxB||tail<aB))return;
+  const remainingLate=phase===1?Math.max(0,tail-aB):0;
+  const beginLate=anchor.length&&aB>0?0:Math.max(0,ds.length-remainingLate);
+  if(phase===1&&anchor.length&&aB>0&&ds.length>remainingLate)return;
+  if(phase===1&&!anchor.length&&beginLate===0&&ds.length>1)return;
+  let last=anchor.at(-1),pending=0,ex=0,he=0,cutHE=0,arr=[],localCost=0;
+  for(let j=0;j<ds.length;j++){
+   const d=ds[j],di=index[d],fam=phase===2?2:phase===1&&j>=beginLate?1:0;
+   const f=fixed(p,d),long=style===1||style===2&&j%2===0||style===3&&j%2===1||style>=4&&j===style-4;
+   let choices=fam===2?(long?["C12","C8"]:["C8","C12"]):fam===1?["B8"]:(long?["A12","A8"]:["A8","A12"]);
+   if(f)choices=choices.filter(c=>c===f.codigo);
+   const nextDate=add(d,1),future=!nextDate.startsWith(month+"-")?original[p.id+"|"+nextDate]:null;
+   let found=null;
+   for(const c of choices){
+    if(!allowed(p,d,c,site))continue;
+    const t=last&&last.date===add(d,-1)?transition(p.id,last.code,c,r,paramsAt(last.date),paramsAt(d)):{ok:true,exception:false};
+    if(!t.ok)continue;
+    if(work(future?.code)&&!transition(p.id,c,future.code,r,paramsAt(d),paramsAt(nextDate)).ok)continue;
+    found={code:c,site,date:d,exception:t.exception};break
+   }
+   if(!found){pending++;arr.push({di,code:"OTRO",site:p.home,mask:0,h:0});continue}
+   last=found;if(found.exception)ex++;
+   const h=hourTable[di][found.code];he+=h;if(cut.has(d))cutHE+=h;
+   arr.push({di,code:found.code,site,mask:bit[found.code],h});
+   if(site!==p.home)localCost++;
+  }
+  return {phase,site,arr,pending,ex,he,cutHE,localCost,tail}
+ }
+ for(const b of blocks){
+  const uniq=new Set();
+  for(const phase of [0,1,2])for(const site of sites)for(const tail of (phase===1?Array.from({length:maxB},(_,i)=>i+1):[0]))for(let style=0;style<4+b.ds.length;style++){
+   const o=candidate(b,phase,site,tail,style);if(!o)continue;const k=phase+"|"+site+"|"+o.arr.map(x=>x.code).join(",");if(!uniq.has(k)){uniq.add(k);b.options.push(o)}
+  }
+  if(!b.options.length){b.options.push({phase:phaseOf(b.anchor)??0,site:b.p.home,arr:b.ds.map(d=>({di:index[d],code:"OTRO",site:b.p.home,mask:0,h:0})),pending:b.ds.length,ex:0,he:0,cutHE:0,localCost:0,tail:0});}
+ }
+ // Consecutive night cycles are never generated. Historical locked nights may
+ // conflict with the continuation; in that case leave the conflicting cycle pending.
+ const fallback=b=>({phase:0,site:b.p.home,arr:b.ds.map(d=>({di:index[d],code:"OTRO",site:b.p.home,mask:0,h:0})),pending:b.ds.length,ex:0,he:0,cutHE:0,localCost:0,tail:0});
+ for(const b of blocks)if(!b.options.some(o=>o.phase!==2))b.options.push(fallback(b));
+ let rng=184873;const rand=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/4294967296};
+ const expected=(p,prev)=>prev===null?null:prev===0?1:prev===1?(noNight(p)?0:2):0;
+ const compatible=(sel,i,o)=>{
+  const b=blocks[i],prev=b.prev!==null?sel[b.prev]:null,next=b.next!==null?sel[b.next]:null,prior=prev?.phase??b.previous;
+  if(!b.anchor.length&&prior===2&&o.phase===2)return false;
+  if(next?.phase===2&&o.phase===2)return false;
+  return true
+ };
+ function evaluate(sel,details=false){
+  const masks=new Uint8Array(dates.length*4),heSite=[0,0,0,0],personal=Object.fromEntries(people.map(p=>[p.id,0])),period=Object.fromEntries(people.map((p,i)=>[p.id,past[i]]));let pending=0,exceptions=0,rotation=0,away=0,siteChanges=0,shortMix=0,illegal=0;
+  for(let i=0;i<blocks.length;i++){
+   const b=blocks[i],o=sel[i],prev=b.prev!==null?sel[b.prev]:null,prior=prev?.phase??b.previous;
+   if(!b.anchor.length&&prior!==null){if(prior===2&&o.phase===2)illegal++;if(o.phase!==expected(b.p,prior))rotation++}
+   if(prev&&prev.site!==o.site)siteChanges++;
+   if(o.phase===1)shortMix+=Math.max(0,Math.min(maxB,b.ds.length-1)-o.tail);
+   pending+=o.pending;exceptions+=o.ex;away+=o.localCost;personal[b.p.id]+=o.he;period[b.p.id]+=o.cutHE;
+   for(const v of o.arr)if(v.mask){const si=sites.indexOf(v.site);masks[v.di*4+si]|=v.mask;heSite[si]+=v.h}
+  }
+  const gaps=[0,0,0,0];let critical=0;
+  for(let i=0;i<masks.length;i++){const gap=24-cov[masks[i]];gaps[i%4]+=gap;if(i%4!==3)critical+=gap}
+  const he=Object.fromEntries(sites.map((s,i)=>[s,heSite[i]])),em=economics(people,r,personal,he),ec=economics(people,r,period);
+  const score=illegal*1e10+critical*100000+gaps[3]*10000+pending*30000+exceptions*1200+rotation*3500+shortMix*300+away*20+siteChanges*60+(em.cargo+ec.cargo)*8+(em.individual+ec.individual)*3+em.local*3;
+  return details?{score,masks,gaps,he,personal,period,em,ec,pending,exceptions,rotation,illegal}:score;
+ }
+ let best=null,bestScore=Infinity;
+ const count=blocks.length;
+ for(let restart=0;restart<6;restart++){
+  const sel=[];
+  for(let i=0;i<count;i++){const b=blocks[i],prev=b.prev!==null?sel[b.prev]?.phase:b.previous,target=expected(b.p,prev);
+   const eligible=b.options.filter(o=>compatible(sel,i,o));const pool=eligible.length?eligible:[fallback(b)],ordered=pool.slice().sort((a,b2)=>(a.pending-b2.pending)*1000+(Number(a.phase!==target)-Number(b2.phase!==target))*100+(a.localCost-b2.localCost));sel.push(ordered[Math.floor(rand()*Math.min(ordered.length,restart?12:3))])}
+  let value=evaluate(sel);if(value<bestScore){bestScore=value;best=sel.slice()}
+  const iterations= Math.max(3500,count*240);
+  for(let k=0;k<iterations&&count;k++){
+   const i=Math.floor(rand()*count),b=blocks[i],o=b.options[Math.floor(rand()*b.options.length)],prior=sel[i];if(o===prior||!compatible(sel,i,o))continue;
+   sel[i]=o;const v=evaluate(sel),temp=90000*Math.pow(.00025,k/iterations);
+   if(v<=value||rand()<Math.exp((value-v)/temp)){value=v;if(v<bestScore){bestScore=v;best=sel.slice()}}else sel[i]=prior;
+  }
+ }
+ if(!best)best=[];
+ // Deterministic polishing of the selected whole-cycle solution.
+ for(let pass=0;pass<3;pass++){let improved=false;for(let i=0;i<count;i++){const prior=best[i];let winner=prior;for(const o of blocks[i].options){if(o===winner||!compatible(best,i,o))continue;best[i]=o;const v=evaluate(best);if(v<bestScore-1e-8){bestScore=v;winner=o;improved=true}}best[i]=winner}if(!improved)break}
+ const result=evaluate(best,true),unresolved=[],cycleObservations=[],support=[],cycleSummary=[];
+ for(let i=0;i<count;i++){
+  const b=blocks[i],o=best[i],prior=b.prev!==null?best[b.prev].phase:b.previous,exp=expected(b.p,prior);
+  for(const v of o.arr){const d=dates[v.di],k=b.p.id+"|"+d;changes[k]={code:v.code,site:v.site};if(v.code==="OTRO")unresolved.push(d+" · "+b.p.name+": pendiente; no se rompe el ciclo ni la restricción para forzar cobertura.")}
+  if(!b.anchor.length&&exp!==null&&o.phase!==exp)cycleObservations.push(b.ds[0]+" · "+b.p.name+": ciclo "+["día","mixto","noche"][o.phase]+" en vez de "+["día","mixto","noche"][exp]+"; revisar cobertura/restricciones.");
+  cycleSummary.push({id:b.p.id,name:b.p.name,from:b.ds[0],to:b.ds.at(-1),site:o.site,phase:["Día","Mixto","Noche"][o.phase],pending:o.pending});
+ }
+ const merged={...original,...changes};
+ for(let di=0;di<dates.length;di++)for(let si=0;si<4;si++){const h=24-cov[result.masks[di*4+si]];if(h>1e-6)issues.push(dates[di]+" · "+sites[si]+": "+round(h)+" h nominales sin cobertura.")}
+ for(const d of dates)for(const site of sites){let mask=0;const vs=people.map(p=>({p,v:merged[p.id+"|"+d]})).filter(x=>x.v?.site===site&&bit[x.v.code]).sort((a,b)=>E.shiftFor(b.v.code,params).hours-E.shiftFor(a.v.code,params).hours);for(const x of vs){const next=mask|bit[x.v.code];if(cov[next]===cov[mask])support.push(d+" · "+x.p.name+": "+x.v.code+" en "+site+" (apoyo; no suma cobertura simultánea).");mask=next}}
+ const rotations=transitionAudit(state,merged).filter(x=>x.date.startsWith(month+"-")||x.date===add(dates.at(-1),1)),exceptions=rotations.filter(x=>x.ok&&x.exception),invalid=rotations.filter(x=>!x.ok);
+ for(const x of invalid)issues.push(x.message);
+ if(result.em.cargo>0||result.ec.cargo>0)issues.push("Prioridad económica por cargo no alcanzada íntegramente.");
+ if(result.em.individual>0||result.ec.individual>0)issues.push("Prioridad individual TPP1 no alcanzada íntegramente.");
+ if(result.em.local>0)issues.push("Prioridad económica por local no alcanzada íntegramente.");
+ const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,cargo:roleOf(r,p),h:round(result.personal[p.id]),cut:round(result.period[p.id])})).sort((a,b)=>b.h-a.h);
+ return {rankings,quality:continuity(people,dates,(id,d)=>merged[id+"|"+d]||ref[id+"|"+d],r),economicMonth:result.em,economicCut:result.ec,exceptions,invalid,regenerate:true,repairDates:[],support,unresolved,changes,issues:issues.concat(unresolved,cycleObservations),assumptions,he:Object.fromEntries(sites.map(s=>[s,round(result.he[s])])),gaps:Object.fromEntries(sites.map((s,i)=>[s,result.gaps[i]])),cycleObservations,cycleSummary,strictCycles:true};
+}
+function generate(state,month,options={}){
+ if(options.onlyRests||state.planificacion?.restricciones?.reglas?.continuidadCiclo===false)return generateLegacy(state,month,options);
+ return generateCycles(state,month,options)
+}
+
+g.CCTVPlan={generate,generateCycles,calendar,add,day,initialCounter,restReason,update,transition,transitionAudit,newTransitionWarnings,exceptionCodes,continuity,economics};
 })(globalThis);
