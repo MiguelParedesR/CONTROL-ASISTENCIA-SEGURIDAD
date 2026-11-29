@@ -12,3 +12,6 @@ GitHub Pages > Deploy from a branch > cctv-rol-v4 / root, si el plan y las regla
 
 ## Alcance pendiente
 Importación nativa XLSX y conciliación de nuevos archivos RRHH mediante asistente de carga, PWA instalable, cierre inmutable, automatización de pruebas de interfaz y verificación en Pages. CSV de control y JSON de restauración disponibles.
+
+## V5
+Exportación XLSX local del mes visible: cuadrícula CCTV con título y locales combinados, 12 filas si se usa el respaldo original, Calibri, dimensiones y leyenda de referencia. Se muestran todos los días, no las columnas ocultas ni las secciones auxiliares del archivo original. Los horarios se editan por periodo, REM hereda A12. Blanco con código significa local habitual; OTRO usa lila. No se publica el histórico privado. El sistema de almacenamiento conserva el nombre IndexedDB y formato de respaldo de V4. No se requiere build ni CDN.
