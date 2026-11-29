@@ -1,0 +1,46 @@
+"use strict";
+const assert=require("node:assert/strict");
+require("./engine.js");
+require("./planificador.js");
+const E=globalThis.CCTV,P=globalThis.CCTVPlan,night=c=>["C8","C12"].includes(c);
+function fixture(n,options={}){
+ const people=Array.from({length:12},(_,i)=>({id:"p"+(i+1),name:"Operador "+(i+1),home:"TPP"+(1+Math.floor(i/3))})),roster={},restricciones={turnosProhibidos:{},localesProhibidos:{},diaFijo:{},reglas:{finCicloDiurno:true,jornadas:7,prioridadPersonas:true,maxB8:3,finSemana:true}};
+ for(const [i,p] of people.entries()){
+  for(const d of E.monthDates("2027-01"))if(d!=="2027-01-01"||i>=n)roster[p.id+"|"+d]={code:"VAC",site:p.home};
+  for(let j=1;j<=6;j++)roster[p.id+"|"+P.add("2027-01-01",-j)]={code:options.sixDays?"A8":"D",site:p.home};
+  if(options.sixDays)roster[p.id+"|2026-12-25"]={code:"D",site:p.home};
+  if(options.onlyTwoNight&&i>=2)restricciones.turnosProhibidos[p.id]=["C8","C12"];
+  if(options.restricted&&i<3)restricciones.localesProhibidos[p.id]=["TPP4"];
+ }
+ return{people,roster,rules:{},holidays:{"2027-01-01":"Año Nuevo"},planificacion:{restricciones}}
+}
+function measure(s,r,d){
+ const vs=s.people.map(p=>r.changes[p.id+"|"+d]||s.roster[p.id+"|"+d]).filter(Boolean),gaps={};
+ for(const site of E.sites){const minutes=new Set();for(const v of vs.filter(v=>v.site===site&&v.code!=="REM"&&E.shifts[v.code])){const sh=E.shiftFor(v.code),[h,m]=sh.start.split(":").map(Number);for(let i=0;i<sh.hours*60;i++)minutes.add((h*60+m+i)%1440)}gaps[site]=24-minutes.size/60}return gaps
+}
+for(let n=5;n<=12;n++){
+ const s=fixture(n),r=P.generate(s,"2027-01"),gaps=measure(s,r,"2027-01-01");
+ assert.equal(r.unresolved.length,0);
+ if(n>=6)assert.equal(gaps.TPP1+gaps.TPP2+gaps.TPP3,0);
+ if(n>=8)assert.equal(gaps.TPP4,0);
+ if(n===7)assert.equal(gaps.TPP4,12);
+}
+for(const options of [{sixDays:true},{onlyTwoNight:true},{restricted:true}]){
+ const s=fixture(7,options),r=P.generate(s,"2027-01"),v=s.people.slice(0,7).map(p=>r.changes[p.id+"|2027-01-01"]);
+ assert.equal(r.unresolved.length,0);
+ if(options.sixDays)assert.ok(v.every(x=>!night(x.code)));
+ if(options.onlyTwoNight)assert.ok(v.slice(2).every(x=>!night(x.code)));
+ if(options.restricted)assert.ok(v.slice(0,3).every(x=>x.site!=="TPP4"));
+}
+{
+ const s=fixture(12);const r=P.generate(s,"2027-01");Object.assign(s.roster,r.changes);
+ s.roster["p10|2027-01-01"]={code:"OTRO",site:"TPP4"};
+ s.planificacion.restricciones.turnosProhibidos.p10=["C8","C12"];
+ const repaired=P.generate(s,"2027-01");
+ assert.deepEqual(repaired.repairDates,["2027-01-01"]);
+ assert.ok(E.shifts[repaired.changes["p10|2027-01-01"].code]);
+ assert.ok(!night(repaired.changes["p10|2027-01-01"].code));
+ assert.deepEqual(measure(s,repaired,"2027-01-01"),{TPP1:0,TPP2:0,TPP3:0,TPP4:0});
+ assert.ok(Object.keys(repaired.changes).every(k=>k.endsWith("2027-01-01")));
+}
+console.log("PASS: 5–12 disponibles, restricciones, fin de ciclo y reparación de OTRO");
