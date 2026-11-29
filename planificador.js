@@ -312,7 +312,7 @@ function generateCycles(state,month,options={}){
    }
   }
   if(futureFirst&&((phase===2)!==night(futureFirst.code)))return;
-  if(futureAfterRest&&phase===2&&night(futureAfterRest.code))return;
+  // The following already-saved cycle is not changed here. Its conflict is reported after selection.
   const beginLate=anchor.length&&aB>0?0:Math.max(0,ds.length+continuation-remainingLate);
   const lateException=phase===1&&anchor.length&&aB>0&&ds.length>remainingLate&&(r.transicionesPermitidas?.[p.id]||[]).includes("B8>A8");
   if(phase===1&&anchor.length&&aB>0&&ds.length>remainingLate&&!lateException)return;
@@ -350,13 +350,13 @@ function generateCycles(state,month,options={}){
  // Consecutive night cycles are never generated. Historical locked nights may
  // conflict with the continuation; in that case leave the conflicting cycle pending.
  const fallback=b=>({phase:0,site:b.p.home,arr:b.ds.map(d=>({di:index[d],code:"OTRO",site:b.p.home,mask:0,h:0})),pending:b.ds.length,ex:0,he:0,cutHE:0,localCost:0,tail:0});
- for(const b of blocks)if(!b.options.some(o=>o.phase!==2))b.options.push(fallback(b));
+ for(const b of blocks){b.requiredNight=b.options.every(o=>o.phase===2&&o.pending===0);if(b.options.some(o=>o.pending===0))b.options=b.options.filter(o=>o.pending===0)}
  let rng=184873;const rand=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/4294967296};
  const expected=(p,prev)=>prev===null?null:prev===0?1:prev===1?(noNight(p)?0:2):0;
  const compatible=(sel,i,o)=>{
   const b=blocks[i],prev=b.prev!==null?sel[b.prev]:null,next=b.next!==null?sel[b.next]:null,prior=prev?.phase??b.previous;
   if(!b.anchor.length&&prior===2&&o.phase===2)return false;
-  if(next?.phase===2&&o.phase===2)return false;
+  if((next?.phase===2||b.next!==null&&blocks[b.next].requiredNight)&&o.phase===2)return false;
   return true
  };
  const siteMask=people.map(p=>dates.map(d=>[0,1,2].map(f=>sites.reduce((m,site,i)=>m|((f===0?["A8","A12"]:f===1?["B8"]:["C8","C12"]).some(c=>allowed(p,d,c,site))?1<<i:0),0))));
@@ -407,15 +407,26 @@ function generateCycles(state,month,options={}){
   let value=evaluate(sel);if(value<bestScore){bestScore=value;best=sel.slice()}
   const iterations= Math.max(4000,count*260);
   for(let k=0;k<iterations&&count;k++){
-   const i=Math.floor(rand()*count),b=blocks[i],o=b.options[Math.floor(rand()*b.options.length)],prior=sel[i];if(o===prior||!compatible(sel,i,o))continue;
+   const i=Math.floor(rand()*count),b=blocks[i],o=b.options[Math.floor(rand()*b.options.length)],prior=sel[i];if(o===prior)continue;
+   // Simultaneous adjacent-cycle mutation avoids a local minimum where two
+   // night choices must be exchanged before either change is valid.
+   let j=null,priorJ=null;
+   if(!compatible(sel,i,o)){
+    if(o.phase!==2)continue;
+    j=b.prev!==null&&sel[b.prev]?.phase===2?b.prev:b.next!==null&&sel[b.next]?.phase===2?b.next:null;
+    if(j===null||blocks[j].requiredNight)continue;
+    const pool=blocks[j].options.filter(x=>x.phase!==2&&compatible(sel,j,x));if(!pool.length)continue;
+    priorJ=sel[j];sel[j]=pool[Math.floor(rand()*pool.length)];
+    if(!compatible(sel,i,o)){sel[j]=priorJ;continue}
+   }
    sel[i]=o;const v=evaluate(sel),temp=900000*Math.pow(.000025,k/iterations);
-   if(v<=value||rand()<Math.exp((value-v)/temp)){value=v;if(v<bestScore){bestScore=v;best=sel.slice()}}else sel[i]=prior;
+   if(v<=value||rand()<Math.exp((value-v)/temp)){value=v;if(v<bestScore){bestScore=v;best=sel.slice()}}else {sel[i]=prior;if(j!==null)sel[j]=priorJ}
   }
  }
  if(!best)best=[];
  // Deterministic polishing of the selected whole-cycle solution.
  for(let pass=0;pass<3;pass++){let improved=false;for(let i=0;i<count;i++){const prior=best[i];let winner=prior;for(const o of blocks[i].options){if(o===winner||!compatible(best,i,o))continue;best[i]=o;const v=evaluate(best);if(v<bestScore-1e-8){bestScore=v;winner=o;improved=true}}best[i]=winner}if(!improved)break}
- const initial=evaluate(best,true),unresolved=[],cycleObservations=[],support=[],cycleSummary=[],familyByDate={},preferred={};
+ const initial=evaluate(best,true),unresolved=[],cycleObservations=[],boundaryObservations=[],support=[],cycleSummary=[],familyByDate={},preferred={};
  for(let i=0;i<count;i++){
   const b=blocks[i],o=best[i],prior=b.prev!==null?best[b.prev].phase:b.previous,exp=expected(b.p,prior);
   for(const v of o.arr){const d=dates[v.di],k=b.p.id+"|"+d;changes[k]={code:v.code,site:v.site};if(v.fam!==undefined)familyByDate[k]=v.fam;preferred[k]=o.site}
@@ -462,6 +473,8 @@ function generateCycles(state,month,options={}){
  }
  for(const d of dates)repairDay(d);
  const merged={...original,...changes};
+ // Diagnose immutable next-month sequences separately from the generated month.
+ for(const p of people){const last=cycleSummary.filter(c=>c.id===p.id).at(-1);if(!last)continue;let firstRest=false,firstWork=null,secondWork=null;for(let i=1;i<=jornadas+2;i++){const d=add(dates.at(-1),i),v=original[p.id+"|"+d];if(!v)break;if(v.code==="D"||v.code==="VAC"){firstRest=true;continue}if(work(v.code)){if(firstRest){secondWork={...v,date:d};break}if(!firstWork)firstWork={...v,date:d}}}if(last.phase==="Noche"&&secondWork&&night(secondWork.code))boundaryObservations.push(secondWork.date+" · "+p.name+": el mes siguiente ya contiene otro ciclo nocturno. Regenerar la hoja siguiente después de confirmar esta propuesta.");if(last.to===dates.at(-1)&&firstWork&&((last.phase==="Noche")!==night(firstWork.code)))boundaryObservations.push(firstWork.date+" · "+p.name+": familia del mes siguiente incompatible con el cierre del ciclo; revisar esa hoja.")}
  // Recompute all measurements after the last assignment, never retain stale optimizer totals.
  const masks=new Uint8Array(dates.length*4),personal=Object.fromEntries(people.map(p=>[p.id,0])),period=Object.fromEntries(people.map((p,i)=>[p.id,past[i]])),he=Object.fromEntries(sites.map(s=>[s,0])),gaps=[0,0,0,0];
  for(const p of people)for(const d of dates){const k=p.id+"|"+d,v=merged[k];if(v?.code==="OTRO")unresolved.push(d+" · "+p.name+": pendiente; no se rompe el ciclo ni la restricción para forzar cobertura.");if(!work(v?.code))continue;const h=hrs(v.code,d);personal[p.id]+=h;if(cut.has(d))period[p.id]+=h;if(bit[v.code]){masks[index[d]*4+sites.indexOf(v.site)]|=bit[v.code];he[v.site]+=h}if(preferred[k]&&v.site!==preferred[k])localExceptions.push(d+" · "+p.name+": cobertura excepcional en "+v.site+" (ciclo en "+preferred[k]+"), conserva familia de turno.")}
@@ -476,7 +489,7 @@ function generateCycles(state,month,options={}){
  if(result.em.individual>0||result.ec.individual>0)issues.push("Prioridad individual TPP1 no alcanzada íntegramente.");
  if(result.em.local>0)issues.push("Prioridad económica por local no alcanzada íntegramente.");
  const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,cargo:roleOf(r,p),h:round(result.personal[p.id]),cut:round(result.period[p.id])})).sort((a,b)=>b.h-a.h);
- return {rankings,quality:continuity(people,dates,(id,d)=>merged[id+"|"+d]||ref[id+"|"+d],r),economicMonth:result.em,economicCut:result.ec,exceptions,invalid,regenerate:true,repairDates:[],support,unresolved,changes,issues:issues.concat(unresolved,cycleObservations,localExceptions),assumptions,he:Object.fromEntries(sites.map(s=>[s,round(result.he[s])])),gaps:Object.fromEntries(sites.map((s,i)=>[s,result.gaps[i]])),cycleObservations,localExceptions,cycleSummary,strictCycles:true};
+ return {rankings,quality:continuity(people,dates,(id,d)=>merged[id+"|"+d]||ref[id+"|"+d],r),economicMonth:result.em,economicCut:result.ec,exceptions,invalid,regenerate:true,repairDates:[],support,unresolved,changes,issues:issues.concat(unresolved,cycleObservations,localExceptions,boundaryObservations),assumptions,he:Object.fromEntries(sites.map(s=>[s,round(result.he[s])])),gaps:Object.fromEntries(sites.map((s,i)=>[s,result.gaps[i]])),cycleObservations,localExceptions,boundaryObservations,cycleSummary,strictCycles:true};
 }
 function generate(state,month,options={}){
  if(options.onlyRests||state.planificacion?.restricciones?.reglas?.continuidadCiclo===false)return generateLegacy(state,month,options);
