@@ -75,7 +75,7 @@ function continuity(people,dates,lookup,restr){
  return {locales,familias,rupturas,b8Exceso,rotacion,fuera};
 }
 function restReason(c,d,reg={}){return reg.finSemana!==false&&c.previous==="D"&&day(add(d,-1))===6?"Fin de semana":c.streak>=(reg.jornadas??7)?"Jornadas consecutivas":null}
-function run(state,month,{onlyRests=false,regenerate=false,weight=2,variant=0,allowExceptions=false,scaleOverride=null,roleWeight=1,targetDates=null,seed=0}={}){
+function run(state,month,{onlyRests=false,regenerate=false,weight=2,variant=0,allowExceptions=false,scaleOverride=null,roleWeight=1,targetDates=null,seed=0,forced={}}={}){
  const cfg=state.planificacion||{},people=state.people,dates=E.monthDates(month),first=dates[0],changes={},issues=[],assumptions=[],he=Object.fromEntries(E.sites.map(s=>[s,0])),gaps=Object.fromEntries(E.sites.map(s=>[s,0]));
  if(!people.length||people.length>12)throw Error("El generador admite de 1 a 12 operadores.");
  const original=state.roster||{},base={...original},repairDates=new Set(targetDates||[]);if(!targetDates&&!onlyRests&&!regenerate)for(const [k,v] of Object.entries(base))if(k.split("|")[1]?.startsWith(month+"-")&&v.code==="OTRO")repairDates.add(k.split("|")[1]);if(!onlyRests)for(const [k,v] of Object.entries(base))if(k.split("|")[1]?.startsWith(month+"-")&&(regenerate||repairDates.has(k.split("|")[1]))&&(work(v.code)||v.code==="OTRO"))delete base[k];const ref=cfg.referencia||{},vac=cfg.vacaciones||{},on=cfg.onomasticos||{},restr=cfg.restricciones||{},noNight=new Set(restr.sinNoche||[]),fixedDay=restr.diaFijo||{},reg=restr.reglas||{},banSites=restr.localesProhibidos||{},banCodes=restr.turnosProhibidos||{},personal=Object.fromEntries(people.map(p=>[p.id,0])),periodPersonal={...personal},cut=new Set(E.cutDates(month)),paramsCut={...E.defaults,...state.rules?.[month]};
@@ -107,9 +107,10 @@ function run(state,month,{onlyRests=false,regenerate=false,weight=2,variant=0,al
   }
   if(onlyRests){for(let i=0;i<people.length;i++)update(counters[i],record[i]?.code||"A8");continue}
   const fullMask=available.reduce((m,i)=>m|(1<<i),0),siteOptions=[];
-  function eligible(i,code,site){const p=people[i],c=counters[i],f=fixedDay[p.id];if(!allowed(p,code,site,d))return false;if(!usable(check(p,c.lastWork,code,d)))return false;const tomorrow=add(d,1),next=base[p.id+"|"+tomorrow]||vac[p.id+"|"+tomorrow];if(work(next?.code)&&!usable(check(p,code,next.code,tomorrow)))return false;if(!next&&f?.dias.includes(day(tomorrow))&&c.streak+1<(reg.jornadas??7)&&on[p.id]!==tomorrow.slice(5)&&!usable(check(p,code,f.codigo,tomorrow)))return false;if(reg.finCicloDiurno!==false&&night(code)&&work(c.lastWork)&&!night(c.lastWork)&&(c.streak>=(reg.jornadas??7)-1||["D","VAC"].includes(next?.code)))return false;if(f?.dias.includes(day(d))&&(code!==f.codigo||site!==f.local))return false;
+  function eligible(i,code,site){const p=people[i],c=counters[i],f=fixedDay[p.id],must=forced[p.id+"|"+d];if(must&&(must.code!==code||must.site!==site))return false;if(!allowed(p,code,site,d))return false;if(!usable(check(p,c.lastWork,code,d)))return false;const tomorrow=add(d,1),next=forced[p.id+"|"+tomorrow]||base[p.id+"|"+tomorrow]||vac[p.id+"|"+tomorrow];if(work(next?.code)&&!usable(check(p,code,next.code,tomorrow)))return false;if(!next&&f?.dias.includes(day(tomorrow))&&c.streak+1<(reg.jornadas??7)&&on[p.id]!==tomorrow.slice(5)&&!usable(check(p,code,f.codigo,tomorrow)))return false;if(reg.finCicloDiurno!==false&&night(code)&&work(c.lastWork)&&!night(c.lastWork)&&(c.streak>=(reg.jornadas??7)-1||["D","VAC"].includes(next?.code)))return false;if(f?.dias.includes(day(d))&&(code!==f.codigo||site!==f.local))return false;
    // Do not schedule night on the eve of a fixed day unless tomorrow is a known non-work day or due rest.
    if(night(code)&&f&&!night(f.codigo)){for(let delta=1;delta<=7;delta++){const nextDate=add(d,delta),next=base[p.id+"|"+nextDate]||vac[p.id+"|"+nextDate];if((next?.code&&!work(next.code))||c.streak+delta>=(reg.jornadas??7)||on[p.id]===nextDate.slice(5))break;if(f.dias.includes(day(nextDate))&&!usable(check(p,code,f.codigo,nextDate)))return false}}
+   for(let delta=2;delta<=7;delta++){const nd=add(d,delta),future=forced[p.id+"|"+nd],known=base[p.id+"|"+nd]||vac[p.id+"|"+nd];if(known?.code&&!work(known.code)||c.streak+delta>=(reg.jornadas??7))break;if(future){if(night(code)&&!night(future.code)&&!usable(check(p,code,future.code,nd)))return false;break}}
    return true
   }
   function preference(i,code,site){const p=people[i],c=counters[i],cycle=reg.continuidadCiclo!==false,canNight=!noNight.has(p.id)&&!["C8","C12"].every(x=>(banCodes[p.id]||[]).includes(x));let phase=c.phase;if(!canNight&&phase===2)phase=0;const mixStart=Math.max(0,(reg.jornadas??7)-(reg.maxB8??3));let want=phase===2?2:phase===1&&c.streak>=mixStart?1:0;const scale=cycle?(scaleOverride??[1,0.65,1.5][variant]):0.12;let s=group(code)===want?0:55*scale;if(c.lastWork&&work(c.lastWork)&&group(c.lastWork)!==group(code))s+=(group(c.lastWork)===0&&group(code)===1&&phase===1&&c.streak>=mixStart?5:95)*scale;if(code==="B8"&&c.b8>=(reg.maxB8??3))s+=75*scale;if(site!==p.home)s+=25*scale;if(c.cycleSite&&site!==c.cycleSite)s+=85*scale;if(c.lastSite&&site!==c.lastSite)s+=100*scale;if(c.lastWork===code)s-=8*scale;if(seed){let h=seed*7919;for(const ch of p.id+d+code+site)h=(Math.imul(h,31)+ch.charCodeAt(0))>>>0;s+=(h%101)/10}const t=check(p,c.lastWork,code,d);if(t.exception)s+=1000;const next=base[p.id+"|"+add(d,1)]||vac[p.id+"|"+add(d,1)];if(work(next?.code)&&check(p,code,next.code,add(d,1)).exception)s+=1000;return s}
@@ -167,7 +168,7 @@ function run(state,month,{onlyRests=false,regenerate=false,weight=2,variant=0,al
    const fetch=d=>over[p.id+"|"+d]||get(p.id,d);
    let streak=0,last="";
    for(let i=1;i<=62;i++){const c=fetch(add(ds[0],-i))?.code;if(!c||c==="D"||c==="VAC")break;if(work(c)){streak++;if(!last)last=c}}
-   for(const d of ds){const v=fetch(d);if(!allowed(p,v.code,v.site,d))return false;const t=check(p,last,v.code,d);if(!t.ok||t.exception&&!check(p,last,get(p.id,d)?.code,d).exception)return false;const next=fetch(add(d,1));if(reg.finCicloDiurno!==false&&night(v.code)&&work(last)&&!night(last)&&(streak>=(reg.jornadas??7)-1||["D","VAC"].includes(next?.code)))return false;last=v.code;streak++}
+   for(const d of ds){const v=fetch(d);if(!allowed(p,v.code,v.site,d)||forced[p.id+"|"+d]&&(forced[p.id+"|"+d].code!==v.code||forced[p.id+"|"+d].site!==v.site))return false;const t=check(p,last,v.code,d);if(!t.ok||t.exception&&!check(p,last,get(p.id,d)?.code,d).exception)return false;const next=fetch(add(d,1));if(reg.finCicloDiurno!==false&&night(v.code)&&work(last)&&!night(last)&&(streak>=(reg.jornadas??7)-1||["D","VAC"].includes(next?.code)))return false;last=v.code;streak++}
    const next=fetch(add(ds.at(-1),1)),t=check(p,last,next?.code,add(ds.at(-1),1));return t.ok&&(!t.exception||check(p,get(p.id,ds.at(-1))?.code,next?.code,add(ds.at(-1),1)).exception);
   }
   for(let pass=0;pass<18;pass++){
@@ -209,7 +210,7 @@ function generate(state,month,options={}){
   return [r.invalid.length,critical,g.TPP1,g.TPP2,g.TPP3,g.TPP4,r.unresolved.length,r.exceptions.length,r.support.length,...(reg.continuidadCiclo===false?[]:[q.rupturas*12+q.locales*5+q.rotacion*4+q.b8Exceso*4+(x.cargo+y.cargo)*.75,q.locales,q.familias]),x.cargo+y.cargo,x.individual+y.individual,x.local,q.fuera]};
  const better=(a,b)=>!b||a.some((v,i)=>v<b[i]-1e-8&&a.slice(0,i).every((x,j)=>Math.abs(x-b[j])<1e-8));
  let best=null,bs=null;
- const variants=[[1,1,0],[.65,1,1],[1.5,1,2],[.25,1,1],[.1,2,2],[.55,3,3]];
+ const variants=[[1,1,0],[.65,1,1],[1.5,1,2],[.25,1,1],[.1,2,2],[.55,3,3],[.18,4,17],[.75,2,29],[.35,5,41]];
  for(const allowExceptions of (enabled?[false,true]:[false]))for(const [scaleOverride,roleWeight,seed] of variants){
   const r=run(state,month,{...options,variant:seed%3,allowExceptions,scaleOverride,roleWeight,seed,weight:3}),s=score(r);
   if(better(s,bs)){best=r;bs=s}
@@ -227,6 +228,30 @@ function generate(state,month,options={}){
     const r=run(working,month,{targetDates,allowExceptions:enabled,scaleOverride,roleWeight,seed,variant:1,weight:3});
     const v={...r,changes:{...best.changes,...r.changes},repairDates:originalDates,regenerate:!!options.regenerate};
     const ss=score(v);if(better(ss,bs)){best=v;bs=ss;improved=true}
+   }
+  }
+  if(!improved)break
+ }
+ // Target remaining critical gaps: select a specific missing interval and test a
+ // compatible employee over a multi-day window. Do not change any non-work condition.
+ for(let pass=0;pass<2;pass++){
+  const critical=best.issues.filter(x=>/TPP[123]: .*h nominales sin cobertura/.test(x));if(!critical.length)break;let improved=false;
+  for(const issue of critical.slice(0,4)){
+   const d=issue.slice(0,10),site=issue.match(/TPP[123]/)?.[0];if(!scope.has(d))continue;
+   const working={...state,roster:{...state.roster,...best.changes}},params={...E.defaults,...state.rules?.[month]},covered=new Uint8Array(1440);
+   const fill=(v,bits)=>{if(!v||!work(v.code)||v.code==="REM")return;const sh=E.shiftFor(v.code,params),[h,m]=sh.start.split(":").map(Number);for(let i=0;i<Math.round(sh.hours*60);i++)bits[(h*60+m+i)%1440]=1};
+   for(const p of state.people){const v=working.roster[p.id+"|"+d];if(v?.site===site)fill(v,covered)}
+   const r=state.planificacion?.restricciones||{},candidates=[];
+   for(const p of state.people){const v=working.roster[p.id+"|"+d],f=r.diaFijo?.[p.id];if(!work(v?.code)&&v?.code!=="OTRO"||v?.site===site|| (r.localesProhibidos?.[p.id]||[]).includes(site))continue;
+    for(const code of ["A8","B8","C8","A12","C12"]){if((r.turnosProhibidos?.[p.id]||[]).includes(code)||night(code)&&(r.sinNoche||[]).includes(p.id)||f?.dias.includes(day(d))&&(f.codigo!==code||f.local!==site))continue;
+     const bits=new Uint8Array(covered);fill({code},bits);const gain=sum(bits)-sum(covered);if(gain<=0)continue;candidates.push({p,code,gain,score:gain+(p.home===site?120:0)+(v?.code===code?60:0)})}
+   }
+   candidates.sort((a,b)=>b.score-a.score);
+   for(const c of candidates.slice(0,7)){
+    const targetDates=dates.filter(x=>scope.has(x)&&x>=add(d,-6)&&x<=add(d,2));
+    const forced={[c.p.id+"|"+d]:{code:c.code,site}},a=run(working,month,{targetDates,forced,allowExceptions:enabled,scaleOverride:.35,roleWeight:2,seed:71+pass,variant:1,weight:3});
+    const v={...a,changes:{...best.changes,...a.changes},repairDates:originalDates,regenerate:!!options.regenerate},ss=score(v);
+    if(better(ss,bs)){best=v;bs=ss;improved=true;break}
    }
   }
   if(!improved)break
