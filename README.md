@@ -51,3 +51,5 @@ V13: matriz de rotaciones excepcionales por operador: B8>A8, B8>A12 (incluye REM
 - Web Worker para calcular sin bloquear la interfaz. La vista previa muestra cargos, continuidad y promedios; exige una propuesta vigente antes de aplicar. Los datos reales y conciliaciones de identidad permanecen en Supabase, no en GitHub.
 
 V14: una propuesta con brecha crítica, pendientes OTRO o rotaciones no autorizadas exige confirmación adicional. La búsqueda por ventanas contabiliza también los pendientes fuera de la ventana; no se ocultan al comparar escenarios.
+
+V14.1: bases salariales iniciales desde configuración privada de Supabase, por cargo y asignación familiar individual. Se crean automáticamente las remuneraciones faltantes al crear una hoja; la edición de un periodo no modifica los demás. Las fórmulas y adicionales existentes no cambian. Los valores precargados no equivalen a una boleta verificada.

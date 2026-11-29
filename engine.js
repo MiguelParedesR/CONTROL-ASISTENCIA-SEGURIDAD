@@ -13,5 +13,11 @@ function display(cell,home){if(!cell||!cell.code)return {text:"",color:"#fff",in
 const round=n=>Math.round((n+Number.EPSILON)*100)/100;
 function pay(h,base,p=defaults){return h.map((v,i)=>round(v*base/(p.divisorDays*p.ordinary)*[p.f25,p.f35,p.f100][i]))}
 function summarize(state,person,month){const dates=cutDates(month),p={...defaults,...state.rules[month]},o={id:person.id,name:person.name,h:[0,0,0],counts:{},worked:0,registered:0,days:dates.length};for(const date of dates){const c=state.roster[person.id+"|"+date];if(!c?.code)continue;const s=shifts[c.code],holiday=!!state.holidays[date];const label=s&&holiday?"F-"+(c.code==="REM"?"A12":c.code):c.code==="D"&&holiday?"F":c.code;o.registered++;o.counts[label]=(o.counts[label]||0)+1;if(s)o.worked++;rule(c.code,holiday,p).forEach((v,i)=>o.h[i]+=v)}o.total=o.h.reduce((a,b)=>a+b,0);return o}
-g.CCTV={shifts,conditions,sites,codes,defaults,monthDates,cutDates,shiftFor,rule,display,pay,summarize,round};
+function salaryDefault(state,id){
+ const d=state.planificacion?.salariosPredeterminados,c=state.planificacion?.restricciones?.cargos?.[id],family=d?.familiarPorColaborador?.[id];
+ const basic=c==="operador"?d?.basicoOperador:["asistente","asistente_prioritario"].includes(c)?d?.basicoAsistente:null;
+ return {basic:Number.isFinite(basic)?basic:null,family:typeof family==="boolean"?family:null,other:0,status:Number.isFinite(basic)&&typeof family==="boolean"?"Inferido":"Pendiente"};
+}
+function seedSalaries(state,period){for(const p of state.people){const k=p.id+"|"+period;if(!Object.prototype.hasOwnProperty.call(state.salaries,k))state.salaries[k]=salaryDefault(state,p.id)}return state}
+g.CCTV={salaryDefault,seedSalaries,shifts,conditions,sites,codes,defaults,monthDates,cutDates,shiftFor,rule,display,pay,summarize,round};
 })(globalThis);
