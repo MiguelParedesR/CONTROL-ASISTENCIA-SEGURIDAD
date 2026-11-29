@@ -59,3 +59,5 @@ console.log("PASS: 5–12 disponibles, restricciones, fin de ciclo y reparación
  assert.equal(out.invalid.length,0);assert.equal(out.unresolved.length,0);assert.equal(out.strictCycles,true);
  console.log("PASS: regeneración de ciclos nocturnos repetidos, sin cortes día/noche")
 }
+
+{const st={people:[{id:"x",name:"Sintético",home:"TPP1"}],planificacion:{restricciones:{reglas:{maxB8:3}}}},r={"x|2027-01-01":{code:"A8"},"x|2027-01-02":{code:"C12"},"x|2027-01-03":{code:"D"},"x|2027-01-04":{code:"C8"}};assert.equal(P.auditCycles(st,"2027-01",r).length,2);console.log("PASS: auditor independiente de ciclos")}

@@ -262,6 +262,18 @@ function generateLegacy(state,month,options={}){
 // V15: the decision unit is a complete work cycle, not a single daily slot.
 // Each candidate has one physical site and one family: day, day+late, or night.
 // Daily durations may vary, but the family cannot be cut into a night shift.
+function auditCycles(state,month,roster){
+ const out=[],dates=E.monthDates(month),r=state.planificacion?.restricciones||{},maxB=r.reglas?.maxB8??3;
+ for(const p of state.people){let active=[],previousNight=false;
+  function finish(){if(!active.length)return;const n=active.filter(v=>night(v.code)).length,b=active.filter(v=>v.code==="B8").length;
+   if(n&&n!==active.length)out.push(active[0].date+" · "+p.name+": ciclo mezcla noche con día/tarde.");
+   if(n&&previousNight)out.push(active[0].date+" · "+p.name+": ciclos nocturnos consecutivos.");
+   if(b>maxB)out.push(active[0].date+" · "+p.name+": excede máximo B8 por ciclo.");
+   previousNight=n>0;active=[];
+  }
+  for(const d of dates){const v=roster[p.id+"|"+d];if(v?.code==="D"||v?.code==="VAC")finish();else if(work(v?.code))active.push({...v,date:d})}finish();
+ }return out;
+}
 function generateCycles(state,month,options={}){
  const people=state.people,dates=E.monthDates(month),r=state.planificacion?.restricciones||{},reg=r.reglas||{},cfg=state.planificacion||{},original=state.roster||{},ref=cfg.referencia||{},vac=cfg.vacaciones||{},params={...E.defaults,...state.rules?.[month]},cut=new Set(E.cutDates(month)),sites=E.sites,codes=["A8","B8","C8","A12","C12"],bit=Object.fromEntries(codes.map((c,i)=>[c,1<<i])),index=Object.fromEntries(dates.map((d,i)=>[d,i])),maxB=reg.maxB8??3,jornadas=reg.jornadas??7;
  if(!people.length||people.length>12)throw Error("El generador admite de 1 a 12 colaboradores.");
@@ -488,13 +500,13 @@ function generateCycles(state,month,options={}){
  if(result.em.cargo>0||result.ec.cargo>0)issues.push("Prioridad económica por cargo no alcanzada íntegramente.");
  if(result.em.individual>0||result.ec.individual>0)issues.push("Prioridad individual TPP1 no alcanzada íntegramente.");
  if(result.em.local>0)issues.push("Prioridad económica por local no alcanzada íntegramente.");
- const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,cargo:roleOf(r,p),h:round(result.personal[p.id]),cut:round(result.period[p.id])})).sort((a,b)=>b.h-a.h);
- return {rankings,quality:continuity(people,dates,(id,d)=>merged[id+"|"+d]||ref[id+"|"+d],r),economicMonth:result.em,economicCut:result.ec,exceptions,invalid,regenerate:true,repairDates:[],support,unresolved,changes,issues:issues.concat(unresolved,cycleObservations,localExceptions,boundaryObservations),assumptions,he:Object.fromEntries(sites.map(s=>[s,round(result.he[s])])),gaps:Object.fromEntries(sites.map((s,i)=>[s,result.gaps[i]])),cycleObservations,localExceptions,boundaryObservations,cycleSummary,strictCycles:true};
+ const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,cargo:roleOf(r,p),h:round(result.personal[p.id]),cut:round(result.period[p.id])})).sort((a,b)=>b.h-a.h);const cycleViolations=auditCycles(state,month,merged);
+ return {rankings,quality:continuity(people,dates,(id,d)=>merged[id+"|"+d]||ref[id+"|"+d],r),economicMonth:result.em,economicCut:result.ec,exceptions,invalid,regenerate:true,repairDates:[],support,unresolved,changes,issues:issues.concat(unresolved,cycleObservations,localExceptions,boundaryObservations,cycleViolations),assumptions,he:Object.fromEntries(sites.map(s=>[s,round(result.he[s])])),gaps:Object.fromEntries(sites.map((s,i)=>[s,result.gaps[i]])),cycleObservations,localExceptions,boundaryObservations,cycleViolations,cycleSummary,strictCycles:true};
 }
 function generate(state,month,options={}){
  if(options.onlyRests||state.planificacion?.restricciones?.reglas?.continuidadCiclo===false)return generateLegacy(state,month,options);
  return generateCycles(state,month,options)
 }
 
-g.CCTVPlan={generate,generateCycles,calendar,add,day,initialCounter,restReason,update,transition,transitionAudit,newTransitionWarnings,exceptionCodes,continuity,economics};
+g.CCTVPlan={generate,generateCycles,auditCycles,calendar,add,day,initialCounter,restReason,update,transition,transitionAudit,newTransitionWarnings,exceptionCodes,continuity,economics};
 })(globalThis);
