@@ -1,6 +1,6 @@
 "use strict";
 (function(g){
-if(!g.Vue||!g.ExcelJS||!g.CCTXHR)return;
+if(!g.Vue||!g.ExcelJS||!g.CCTXHR||!g.CCTVGrid)return;
 const V=g.Vue,H=g.CCTXHR;let mounted=null;
 const fmt=n=>Number(n).toFixed(2),diff=n=>(n>0?"+":"")+fmt(n),money=n=>"S/ "+fmt(n),secs=n=>{const x=Math.round(Math.abs(n)*3600);return (n<0?"−":"")+[Math.floor(x/3600),Math.floor(x/60)%60,x%60].map(t=>String(t).padStart(2,"0")).join(":")};
 const dateLabel=m=>new Date(m+"-01T00:00:00Z").toLocaleDateString("es-PE",{month:"long",year:"numeric",timeZone:"UTC"}).toUpperCase();
