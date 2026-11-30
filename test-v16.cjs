@@ -1,0 +1,12 @@
+"use strict";
+const assert=require("node:assert/strict");require("./engine.js");require("./planificador.js");
+const E=globalThis.CCTV,P=globalThis.CCTVPlan;
+const state={people:[{id:"x",name:"Sintético",home:"TPP1"}],roster:{"x|2026-11-27":{code:"VAC"},"x|2026-11-28":{code:"A8",site:"TPP2"},"x|2026-11-29":{code:"A8",site:"TPP2"},"x|2026-11-30":{code:"A8",site:"TPP2"}},planificacion:{restricciones:{reglas:{jornadas:7,finSemana:true}}}};
+const valid={...state.roster};for(const d of E.monthDates("2026-12"))valid["x|"+d]={code:[5,6,14,22,30].includes(+d.slice(-2))?"D":"A8",site:"TPP2"};
+assert.deepEqual(P.auditRestCalendar(state,"2026-12",valid),[]);
+assert.ok(P.auditRestCalendar(state,"2026-12",{...valid,"x|2026-12-02":{code:"D",site:"TPP2"}}).some(x=>x.includes("descanso anticipado")));
+assert.ok(P.auditRestCalendar(state,"2026-12",{...valid,"x|2026-12-06":{code:"A8",site:"TPP2"}}).some(x=>x.includes("corresponde descanso")));
+assert.deepEqual(P.auditLocalStability(state,"2026-12",valid),[]);
+assert.ok(P.auditLocalStability(state,"2026-12",{...valid,"x|2026-12-02":{code:"A8",site:"TPP3"}}).length);
+assert.ok(P.auditRestCalendar({...state,roster:{...state.roster,"x|2026-12-17":{code:"VAC"}}},"2026-12",valid).some(x=>x.includes("vacaciones registradas")));
+console.log("PASS V16: auditores independientes de descanso, vacaciones y local");

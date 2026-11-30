@@ -274,10 +274,43 @@ function auditCycles(state,month,roster){
   for(const d of dates){const v=roster[p.id+"|"+d];if(v?.code==="D"||v?.code==="VAC")finish();else if(work(v?.code))active.push({...v,date:d})}finish();
  }return out;
 }
+function auditRestCalendar(state,month,roster){
+ const cfg=state.planificacion||{},reg=cfg.restricciones?.reglas||{},limit=reg.jornadas??7,dates=E.monthDates(month),out=[],original=state.roster||{},ref=cfg.referencia||{},vac=cfg.vacaciones||{};
+ for(const p of state.people){
+  const key=d=>p.id+"|"+d,prior=d=>original[key(d)]||ref[key(d)]||(vac[key(d)]?{code:"VAC"}:null);
+  let count=0,anchor=false,previous=prior(add(dates[0],-1))?.code;
+  for(let n=1;n<=62;n++){
+   const c=prior(add(dates[0],-n))?.code;if(!c||c==="OTRO")break;
+   if(c==="D"||c==="VAC"){anchor=true;break}if(work(c))count++;
+  }
+  if(!anchor)out.push(dates[0]+" · "+p.name+": no se puede verificar el contador inicial; falta un descanso/vacación previo documentado.");
+  for(const d of dates){
+   const k=key(d),c=roster[k]?.code,requiredVac=original[k]?.code==="VAC"||!!vac[k];
+   const due=count>=limit||(reg.finSemana!==false&&previous==="D"&&day(add(d,-1))===6);
+   if(requiredVac&&c!=="VAC")out.push(d+" · "+p.name+": vacaciones registradas no conservadas.");
+   if(!requiredVac&&c==="VAC")out.push(d+" · "+p.name+": vacaciones nuevas sin respaldo.");
+   if(c==="VAC"){count=0;previous=c;continue}
+   if(c==="D"){if(!due)out.push(d+" · "+p.name+": descanso anticipado ("+count+" de "+limit+" jornadas).");count=0}
+   else if(work(c)){if(due)out.push(d+" · "+p.name+": trabaja cuando corresponde descanso.");count++}
+   else if(!c||c==="OTRO")out.push(d+" · "+p.name+": jornada sin resolver; contador no verificable.");
+   previous=c;
+  }
+ }return out
+}
+function auditLocalStability(state,month,roster){
+ const cfg=state.planificacion||{},original=state.roster||{},ref=cfg.referencia||{},dates=E.monthDates(month),out=[];
+ for(const p of state.people){
+  const key=d=>p.id+"|"+d;let site="";
+  for(let n=1;n<=62;n++){const v=original[key(add(dates[0],-n))]||ref[key(add(dates[0],-n))];if(!v||v.code==="D"||v.code==="VAC")break;if(work(v.code)&&v.code!=="REM"){site=v.site;break}}
+  for(const d of dates){const v=roster[key(d)];if(v?.code==="D"||v?.code==="VAC"){site="";continue}
+   if(work(v?.code)&&v.code!=="REM"){if(site&&v.site!==site)out.push(d+" · "+p.name+": cambio de local dentro del ciclo ("+site+" → "+v.site+").");if(!site)site=v.site}
+  }
+ }return out
+}
 function generateCycles(state,month,options={}){
  const people=state.people,dates=E.monthDates(month),r=state.planificacion?.restricciones||{},reg=r.reglas||{},cfg=state.planificacion||{},original=state.roster||{},ref=cfg.referencia||{},vac=cfg.vacaciones||{},params={...E.defaults,...state.rules?.[month]},cut=new Set(E.cutDates(month)),sites=E.sites,codes=["A8","B8","C8","A12","C12"],bit=Object.fromEntries(codes.map((c,i)=>[c,1<<i])),index=Object.fromEntries(dates.map((d,i)=>[d,i])),maxB=reg.maxB8??3,jornadas=reg.jornadas??7;
  if(!people.length||people.length>12)throw Error("El generador admite de 1 a 12 colaboradores.");
- const stripped={...original};for(const [k,v] of Object.entries(stripped))if(k.split("|")[1]?.startsWith(month+"-")&&(work(v.code)||v.code==="OTRO"))delete stripped[k];
+ const stripped={...original};for(const [k,v] of Object.entries(stripped))if(k.split("|")[1]?.startsWith(month+"-")&&(work(v.code)||v.code==="OTRO"||v.code==="D"))delete stripped[k];
  const rest=run({...state,roster:stripped},month,{onlyRests:true}),base={...stripped,...rest.changes},changes={...rest.changes},issues=[],assumptions=rest.assumptions.slice(),blocks=[],byPerson=[],paramsAt=d=>({...E.defaults,...state.rules?.[d.slice(0,7)]}),lookup=(id,d)=>base[id+"|"+d]||(!d.startsWith(month+"-")?ref[id+"|"+d]:null)||vac[id+"|"+d];
  const cal={...calendar(+month.slice(0,4)-1),...calendar(+month.slice(0,4)),...calendar(+month.slice(0,4)+1)},holiday=d=>!!(state.holidays?.[d]||cal[d]),hrs=(c,d)=>sum(E.rule(c,holiday(d),params)),hourTable=dates.map(d=>Object.fromEntries(codes.map(c=>[c,hrs(c,d)])));
  const cov=Array.from({length:32},(_,m)=>{const a=new Uint8Array(1440);for(const c of codes)if(m&bit[c]){const sh=E.shiftFor(c,params),[h,n]=sh.start.split(":").map(Number);for(let j=0;j<Math.round(sh.hours*60);j++)a[(h*60+n+j)%1440]=1}return sum(a)/60});
@@ -348,7 +381,7 @@ function generateCycles(state,month,options={}){
    last=found;if(found.exception)ex++;
    const h=hourTable[di][found.code];he+=h;if(cut.has(d))cutHE+=h;
    arr.push({di,fam,code:found.code,site,mask:bit[found.code],h});
-   if(site!==p.home)localCost++;
+   // El local habitual no es una preferencia de asignación.
   }
   return {phase,site,arr,pending,ex,he,cutHE,localCost,tail}
  }
@@ -407,7 +440,7 @@ function generateCycles(state,month,options={}){
   function relaxed(n,d,b,k){const x=k-Math.min(k,n),y=k-Math.min(k,d),both=Math.min(x,y),double=Math.min(b,both),single=Math.min(b-double,x+y-2*both);return (x+y)*12-double*8-single*4}
   for(let i=0;i<dates.length;i++){let k=i*6;potentialCritical+=relaxed(counts[k+5],counts[k+3],counts[k+4],3);potentialAll+=relaxed(counts[k+2],counts[k],counts[k+1],4);for(let f of [0,2])for(let j=0;j<4;j++)if(!(possible[i*3+f]&(1<<j))){if(j<3)potentialCritical+=6;else potentialAll+=6}}
   let optimum=0;for(let i=0;i<dates.length;i++)optimum+=potential(i,families[i*3],families[i*3+1],families[i*3+2]);
-  const score=illegal*1e10+optimum*10000+critical*9000+gaps[3]*5000+pending*200000+exceptions*1200+rotation*10000+shortMix*500+away*20+siteChanges*60+(em.cargo+ec.cargo)*8+(em.individual+ec.individual)*3+em.local*3;
+  const score=illegal*1e12+critical*1e8+gaps[3]*1e5+optimum*100+pending*1e9+exceptions*1200+rotation*10000+shortMix*500+siteChanges*60+(em.cargo+ec.cargo)*8+(em.individual+ec.individual)*3+em.local*3;
   return details?{score,masks,gaps,he,personal,period,em,ec,pending,exceptions,rotation,illegal}:score;
  }
  let best=null,bestScore=Infinity;
@@ -453,10 +486,10 @@ function generateCycles(state,month,options={}){
   if(!available.length)return;
   const elig=new Map();
   for(const {p,i,k} of available)for(const site of sites)for(const code of codes){
-   if(group(code)!==familyByDate[k]||!allowed(p,d,code,site))continue;
+   if(site!==preferred[k]||group(code)!==familyByDate[k]||!allowed(p,d,code,site))continue;
    const pd=add(d,-1),nd=add(d,1),pv=current[p.id+"|"+pd]||ref[p.id+"|"+pd],nv=current[p.id+"|"+nd];
    if(!transition(p.id,pv?.code,code,r,paramsAt(pd),paramsAt(d)).ok||!transition(p.id,code,nv?.code,r,paramsAt(d),paramsAt(nd)).ok)continue;
-   const cost=Number(site!==preferred[k])*1600+Number(work(pv?.code)&&pv.site!==site)*250+Number(work(nv?.code)&&nv.site!==site)*250+Number(site!==p.home)*40+Number(code!==changes[k]?.code)*6;
+   const cost=Number(site!==preferred[k])*1600+Number(work(pv?.code)&&pv.site!==site)*250+Number(work(nv?.code)&&nv.site!==site)*250+Number(code!==changes[k]?.code)*6;
    elig.set(i+"|"+site+"|"+code,cost);
   }
   for(let si=0;si<4;si++){
@@ -500,13 +533,13 @@ function generateCycles(state,month,options={}){
  if(result.em.cargo>0||result.ec.cargo>0)issues.push("Prioridad económica por cargo no alcanzada íntegramente.");
  if(result.em.individual>0||result.ec.individual>0)issues.push("Prioridad individual TPP1 no alcanzada íntegramente.");
  if(result.em.local>0)issues.push("Prioridad económica por local no alcanzada íntegramente.");
- const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,cargo:roleOf(r,p),h:round(result.personal[p.id]),cut:round(result.period[p.id])})).sort((a,b)=>b.h-a.h);const cycleViolations=auditCycles(state,month,merged);
- return {rankings,quality:continuity(people,dates,(id,d)=>merged[id+"|"+d]||ref[id+"|"+d],r),economicMonth:result.em,economicCut:result.ec,exceptions,invalid,regenerate:true,repairDates:[],support,unresolved,changes,issues:issues.concat(unresolved,cycleObservations,localExceptions,boundaryObservations,cycleViolations),assumptions,he:Object.fromEntries(sites.map(s=>[s,round(result.he[s])])),gaps:Object.fromEntries(sites.map((s,i)=>[s,result.gaps[i]])),cycleObservations,localExceptions,boundaryObservations,cycleViolations,cycleSummary,strictCycles:true};
+ const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,cargo:roleOf(r,p),h:round(result.personal[p.id]),cut:round(result.period[p.id])})).sort((a,b)=>b.h-a.h);const cycleViolations=auditCycles(state,month,merged),restViolations=auditRestCalendar(state,month,merged),localViolations=auditLocalStability(state,month,merged);const blockers=[...restViolations,...localViolations,...cycleViolations,...invalid.map(x=>x.message),...unresolved];if(result.gaps.slice(0,3).some(x=>x>0))blockers.push("Cobertura prioritaria incompleta TPP1–TPP3.");const gapDays=new Set(issues.filter(x=>x.includes("h nominales sin cobertura")).map(x=>x.slice(0,10)));if(support.some(x=>gapDays.has(x.slice(0,10))))blockers.push("Existen apoyos redundantes en días con cobertura incompleta; revisar distribución.");
+ return {rankings,quality:continuity(people,dates,(id,d)=>merged[id+"|"+d]||ref[id+"|"+d],r),economicMonth:result.em,economicCut:result.ec,exceptions,invalid,regenerate:true,repairDates:[],support,unresolved,changes,issues:issues.concat(unresolved,cycleObservations,localExceptions,boundaryObservations,cycleViolations,restViolations,localViolations,blockers),assumptions,he:Object.fromEntries(sites.map(s=>[s,round(result.he[s])])),gaps:Object.fromEntries(sites.map((s,i)=>[s,result.gaps[i]])),cycleObservations,localExceptions,boundaryObservations,cycleViolations,restViolations,localViolations,blockers,cycleSummary,strictCycles:true};
 }
 function generate(state,month,options={}){
  if(options.onlyRests||state.planificacion?.restricciones?.reglas?.continuidadCiclo===false)return generateLegacy(state,month,options);
  return generateCycles(state,month,options)
 }
 
-g.CCTVPlan={generate,generateCycles,auditCycles,calendar,add,day,initialCounter,restReason,update,transition,transitionAudit,newTransitionWarnings,exceptionCodes,continuity,economics};
+g.CCTVPlan={generate,generateCycles,auditCycles,auditRestCalendar,auditLocalStability,calendar,add,day,initialCounter,restReason,update,transition,transitionAudit,newTransitionWarnings,exceptionCodes,continuity,economics};
 })(globalThis);
