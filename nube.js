@@ -13,13 +13,13 @@ function subscribe(onChange,onStatus){
  function join(){if(stop||!canal)return;clean();try{socket=new WebSocket(URL_BASE.replace("https:","wss:")+"/realtime/v1/websocket?apikey="+encodeURIComponent(API)+"&vsn=1.0.0");const topic="realtime:"+canal;socket.onopen=()=>{socket.send(JSON.stringify({topic,event:"phx_join",payload:{config:{broadcast:{ack:false,self:false},presence:{enabled:false},postgres_changes:[],private:false}},ref:String(++ref)}));heartbeat=setInterval(()=>{if(socket?.readyState===1)socket.send(JSON.stringify({topic:"phoenix",event:"heartbeat",payload:{},ref:String(++ref)}))},20000)};socket.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}if(m.topic===topic&&m.event==="phx_reply"&&m.payload?.status==="ok"){onStatus(true);onChange()}if(m.topic===topic&&m.event==="broadcast"&&m.payload?.event==="revision")onChange()};socket.onclose=()=>{clean();onStatus(false);if(!stop)reconnect=setTimeout(join,4000)};socket.onerror=()=>socket?.close()}catch{onStatus(false);reconnect=setTimeout(join,5000)}}join();return()=>{stop=true;clean();socket?.close();socket=null}
 }
 
-async function planificar(month,revision,regenerar=false){
+async function planificar(month,revision,regenerar=false,mode="reset"){
  if(!/^[0-9a-f]{64}$/.test(clave))throw Error("Inicia sesión con el PIN.");
  if(!Number.isSafeInteger(revision))throw Error("No hay una revisión del libro válida.");
- const res=await fetch(URL_BASE+"/functions/v1/motor-cctv-v21",{method:"POST",headers:{apikey:API,"Content-Type":"application/json"},body:JSON.stringify({clave,mes:month,revision,regenerar}),cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(45000)});
+ const res=await fetch(URL_BASE+"/functions/v1/motor-cctv-v22",{method:"POST",headers:{apikey:API,"Content-Type":"application/json"},body:JSON.stringify({clave,mes:month,revision,regenerar,mode}),cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(45000)});
  let data=null;try{data=await res.json()}catch{}
  if(!res.ok)throw Error(data?.error||"Error del motor en Supabase ("+res.status+").");
- if(!data||data.plannerVersion!=="21.0"||data.month!==month||data.revision!==revision)throw Error("Respuesta de planificación incompatible.");
+ if(!data||data.plannerVersion!=="22.0"||data.month!==month||data.revision!==revision)throw Error("Respuesta de planificación incompatible.");
  if(data.status==="INFEASIBLE_CAPACITY"){
   const details=(data.proof||[]).map(x=>x.fecha+" · "+x.nocturnos_posibles+" nocturnos disponibles de "+x.minimo_nocturnos+" necesarios ("+x.disponibles+" colaboradores)").join(" | ");
   throw Error("Rol incompatible con las restricciones vigentes. "+details+". No se modificó el rol; no se introducirán duplicidades ni se alterarán descansos.");
