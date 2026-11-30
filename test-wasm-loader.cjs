@@ -1,0 +1,6 @@
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
+const src=fs.readFileSync(require("node:path").join(__dirname,"planificador-worker.js"),"utf8");
+const bytes=Uint8Array.from([0,97,115,109,1,0,0,0]);let compiled=0,instances=0,loaded=0,solved=0;
+const ctx={importScripts(){},self:{},fetch:async()=>({ok:true,arrayBuffer:async()=>bytes.buffer}),AbortSignal,TextEncoder,Uint8Array,Array,Math,Number,crypto:{subtle:{digest:async()=>Uint8Array.from(Buffer.from("07cf759faf0d59a098f84f954ab8e48152ec13db","hex")).buffer}},WebAssembly:{compile:async b=>{assert.deepEqual(b,bytes);compiled++;return {verified:true}},Instance:class{constructor(module,imports){assert.equal(module.verified,true);assert.equal(imports.a,1);instances++;this.exports={}}}},Module:async options=>{loaded++;assert.equal(options.wasmBinary,undefined);options.instantiateWasm({a:1},inst=>assert.ok(inst.exports));return {solve(){solved++;return {Status:"Optimal",Columns:{x:{Primal:1}}}}}}};
+vm.createContext(ctx);vm.runInContext(src,ctx);(async()=>{assert.equal(await vm.runInContext("loadSolver()",ctx),await vm.runInContext("loadSolver()",ctx));assert.deepEqual([compiled,instances,loaded,solved],[1,1,1,1]);console.log("PASS: explicit WASM instantiation and startup probe")})().catch(e=>{console.error(e);process.exitCode=1});

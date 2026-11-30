@@ -1,6 +1,6 @@
 "use strict";
 (function(g){
-const E=g.CCTV,P=g.CCTVPlan,VERSION="19.0",codes=["A8","A12","B8","C8","C12"],sites=E.sites,night=c=>c==="C8"||c==="C12",work=c=>!!E.shifts[c],sum=a=>a.reduce((s,v)=>s+v,0),round=x=>Math.round(x*100)/100;
+const E=g.CCTV,P=g.CCTVPlan,VERSION="19.1",codes=["A8","A12","B8","C8","C12"],sites=E.sites,night=c=>c==="C8"||c==="C12",work=c=>!!E.shifts[c],sum=a=>a.reduce((s,v)=>s+v,0),round=x=>Math.round(x*100)/100;
 const phase=c=>night(c)?2:c==="B8"?1:0;
 function history(state,p,first){
  const ref=state.planificacion?.referencia||{},lookup=d=>state.roster[p.id+"|"+d]||ref[p.id+"|"+d],a=[],b=[];let after=false,reset=false;
