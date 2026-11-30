@@ -199,7 +199,7 @@ function run(state,month,{onlyRests=false,regenerate=false,weight=2,variant=0,al
   if(economicMonth.individual>0||economicCut.individual>0)issues.push("Prioridad individual TPP1 no alcanzada en todo el mes/corte.");
   if(economicMonth.local>0)issues.push("Prioridad económica por local no alcanzada íntegramente.");
  }
- if(!onlyRests){support.length=0;for(const d of dates)for(const site of E.sites){const assigned=people.map(p=>({p,v:base[p.id+"|"+d]||changes[p.id+"|"+d]})).filter(x=>x.v?.site===site&&bit[x.v.code]);let coveredMask=0;assigned.sort((a,b)=>Number(!base[a.p.id+"|"+d]?.code)-Number(!base[b.p.id+"|"+d]?.code)||E.shiftFor(b.v.code,params).hours-E.shiftFor(a.v.code,params).hours);for(const x of assigned){const next=coveredMask|bit[x.v.code];if(coverage[next]===coverage[coveredMask])support.push(d+" · "+x.p.name+": "+x.v.code+" en "+site+" (apoyo; no suma cobertura simultánea).");coveredMask=next}}}
+ if(!onlyRests){support.length=0;for(const d of dates)for(const site of E.sites){const assigned=people.map(p=>({p,v:base[p.id+"|"+d]||changes[p.id+"|"+d]})).filter(x=>x.v?.site===site&&bit[x.v.code]);let coveredMask=0;assigned.sort((a,b)=>Number(!base[a.p.id+"|"+d]?.code)-Number(!base[b.p.id+"|"+d]?.code)||E.shiftFor(b.v.code,params).hours-E.shiftFor(a.v.code,params).hours);for(const x of assigned){const next=coveredMask|bit[x.v.code];if(coverage[next]===coverage[coveredMask])support.push(d+" · "+x.p.name+": "+x.v.code+" en "+site+" (solapamiento residual; revisar esquema de cobertura).");coveredMask=next}}}
  const rotations=onlyRests?[]:transitionAudit(state,{...original,...changes}).filter(x=>x.date.startsWith(month+"-")||x.date===add(dates.at(-1),1));const exceptions=rotations.filter(x=>x.ok&&x.exception),invalid=rotations.filter(x=>!x.ok);for(const x of invalid)if(!issues.some(y=>y.includes(x.date)&&y.includes(x.key.replace(">"," → "))))issues.push(x.message);const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,cargo:roleOf(restr,p),h:round(personal[p.id]),cut:round(periodPersonal[p.id])})).sort((a,b)=>b.h-a.h);
  return {rankings,quality,economicMonth,economicCut,exceptions,invalid,regenerate,repairDates:[...repairDates],support,unresolved,changes,issues:issues.concat(unresolved),assumptions,he:Object.fromEntries(Object.entries(he).map(([k,v])=>[k,round(v)])),gaps,onlyRests}
 }
@@ -440,43 +440,59 @@ function generateCycles(state,month,options={}){
  // Repair only the local and nominal duration, never the chosen family.
  // The exact daily set-packing solver checks the two legal coverage patterns.
  const localExceptions=[];
- function repairDay(d){
-  const available=people.map((p,i)=>({p,i,k:p.id+"|"+d})).filter(x=>Object.prototype.hasOwnProperty.call(familyByDate,x.k)),optsBySite=[],current={...base,...changes};
+
+ // Fuerza mayor: resolver cobertura y utilización del personal antes de fijar
+ // la continuidad preferente. Las vacaciones, descansos y prohibiciones no se mueven.
+ const forceChanges=[];
+ const effective=(p,d)=>changes[p.id+"|"+d]||base[p.id+"|"+d]||(!d.startsWith(month+"-")?original[p.id+"|"+d]||ref[p.id+"|"+d]:null);
+ const stdPatterns=[["A12","C12"],["A8","B8","C8"]];
+ const coverageWeight=[1000400,1000200,1000000,10000];
+ function repairDay(d,allowLate=false){
+  const available=people.map((p,i)=>({p,i,k:p.id+"|"+d})).filter(x=>Object.prototype.hasOwnProperty.call(familyByDate,x.k));
   if(!available.length)return;
-  const elig=new Map();
+  const elig=new Map(),pd=add(d,-1),nd=add(d,1);
   for(const {p,i,k} of available)for(const site of sites)for(const code of codes){
-   if(site!==preferred[k]||group(code)!==familyByDate[k]||!allowed(p,d,code,site))continue;
-   const pd=add(d,-1),nd=add(d,1),pv=current[p.id+"|"+pd]||ref[p.id+"|"+pd],nv=nd.startsWith(month+"-")?current[p.id+"|"+nd]:null;
-   if(!transition(p.id,pv?.code,code,r,paramsAt(pd),paramsAt(d)).ok||!transition(p.id,code,nv?.code,r,paramsAt(d),paramsAt(nd)).ok)continue;
-   const cost=Number(site!==preferred[k])*1600+Number(work(pv?.code)&&pv.site!==site)*250+Number(work(nv?.code)&&nv.site!==site)*250+Number(code!==changes[k]?.code)*6;
+   const old=changes[k],fam=familyByDate[k],prev=effective(p,pd),next=nd.startsWith(month+"-")?effective(p,nd):null;
+   const lateMove=allowLate&&fam===0&&code==="B8";
+   if(group(code)!==fam&&!lateMove||!allowed(p,d,code,site))continue;
+   if(lateMove){let late=1;for(let step=1;step<=jornadas+1;step++){const v=effective(p,add(d,-step));if(!v||["D","VAC"].includes(v.code))break;if(v.code==="B8")late++}for(let step=1;step<=jornadas+1;step++){const fd=add(d,step);if(!fd.startsWith(month+"-"))break;const v=effective(p,fd);if(!v||["D","VAC"].includes(v.code))break;if(v.code==="B8")late++}if(late>maxB)continue}
+   if(!transition(p.id,prev?.code,code,r,paramsAt(pd),paramsAt(d)).ok||!transition(p.id,code,next?.code,r,paramsAt(d),paramsAt(nd)).ok)continue;
+   const cost=Number(work(prev?.code)&&prev.site!==site&&prev.code!=="REM")*180+Number(site!==old?.site)*65+Number(site!==preferred[k])*30+Number(work(next?.code)&&next.site!==site)*15+Number(code!==old?.code)*4+Number(lateMove)*300;
    elig.set(i+"|"+site+"|"+code,cost);
   }
+  // Enumerar solo puestos reales de los dos esquemas operativos, incluso cuando
+  // faltan personas. Un tercer trabajador convierte el esquema 12 h en 8 h.
+  const optsBySite=[];
   for(let si=0;si<4;si++){
    const site=sites[si],opt=new Map();
-   for(const pat of [["A12","C12"],["A8","B8","C8"],["A8","B8","C12"],["A12","B8","C8"]]){
+   for(const pat of stdPatterns){
     function rec(j,mask,a,cost,cm){
-     if(j===pat.length){const gap=24-cov[cm],v=cost+gap*(si===3?100000:1000000+(2-si)*1000),old=opt.get(mask);if(!old||v<old.v)opt.set(mask,{v,a:[...a]});return}
-     rec(j+1,mask,a,cost,cm);const code=pat[j];
-     for(const x of available){if(mask&(1<<x.i)||!elig.has(x.i+"|"+site+"|"+code))continue;a.push([x.i,{code,site}]);rec(j+1,mask|(1<<x.i),a,cost+elig.get(x.i+"|"+site+"|"+code),cm|bit[code]);a.pop()}
+     if(j===pat.length){const v=cost+(24-cov[cm])*coverageWeight[si],old=opt.get(mask);if(!old||v<old.v)opt.set(mask,{v,a:a.slice()});return}
+     rec(j+1,mask,a,cost,cm);
+     const code=pat[j];for(const x of available){const c=elig.get(x.i+"|"+site+"|"+code);if(mask&(1<<x.i)||c===undefined)continue;a.push([x.i,{code,site}]);rec(j+1,mask|1<<x.i,a,cost+c,cm|bit[code]);a.pop()}
     }rec(0,0,[],0,0);
    }optsBySite.push(opt)
   }
-  const full=available.reduce((m,x)=>m|(1<<x.i),0);let dp=new Map([[0,{v:0,a:[]}]]);
+  const full=available.reduce((m,x)=>m|1<<x.i,0);let dp=new Map([[0,{v:0,a:[]}]]);
   for(const opt of optsBySite){const next=new Map();for(const [used,o] of dp){const free=full&~used;for(let sub=free;;sub=(sub-1)&free){const p=opt.get(sub);if(p){const mask=used|sub,v=o.v+p.v,old=next.get(mask);if(!old||v<old.v)next.set(mask,{v,a:o.a.concat(p.a)})}if(!sub)break}}dp=next}
-  let winner=null;for(const [mask,o] of dp){const score=o.v+available.filter(x=>!(mask&(1<<x.i))).length*10000;if(!winner||score<winner.score)winner={...o,score}}
-  if(!winner)return;const assignment=Object.fromEntries(winner.a),masks=Object.fromEntries(sites.map(site=>[site,0]));
-  for(const x of Object.values(assignment))masks[x.site]|=bit[x.code];
-  for(const x of available)if(!assignment[x.i]){let best=null;for(const site of sites)for(const code of codes){const cost=elig.get(x.i+"|"+site+"|"+code);if(cost===undefined)continue;const gain=cov[masks[site]|bit[code]]-cov[masks[site]],score=cost-gain*(site==="TPP4"?100000:1000000);if(!best||score<best.score)best={code,site,score}}
-   if(best){assignment[x.i]={code:best.code,site:best.site};masks[best.site]|=bit[best.code]}else assignment[x.i]={code:"OTRO",site:x.p.home}
+  let winner=null;for(const [mask,o] of dp){const unused=available.filter(x=>!(mask&(1<<x.i))).length,score=o.v+unused*3000;if(!winner||score<winner.score)winner={...o,score}}
+  if(!winner)return;
+  const assignment=Object.fromEntries(winner.a),masks=Object.fromEntries(sites.map(s=>[s,0])),count=Object.fromEntries(sites.map(s=>[s,0]));
+  for(const v of Object.values(assignment)){masks[v.site]|=bit[v.code];count[v.site]++}
+  // Si un esquema exacto no admite a todos por restricciones, aún se asigna
+  // un turno físico compatible; preferir ocho horas y evitar duplicar códigos.
+  for(const x of available.filter(x=>!assignment[x.i])){
+   let best=null;
+   for(const site of sites)for(const code of codes){const cost=elig.get(x.i+"|"+site+"|"+code);if(cost===undefined)continue;const gain=cov[masks[site]|bit[code]]-cov[masks[site]],over=E.shiftFor(code,params).hours-gain,dup=Number(Boolean(masks[site]&bit[code]));const score=-gain*coverageWeight[sites.indexOf(site)]+over*500+dup*2000+count[site]*30+cost;
+    if(!best||score<best.score)best={code,site,score}}
+   if(best){assignment[x.i]={code:best.code,site:best.site};masks[best.site]|=bit[best.code];count[best.site]++}
+   else assignment[x.i]=changes[x.k]||{code:"OTRO",site:x.p.home};
   }
-  // Never exchange continuity for an identical or worse coverage result.
-  const oldMask=Object.fromEntries(sites.map(site=>[site,0]));for(const x of available){const v=changes[x.k];if(bit[v.code])oldMask[v.site]|=bit[v.code]}
-  const measure=m=>sites.reduce((n,site,i)=>n+(24-cov[m[site]])*(i===3?1:100),0);
-  const oldPending=available.filter(x=>changes[x.k]?.code==="OTRO").length,newPending=Object.values(assignment).filter(v=>v.code==="OTRO").length;
-  if(measure(masks)<measure(oldMask)-1e-8||measure(masks)===measure(oldMask)&&newPending<oldPending)for(const x of available)changes[x.k]=assignment[x.i]
+  function metric(get){const m=Object.fromEntries(sites.map(s=>[s,0]));let total=0,missing=0,changesLocal=0;for(const x of available){const v=get(x);if(!bit[v?.code]||!sites.includes(v.site)){missing++;continue}m[v.site]|=bit[v.code];total+=E.shiftFor(v.code,params).hours;const prev=effective(x.p,pd);if(work(prev?.code)&&prev.site!==v.site&&prev.code!=="REM")changesLocal++}return missing*1e10+sites.reduce((s,site,i)=>s+(24-cov[m[site]])*coverageWeight[i],0)+(total-sites.reduce((s,site)=>s+cov[m[site]],0))*1000+changesLocal*180}
+  const before=metric(x=>changes[x.k]),after=metric(x=>assignment[x.i]);
+  if(after<before-1e-7){for(const x of available){const v=assignment[x.i],old=changes[x.k];if(v?.code!==old?.code||v?.site!==old?.site){if(v.site!==old?.site||group(v.code)!==group(old?.code))forceChanges.push(d+" · "+x.p.name+": "+(old?.site||"—")+"/"+(old?.code||"—")+" → "+v.site+"/"+v.code+" por cobertura o redistribución.");changes[x.k]=v}}}
  }
- for(const d of dates)repairDay(d);
-
+ for(const d of dates){repairDay(d,false);repairDay(d,true)}
  // Ajuste económico posterior: no modifica fechas, local, familia ni cobertura.
  const eePersonal=Object.fromEntries(people.map(p=>[p.id,0])),eePeriod=Object.fromEntries(people.map((p,i)=>[p.id,past[i]])),eeSite=Object.fromEntries(sites.map(s=>[s,0]));
  const eeGet=(p,d)=>changes[p.id+"|"+d]||base[p.id+"|"+d]||(!d.startsWith(month+"-")?ref[p.id+"|"+d]:null);
@@ -513,8 +529,8 @@ function generateCycles(state,month,options={}){
  if(result.em.cargo>0||result.ec.cargo>0)issues.push("Prioridad económica por cargo no alcanzada íntegramente.");
  if(result.em.individual>0||result.ec.individual>0)issues.push("Prioridad individual TPP1 no alcanzada íntegramente.");
  if(result.em.local>0)issues.push("Prioridad económica por local no alcanzada íntegramente.");
- const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,cargo:roleOf(r,p),h:round(result.personal[p.id]),cut:round(result.period[p.id])})).sort((a,b)=>b.h-a.h);const cycleViolations=auditCycles(state,month,merged),restViolations=auditRestCalendar(state,month,merged),localViolations=auditLocalStability(state,month,merged);const blockers=[...restViolations,...localViolations,...cycleViolations,...invalid.map(x=>x.message),...unresolved];if(result.gaps.slice(0,3).some(x=>x>0))blockers.push("Cobertura prioritaria incompleta TPP1–TPP3.");const gapDays=new Set(issues.filter(x=>x.includes("h nominales sin cobertura")).map(x=>x.slice(0,10)));if(support.some(x=>gapDays.has(x.slice(0,10))))blockers.push("Existen apoyos redundantes en días con cobertura incompleta; revisar distribución.");
- return {rankings,quality:continuity(people,dates,(id,d)=>merged[id+"|"+d]||ref[id+"|"+d],r),economicMonth:result.em,economicCut:result.ec,exceptions,invalid,regenerate:true,repairDates:[],support,unresolved,changes,issues:issues.concat(unresolved,cycleObservations,localExceptions,boundaryObservations,cycleViolations,restViolations,localViolations,blockers),assumptions,he:Object.fromEntries(sites.map(s=>[s,round(result.he[s])])),gaps:Object.fromEntries(sites.map((s,i)=>[s,result.gaps[i]])),cycleObservations,localExceptions,boundaryObservations,cycleViolations,restViolations,localViolations,blockers,cycleSummary,strictCycles:true};
+ const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,cargo:roleOf(r,p),h:round(result.personal[p.id]),cut:round(result.period[p.id])})).sort((a,b)=>b.h-a.h);const cycleViolations=auditCycles(state,month,merged),restViolations=auditRestCalendar(state,month,merged),localViolations=auditLocalStability(state,month,merged);const blockers=[...restViolations,...cycleViolations,...invalid.map(x=>x.message),...unresolved];if(result.gaps.slice(0,3).some(x=>x>0))blockers.push("Cobertura prioritaria incompleta TPP1–TPP3.");const gapDays=new Set(issues.filter(x=>x.includes("h nominales sin cobertura")).map(x=>x.slice(0,10)));if(support.some(x=>gapDays.has(x.slice(0,10))))blockers.push("Persisten solapamientos en días con cobertura incompleta; revisar distribución.");
+ return {rankings,quality:continuity(people,dates,(id,d)=>merged[id+"|"+d]||ref[id+"|"+d],r),economicMonth:result.em,economicCut:result.ec,exceptions,invalid,regenerate:true,repairDates:[],support,unresolved,changes,issues:issues.concat(unresolved,cycleObservations,boundaryObservations,cycleViolations,restViolations,blockers),assumptions,he:Object.fromEntries(sites.map(s=>[s,round(result.he[s])])),gaps:Object.fromEntries(sites.map((s,i)=>[s,result.gaps[i]])),cycleObservations,localExceptions,boundaryObservations,cycleViolations,restViolations,localViolations,blockers,forceChanges,cycleSummary,strictCycles:true};
 }
 function generate(state,month,options={}){
  if(options.onlyRests||state.planificacion?.restricciones?.reglas?.continuidadCiclo===false)return generateLegacy(state,month,options);
