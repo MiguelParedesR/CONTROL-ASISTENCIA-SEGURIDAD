@@ -271,7 +271,7 @@ function auditCycles(state,month,roster){
    if(b>maxB)out.push(active[0].date+" · "+p.name+": excede máximo B8 por ciclo.");
    previousNight=n>0;active=[];
   }
-  for(const d of dates){const v=roster[p.id+"|"+d];if(v?.code==="D"||v?.code==="VAC")finish();else if(work(v?.code))active.push({...v,date:d})}finish();
+  for(const d of dates){const v=roster[p.id+"|"+d];if(v?.code==="D"||v?.code==="VAC"){finish();if(v.code==="VAC")previousNight=false;}else if(work(v?.code))active.push({...v,date:d})}finish();
  }return out;
 }
 function auditRestCalendar(state,month,roster){
@@ -320,21 +320,21 @@ function generateCycles(state,month,options={}){
  const prevLookup=(p,d)=>lookup(p.id,d),phaseOf=cs=>cs.some(x=>night(x.code))?2:cs.some(x=>x.code==="B8")?1:cs.some(x=>work(x.code))?0:null;
  function history(p){
   let current=[],prior=[],inPrior=false;
-  for(let i=1;i<=62;i++){const d=add(dates[0],-i),v=prevLookup(p,d);if(!v)break;if(v.code==="D"||v.code==="VAC"){if(inPrior&&prior.length)break;inPrior=true;continue}if(work(v.code))(inPrior?prior:current).unshift({...v,date:d});}
+  for(let i=1;i<=62;i++){const d=add(dates[0],-i),v=prevLookup(p,d);if(!v)break;if(v.code==="VAC"){break}if(v.code==="D"){if(inPrior&&prior.length)break;inPrior=true;continue}if(work(v.code))(inPrior?prior:current).unshift({...v,date:d});}
   return {current,prior,phase:phaseOf(prior)};
  }
  for(let pi=0;pi<people.length;pi++){
-  const p=people[pi],hist=history(p),list=[],cur=[];let first=true;
+  const p=people[pi],hist=history(p),list=[],cur=[];let first=true,reset=lookup(p.id,add(dates[0],-1))?.code==="VAC";
   function flush(){
    if(!cur.length)return;
-   const anchor=first?hist.current:[],previous=first?hist.phase:null;
-   const b={pi,p,ds:cur.splice(0),anchor,previous,options:[],prev:list.length?list.at(-1):null,next:null};
+   const anchor=first?hist.current:[],previous=first&&!reset?hist.phase:null;
+   const b={pi,p,ds:cur.splice(0),anchor,previous,options:[],prev:list.length?list.at(-1):null,next:null,reset};
    if(b.prev!==null)blocks[b.prev].next=blocks.length;
-   list.push(blocks.length);blocks.push(b);first=false;
+   list.push(blocks.length);blocks.push(b);first=false;reset=false;
   }
-  for(const d of dates){const v=base[p.id+"|"+d];if(v?.code==="D"||v?.code==="VAC"){flush();first=false;continue}if(v?.code&&!work(v.code))continue;cur.push(d)}flush();
+  for(const d of dates){const v=base[p.id+"|"+d];if(v?.code==="D"||v?.code==="VAC"){flush();first=false;if(v.code==="VAC")reset=true;continue}if(v?.code&&!work(v.code))continue;cur.push(d)}flush();
   // If the month begins with a rest, the first new work cycle follows the last known cycle.
-  if(list.length&&!blocks[list[0]].anchor.length){blocks[list[0]].previous=phaseOf(hist.current)??hist.phase}
+  if(list.length&&!blocks[list[0]].anchor.length&&!blocks[list[0]].reset){blocks[list[0]].previous=phaseOf(hist.current)??hist.phase}
   byPerson.push(list);
  }
  const past=people.map(p=>{let h=0;for(const d of cut)if(!d.startsWith(month+"-")){const v=original[p.id+"|"+d]||ref[p.id+"|"+d];if(v)h+=hrs(v.code,d)}return h});
@@ -342,6 +342,7 @@ function generateCycles(state,month,options={}){
   const {p,ds,anchor}=b,ac=phaseOf(anchor),aB=anchor.filter(x=>x.code==="B8").length;
   if(anchor.length&&phase!==ac&&!(ac===0&&phase===1))return;
   if(phase===2&&noNight(p))return;
+  if(phase===1&&(r.turnosProhibidos?.[p.id]||[]).includes("B8"))return;
   if(anchor.length&&site!==anchor.at(-1).site&&anchor.at(-1).code!=="REM")return;
   if(anchor.some(v=>night(v.code))&&phase!==2)return;
   if(anchor.some(v=>v.code==="B8")&&phase!==1)return;
@@ -349,15 +350,7 @@ function generateCycles(state,month,options={}){
   if(phase===1&&(tail<1||tail>maxB||tail<aB))return;
   const remainingLate=phase===1?Math.max(0,tail-aB):0;
   // Do not treat the end of the visible sheet as the end of the work cycle.
-  let continuation=0,futureFirst=null,futureAfterRest=null;
-  if(ds.at(-1)===dates.at(-1)){
-   let afterRest=false;for(let i=1;i<=jornadas+2;i++){const d=add(ds.at(-1),i),v=original[p.id+"|"+d];if(!v){if(!afterRest)continuation+=Math.max(0,jornadas-anchor.length-ds.length-continuation);break}
-    if(v.code==="D"||v.code==="VAC"){afterRest=true;continue}
-    if(work(v.code)){if(afterRest){futureAfterRest=v;break}if(!futureFirst)futureFirst=v;continuation++}
-   }
-  }
-  if(futureFirst&&((phase===2)!==night(futureFirst.code)))return;
-  // The following already-saved cycle is not changed here. Its conflict is reported after selection.
+  let continuation=ds.at(-1)===dates.at(-1)?Math.max(0,jornadas-anchor.length-ds.length):0,futureFirst=null;
   const beginLate=anchor.length&&aB>0?0:Math.max(0,ds.length+continuation-remainingLate);
   const lateException=phase===1&&anchor.length&&aB>0&&ds.length>remainingLate&&(r.transicionesPermitidas?.[p.id]||[]).includes("B8>A8");
   if(phase===1&&anchor.length&&aB>0&&ds.length>remainingLate&&!lateException)return;
@@ -368,7 +361,7 @@ function generateCycles(state,month,options={}){
    const f=fixed(p,d),long=style===1||style===2&&j%2===0||style===3&&j%2===1||style>=4&&j===style-4;
    let choices=fam===2?(long?["C12","C8"]:["C8","C12"]):fam===1?["B8"]:(long?["A12","A8"]:["A8","A12"]);
    if(f){choices=choices.filter(c=>c===f.codigo);if(!choices.length&&!anchor.length)return; if(f.local!==site&&!anchor.length)return;}
-   const nextDate=add(d,1),future=!nextDate.startsWith(month+"-")?original[p.id+"|"+nextDate]:null;
+   const nextDate=add(d,1),future=null;
    let found=null;
    for(const c of choices){
     if(!allowed(p,d,c,site))continue;
@@ -397,83 +390,49 @@ function generateCycles(state,month,options={}){
  const fallback=b=>({phase:0,site:b.p.home,arr:b.ds.map(d=>({di:index[d],code:"OTRO",site:b.p.home,mask:0,h:0})),pending:b.ds.length,ex:0,he:0,cutHE:0,localCost:0,tail:0});
  for(const b of blocks){b.requiredNight=b.options.every(o=>o.phase===2&&o.pending===0);if(b.options.some(o=>o.pending===0))b.options=b.options.filter(o=>o.pending===0)}
  let rng=184873;const rand=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/4294967296};
- const expected=(p,prev)=>prev===null?null:prev===0?1:prev===1?(noNight(p)?0:2):0;
+ const expected=(p,prev)=>prev===null?null:(r.turnosProhibidos?.[p.id]||[]).includes("B8")&&noNight(p)?0:prev===0?1:prev===1?(noNight(p)?0:2):0;
  const compatible=(sel,i,o)=>{
-  const b=blocks[i],prev=b.prev!==null?sel[b.prev]:null,next=b.next!==null?sel[b.next]:null,prior=prev?.phase??b.previous;
+  const b=blocks[i],prev=b.prev!==null?sel[b.prev]:null,next=b.next!==null?sel[b.next]:null,prior=b.reset?null:(prev?.phase??b.previous);
   if(!b.anchor.length&&prior===2&&o.phase===2)return false;
-  if((next?.phase===2||b.next!==null&&blocks[b.next].requiredNight)&&o.phase===2)return false;
+  if(b.next!==null&&!blocks[b.next].reset&&(next?.phase===2||blocks[b.next].requiredNight)&&o.phase===2)return false;
   return true
  };
- const siteMask=people.map(p=>dates.map(d=>[0,1,2].map(f=>sites.reduce((m,site,i)=>m|((f===0?["A8","A12"]:f===1?["B8"]:["C8","C12"]).some(c=>allowed(p,d,c,site))?1<<i:0),0))));
- const possibleCodes=dates.map((d,di)=>[0,1,2].map(f=>people.map(p=>sites.map((site,si)=>{
-  const cs=f===0?["A12","A8"]:f===1?["B8"]:["C12","C8"];const c=cs.find(c=>allowed(p,d,c,site));return c?((1<<si)|((c==="A12"||c==="C12")?(1<<(si+4)):0)):0;
- }))));
- const reachableCache=dates.map(()=>[new Map(),new Map(),new Map()]),potentialCache=dates.map(()=>new Map());
- function reachable(di,f,mask){
-  const cache=reachableCache[di][f];if(cache.has(mask))return cache.get(mask);
-  let states=[0];for(let pi=0;pi<people.length;pi++)if(mask&(1<<pi)){
-   const next=new Set(states);for(const st of states)for(const a of possibleCodes[di][f][pi])if(a&&!(st&a&15))next.add(st|a);
-   states=[...next];
-  }
-  const maximal=states.filter(x=>!states.some(y=>x!==y&&(x&y)===x));cache.set(mask,maximal);return maximal;
- }
- function potential(di,a,b,c){
-  const k=a+4096*b+16777216*c,cache=potentialCache[di];if(cache.has(k))return cache.get(k);
-  let best=Infinity;const A=reachable(di,0,a),B=reachable(di,1,b),C=reachable(di,2,c);
-  for(const x of A)for(const y of B)for(const z of C){let score=0;for(let si=0;si<4;si++){const q=1<<si,l=q<<4;let m=0;if(x&q)m|=bit[x&l?"A12":"A8"];if(y&q)m|=bit.B8;if(z&q)m|=bit[z&l?"C12":"C8"];score+=(24-cov[m])*(si===3?1:100)}if(score<best)best=score}
-  cache.set(k,best);return best;
- }
- function evaluate(sel,details=false){
-  const masks=new Uint8Array(dates.length*4),families=new Uint16Array(dates.length*3),counts=new Uint8Array(dates.length*6),possible=new Uint8Array(dates.length*3),heSite=[0,0,0,0],personal=Object.fromEntries(people.map(p=>[p.id,0])),period=Object.fromEntries(people.map((p,i)=>[p.id,past[i]]));let pending=0,exceptions=0,rotation=0,away=0,siteChanges=0,shortMix=0,illegal=0;
-  for(let i=0;i<blocks.length;i++){
-   const b=blocks[i],o=sel[i],prev=b.prev!==null?sel[b.prev]:null,prior=prev?.phase??b.previous;
-   if(!b.anchor.length&&prior!==null){if(prior===2&&o.phase===2)illegal++;if(o.phase!==expected(b.p,prior))rotation++}
-   if(prev&&prev.site!==o.site)siteChanges++;
-   if(o.phase===1)shortMix+=Math.max(0,Math.min(maxB,b.ds.length-1)-o.tail);
-   pending+=o.pending;exceptions+=o.ex;away+=o.localCost;personal[b.p.id]+=o.he;period[b.p.id]+=o.cutHE;
-   for(const v of o.arr)if(v.mask){const si=sites.indexOf(v.site),fam=v.fam;let a=siteMask[b.pi][v.di][fam];masks[v.di*4+si]|=v.mask;heSite[si]+=v.h;families[v.di*3+fam]|=1<<b.pi;counts[v.di*6+fam]++;if(a&7)counts[v.di*6+3+fam]++;possible[v.di*3+fam]|=a}
-  }
-  const gaps=[0,0,0,0];let critical=0;
-  for(let i=0;i<masks.length;i++){const gap=24-cov[masks[i]];gaps[i%4]+=gap;if(i%4!==3)critical+=gap}
-  const he=Object.fromEntries(sites.map((s,i)=>[s,heSite[i]])),em=economics(people,r,personal,he),ec=economics(people,r,period);
-  let potentialCritical=0,potentialAll=0;
-  function relaxed(n,d,b,k){const x=k-Math.min(k,n),y=k-Math.min(k,d),both=Math.min(x,y),double=Math.min(b,both),single=Math.min(b-double,x+y-2*both);return (x+y)*12-double*8-single*4}
-  for(let i=0;i<dates.length;i++){let k=i*6;potentialCritical+=relaxed(counts[k+5],counts[k+3],counts[k+4],3);potentialAll+=relaxed(counts[k+2],counts[k],counts[k+1],4);for(let f of [0,2])for(let j=0;j<4;j++)if(!(possible[i*3+f]&(1<<j))){if(j<3)potentialCritical+=6;else potentialAll+=6}}
-  let optimum=0;for(let i=0;i<dates.length;i++)optimum+=potential(i,families[i*3],families[i*3+1],families[i*3+2]);
-  const score=illegal*1e12+critical*1e8+gaps[3]*1e5+optimum*100+pending*1e9+exceptions*1200+rotation*10000+shortMix*500+siteChanges*60+(em.cargo+ec.cargo)*8+(em.individual+ec.individual)*3+em.local*3;
-  return details?{score,masks,gaps,he,personal,period,em,ec,pending,exceptions,rotation,illegal}:score;
- }
+ // Optimización conjunta de ciclos completos por cobertura efectiva.
+ const count=blocks.length,duration=codes.map(c=>E.shiftFor(c,params).hours),codeIx=Object.fromEntries(codes.map((c,i)=>[c,i]));
+ const gapWeight=[10040,10020,10000,600];
+ const pools=blocks.map(b=>{const groups=new Map();for(const o of b.options){const key=o.site+"|"+o.phase+"|"+o.pending;const a=groups.get(key)||[];const covers=(x,y)=>x.arr.every((v,j)=>cov[v.mask|y.arr[j].mask]===cov[v.mask]);if(a.some(x=>covers(x,o)))continue;groups.set(key,a.filter(x=>!covers(o,x)).concat(o))}return [...groups.values()].flat()});
+ const neighbours=blocks.map((b,i)=>blocks.map((a,j)=>j!==i&&a.p.id!==b.p.id&&a.ds.some(d=>b.ds.includes(d))?j:-1).filter(j=>j>=0));
  let best=null,bestScore=Infinity;
- const count=blocks.length;
- for(let restart=0;restart<5;restart++){
-  const sel=[];
-  for(let i=0;i<count;i++){const b=blocks[i],prev=b.prev!==null?sel[b.prev]?.phase:b.previous,target=expected(b.p,prev);
-   const eligible=b.options.filter(o=>compatible(sel,i,o));const pool=eligible.length?eligible:[fallback(b)],ordered=pool.slice().sort((a,b2)=>(a.pending-b2.pending)*1000+(Number(a.phase!==target)-Number(b2.phase!==target))*100+(a.localCost-b2.localCost));sel.push(ordered[Math.floor(rand()*Math.min(ordered.length,restart?12:3))])}
-  let value=evaluate(sel);if(value<bestScore){bestScore=value;best=sel.slice()}
-  const iterations= Math.max(4000,count*260);
-  for(let k=0;k<iterations&&count;k++){
-   const i=Math.floor(rand()*count),b=blocks[i],o=b.options[Math.floor(rand()*b.options.length)],prior=sel[i];if(o===prior)continue;
-   // Simultaneous adjacent-cycle mutation avoids a local minimum where two
-   // night choices must be exchanged before either change is valid.
-   let j=null,priorJ=null;
-   if(!compatible(sel,i,o)){
-    if(o.phase!==2)continue;
-    j=b.prev!==null&&sel[b.prev]?.phase===2?b.prev:b.next!==null&&sel[b.next]?.phase===2?b.next:null;
-    if(j===null||blocks[j].requiredNight)continue;
-    const pool=blocks[j].options.filter(x=>x.phase!==2&&compatible(sel,j,x));if(!pool.length)continue;
-    priorJ=sel[j];sel[j]=pool[Math.floor(rand()*pool.length)];
-    if(!compatible(sel,i,o)){sel[j]=priorJ;continue}
-   }
-   sel[i]=o;const v=evaluate(sel),temp=900000*Math.pow(.000025,k/iterations);
-   if(v<=value||rand()<Math.exp((value-v)/temp)){value=v;if(v<bestScore){bestScore=v;best=sel.slice()}}else {sel[i]=prior;if(j!==null)sel[j]=priorJ}
+ for(let restart=0;restart<16;restart++){
+  const sel=[],cnt=new Int16Array(dates.length*4*5);let cost=0;
+  function bucket(k){let m=0,h=0;for(let z=0;z<5;z++){const n=cnt[k*5+z];if(n){m|=1<<z;h+=n*duration[z]}}return (24-cov[m])*gapWeight[k%4]+(h-cov[m])*25;}
+  function edge(i){const b=blocks[i],o=sel[i];if(!o)return 0;const prev=b.prev===null?null:sel[b.prev],prior=b.reset?null:(prev?.phase??b.previous);return (!b.anchor.length&&prior!==null&&o.phase!==expected(b.p,prior)?35:0)+(prev&&prev.site!==o.site?4:0);}
+  function stat(o){return o?o.pending*1e8+o.ex*15+(o.phase===1?Math.max(0,3-o.tail)*2:0):0}
+  function touch(o,sign){if(!o)return;for(const v of o.arr){if(!v.mask)continue;const k=v.di*4+sites.indexOf(v.site),z=codeIx[v.code],old=bucket(k);cnt[k*5+z]+=sign;cost+=bucket(k)-old}}
+  function set(i,o){const old=sel[i];cost-=edge(i);if(blocks[i].next!==null)cost-=edge(blocks[i].next);cost+=stat(o)-stat(old);touch(old,-1);sel[i]=o;touch(o,1);cost+=edge(i);if(blocks[i].next!==null)cost+=edge(blocks[i].next)}
+  function legal(i){return compatible(sel,i,sel[i])&&(blocks[i].prev===null||!sel[blocks[i].prev]||compatible(sel,blocks[i].prev,sel[blocks[i].prev]))&&(blocks[i].next===null||!sel[blocks[i].next]||compatible(sel,blocks[i].next,sel[blocks[i].next]))}
+  cost=dates.length*24*gapWeight.reduce((s,w)=>s+w,0);
+  for(let i=0;i<count;i++){
+   const pool=pools[i].filter(o=>compatible(sel,i,o));const use=pool.length?pool:[fallback(blocks[i])];
+   let win=null,w=Infinity;for(const o of use){set(i,o);const value=cost+rand()*(restart?120000:1000);if(value<w){w=value;win=o}}set(i,win);
   }
+  function keep(){if(cost<bestScore){bestScore=cost;best=sel.slice()}}
+  keep();
+  const iter=40000;
+  for(let k=0;k<iter;k++){
+   if(!count)break;
+   const i=Math.floor(rand()*count),old=sel[i];let o=pools[i][Math.floor(rand()*pools[i].length)],j=null,prev=null,next=null;
+   if(rand()<0.45&&neighbours[i].length){j=neighbours[i][Math.floor(rand()*neighbours[i].length)];prev=sel[j];const a=pools[i].filter(x=>x.site===prev.site&&x.phase===prev.phase),c=pools[j].filter(x=>x.site===old.site&&x.phase===old.phase);if(a.length&&c.length&&rand()<0.8){o=a[Math.floor(rand()*a.length)];next=c[Math.floor(rand()*c.length)]}else next=pools[j][Math.floor(rand()*pools[j].length)]}
+   if(o===old&&(j===null||prev===next))continue;
+   const before=cost;set(i,o);if(j!==null)set(j,next);
+   if(!legal(i)||(j!==null&&!legal(j))||cost>before&&rand()>=Math.exp((before-cost)/(170000*Math.pow(0.00005,k/iter)))){if(j!==null)set(j,prev);set(i,old)}else keep()
+  }
+  for(let pass=0;pass<4;pass++){let changed=false;for(let i=0;i<count;i++){let old=sel[i],win=old,w=cost;for(const o of pools[i]){if(o===old||!compatible(sel,i,o))continue;set(i,o);if(legal(i)&&cost<w-0.0001){w=cost;win=o}set(i,old)}if(win!==old){set(i,win);changed=true}}keep();if(!changed)break}
  }
  if(!best)best=[];
- // Deterministic polishing of the selected whole-cycle solution.
- for(let pass=0;pass<3;pass++){let improved=false;for(let i=0;i<count;i++){const prior=best[i];let winner=prior;for(const o of blocks[i].options){if(o===winner||!compatible(best,i,o))continue;best[i]=o;const v=evaluate(best);if(v<bestScore-1e-8){bestScore=v;winner=o;improved=true}}best[i]=winner}if(!improved)break}
- const initial=evaluate(best,true),unresolved=[],cycleObservations=[],boundaryObservations=[],support=[],cycleSummary=[],familyByDate={},preferred={};
+ const unresolved=[],cycleObservations=[],boundaryObservations=[],support=[],cycleSummary=[],familyByDate={},preferred={};
  for(let i=0;i<count;i++){
-  const b=blocks[i],o=best[i],prior=b.prev!==null?best[b.prev].phase:b.previous,exp=expected(b.p,prior);
+  const b=blocks[i],o=best[i],prior=b.reset?null:(b.prev!==null?best[b.prev].phase:b.previous),exp=expected(b.p,prior);
   for(const v of o.arr){const d=dates[v.di],k=b.p.id+"|"+d;changes[k]={code:v.code,site:v.site};if(v.fam!==undefined)familyByDate[k]=v.fam;preferred[k]=o.site}
   if(!b.anchor.length&&exp!==null&&o.phase!==exp)cycleObservations.push(b.ds[0]+" · "+b.p.name+": ciclo "+["día","mixto","noche"][o.phase]+" en vez de "+["día","mixto","noche"][exp]+"; revisar cobertura/restricciones.");
   cycleSummary.push({id:b.p.id,name:b.p.name,from:b.ds[0],to:b.ds.at(-1),site:o.site,phase:["Día","Mixto","Noche"][o.phase],pending:o.pending});
@@ -487,7 +446,7 @@ function generateCycles(state,month,options={}){
   const elig=new Map();
   for(const {p,i,k} of available)for(const site of sites)for(const code of codes){
    if(site!==preferred[k]||group(code)!==familyByDate[k]||!allowed(p,d,code,site))continue;
-   const pd=add(d,-1),nd=add(d,1),pv=current[p.id+"|"+pd]||ref[p.id+"|"+pd],nv=current[p.id+"|"+nd];
+   const pd=add(d,-1),nd=add(d,1),pv=current[p.id+"|"+pd]||ref[p.id+"|"+pd],nv=nd.startsWith(month+"-")?current[p.id+"|"+nd]:null;
    if(!transition(p.id,pv?.code,code,r,paramsAt(pd),paramsAt(d)).ok||!transition(p.id,code,nv?.code,r,paramsAt(d),paramsAt(nd)).ok)continue;
    const cost=Number(site!==preferred[k])*1600+Number(work(pv?.code)&&pv.site!==site)*250+Number(work(nv?.code)&&nv.site!==site)*250+Number(code!==changes[k]?.code)*6;
    elig.set(i+"|"+site+"|"+code,cost);
@@ -517,6 +476,27 @@ function generateCycles(state,month,options={}){
   if(measure(masks)<measure(oldMask)-1e-8||measure(masks)===measure(oldMask)&&newPending<oldPending)for(const x of available)changes[x.k]=assignment[x.i]
  }
  for(const d of dates)repairDay(d);
+
+ // Ajuste económico posterior: no modifica fechas, local, familia ni cobertura.
+ const eePersonal=Object.fromEntries(people.map(p=>[p.id,0])),eePeriod=Object.fromEntries(people.map((p,i)=>[p.id,past[i]])),eeSite=Object.fromEntries(sites.map(s=>[s,0]));
+ const eeGet=(p,d)=>changes[p.id+"|"+d]||base[p.id+"|"+d]||(!d.startsWith(month+"-")?ref[p.id+"|"+d]:null);
+ for(const p of people)for(const d of dates){const v=eeGet(p,d);if(!work(v?.code))continue;const h=hrs(v.code,d);eePersonal[p.id]+=h;if(cut.has(d))eePeriod[p.id]+=h;if(v.site in eeSite)eeSite[v.site]+=h}
+ const eeCost=()=>{const x=economics(people,r,eePersonal,eeSite),y=economics(people,r,eePeriod);return (x.cargo+y.cargo)*8+(x.individual+y.individual)*3+x.local*3};
+ for(let pass=0;pass<6;pass++){let improved=false;
+  for(const d of dates)for(const p of people){const k=p.id+"|"+d,v=changes[k];if(!v||!bit[v.code])continue;const alt={A8:"A12",A12:"A8",C8:"C12",C12:"C8"}[v.code];if(!alt||!allowed(p,d,alt,v.site))continue;
+   const pd=add(d,-1),nd=add(d,1),prev=eeGet(p,pd),next=nd.startsWith(month+"-")?eeGet(p,nd):null;
+   if(!transition(p.id,prev?.code,alt,r,paramsAt(pd),paramsAt(d)).ok||!transition(p.id,alt,next?.code,r,paramsAt(d),paramsAt(nd)).ok)continue;
+   const others=people.filter(x=>x.id!==p.id).map(x=>eeGet(x,d)).filter(x=>x?.site===v.site),mask=others.reduce((m,x)=>m|(bit[x.code]||0),0);
+   if(cov[mask|bit[alt]]!==cov[mask|bit[v.code]])continue;
+   const overlap=E.shiftFor(alt,params).hours-E.shiftFor(v.code,params).hours;
+   const delta=hrs(alt,d)-hrs(v.code,d),before=eeCost();
+   eePersonal[p.id]+=delta;eeSite[v.site]+=delta;if(cut.has(d))eePeriod[p.id]+=delta;
+   const after=eeCost();
+   // Do not buy an economic improvement by creating extra overlapping hours.
+   if(overlap<=0&&(after<before-1e-7||overlap<0&&after<=before+1e-7)){changes[k]={...v,code:alt};improved=true}
+   else{eePersonal[p.id]-=delta;eeSite[v.site]-=delta;if(cut.has(d))eePeriod[p.id]-=delta}
+  }if(!improved)break
+ }
  const merged={...original,...changes};
  // Diagnose immutable next-month sequences separately from the generated month.
  for(const p of people){const last=cycleSummary.filter(c=>c.id===p.id).at(-1);if(!last)continue;let firstRest=false,firstWork=null,secondWork=null;for(let i=1;i<=jornadas+2;i++){const d=add(dates.at(-1),i),v=original[p.id+"|"+d];if(!v)break;if(v.code==="D"||v.code==="VAC"){firstRest=true;continue}if(work(v.code)){if(firstRest){secondWork={...v,date:d};break}if(!firstWork)firstWork={...v,date:d}}}if(last.phase==="Noche"&&secondWork&&night(secondWork.code))boundaryObservations.push(secondWork.date+" · "+p.name+": el mes siguiente ya contiene otro ciclo nocturno. Regenerar la hoja siguiente después de confirmar esta propuesta.");if(last.to===dates.at(-1)&&firstWork&&((last.phase==="Noche")!==night(firstWork.code)))boundaryObservations.push(firstWork.date+" · "+p.name+": familia del mes siguiente incompatible con el cierre del ciclo; revisar esa hoja.")}
@@ -528,7 +508,7 @@ function generateCycles(state,month,options={}){
  for(const c of cycleSummary)c.pending=dates.filter(d=>d>=c.from&&d<=c.to&&merged[c.id+"|"+d]?.code==="OTRO").length;
  for(let di=0;di<dates.length;di++)for(let si=0;si<4;si++){const h=24-cov[result.masks[di*4+si]];if(h>1e-6)issues.push(dates[di]+" · "+sites[si]+": "+round(h)+" h nominales sin cobertura.")}
  for(const d of dates)for(const site of sites){let mask=0;const vs=people.map(p=>({p,v:merged[p.id+"|"+d]})).filter(x=>x.v?.site===site&&bit[x.v.code]).sort((a,b)=>E.shiftFor(b.v.code,params).hours-E.shiftFor(a.v.code,params).hours);for(const x of vs){const next=mask|bit[x.v.code];if(cov[next]===cov[mask])support.push(d+" · "+x.p.name+": "+x.v.code+" en "+site+" (apoyo; no suma cobertura simultánea).");mask=next}}
- const rotations=transitionAudit(state,merged).filter(x=>x.date.startsWith(month+"-")||x.date===add(dates.at(-1),1)),exceptions=rotations.filter(x=>x.ok&&x.exception),invalid=rotations.filter(x=>!x.ok);
+ const rotations=transitionAudit(state,merged).filter(x=>x.date.startsWith(month+"-")),exceptions=rotations.filter(x=>x.ok&&x.exception),invalid=rotations.filter(x=>!x.ok);
  for(const x of invalid)issues.push(x.message);
  if(result.em.cargo>0||result.ec.cargo>0)issues.push("Prioridad económica por cargo no alcanzada íntegramente.");
  if(result.em.individual>0||result.ec.individual>0)issues.push("Prioridad individual TPP1 no alcanzada íntegramente.");
