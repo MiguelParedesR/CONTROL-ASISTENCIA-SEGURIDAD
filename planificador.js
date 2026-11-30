@@ -307,7 +307,41 @@ function auditLocalStability(state,month,roster){
   }
  }return out
 }
+
+function chronologicalState(state,month){
+ const filter=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>(k.split("|")[1]||"").slice(0,7)<=month));
+ return {...state,roster:filter(state.roster),planificacion:{...state.planificacion,referencia:filter(state.planificacion?.referencia),vacaciones:filter(state.planificacion?.vacaciones)}}
+}
+function auditChronology(state,month,roster){
+ const dates=E.monthDates(month),cfg=state.planificacion||{},r=cfg.restricciones||{},out=[],max=r.reglas?.maxB8??3;
+ for(const p of state.people){
+  const k=d=>p.id+"|"+d,lookup=d=>roster[k(d)]||cfg.referencia?.[k(d)];
+  let anchor=[],prior=[],afterRest=false,reset=false;
+  for(let i=1;i<=62;i++){const d=add(dates[0],-i),v=lookup(d);if(!v)break;if(v.code==="VAC"){reset=true;break}if(v.code==="D"){if(afterRest&&prior.length)break;afterRest=true;continue}if(work(v.code))(afterRest?prior:anchor).unshift(v)}
+  let last=anchor.at(-1)?.code??null,late=anchor.filter(v=>v.code==="B8").length,previousNight=!reset&&night(prior.at(-1)?.code),inCycle=anchor.length>0;
+  for(const d of dates){const v=roster[k(d)];if(!v)continue;
+   if(v.code==="D"||v.code==="VAC"){if(inCycle)previousNight=night(last);if(v.code==="VAC")previousNight=false;last=null;late=0;inCycle=false;continue}
+   if(!work(v.code))continue;
+   if(v.code==="REM")out.push(d+" · "+p.name+": REM no autorizado por regeneración.");
+   if(inCycle&&last!==null&&night(last)!==night(v.code))out.push(d+" · "+p.name+": cambio día/noche dentro del ciclo.");
+   if(!inCycle&&previousNight&&night(v.code))out.push(d+" · "+p.name+": noche consecutiva respecto al ciclo anterior.");
+   if(v.code==="B8"&&++late>max)out.push(d+" · "+p.name+": supera "+max+" B8 contando el mes anterior.");
+   last=v.code;inCycle=true;
+  }
+ }return out
+}
+function auditAssignments(state,month,roster){
+ const r=state.planificacion?.restricciones||{},out=[];
+ for(const p of state.people)for(const d of E.monthDates(month)){const k=p.id+"|"+d,v=roster[k],old=state.roster?.[k],fixed=r.diaFijo?.[p.id];
+  if(old?.code==="VAC"||state.planificacion?.vacaciones?.[k]){if(v?.code!=="VAC")out.push(d+" · "+p.name+": vacaciones no conservadas.");continue}
+  if(!v?.code||v.code==="OTRO"||v.code==="REM"){out.push(d+" · "+p.name+": no existe turno físico o condición válida.");continue}
+  if(!work(v.code))continue;
+  if((r.localesProhibidos?.[p.id]||[]).includes(v.site)||(r.turnosProhibidos?.[p.id]||[]).includes(v.code)||night(v.code)&&(r.sinNoche||[]).includes(p.id)||fixed?.dias.includes(day(d))&&(fixed.codigo!==v.code||fixed.local!==v.site))out.push(d+" · "+p.name+": incumple restricción individual.")
+ }return out
+}
+
 function generateCycles(state,month,options={}){
+ state=chronologicalState(state,month);const profile=options.profile||0;
  const people=state.people,dates=E.monthDates(month),r=state.planificacion?.restricciones||{},reg=r.reglas||{},cfg=state.planificacion||{},original=state.roster||{},ref=cfg.referencia||{},vac=cfg.vacaciones||{},params={...E.defaults,...state.rules?.[month]},cut=new Set(E.cutDates(month)),sites=E.sites,codes=["A8","B8","C8","A12","C12"],bit=Object.fromEntries(codes.map((c,i)=>[c,1<<i])),index=Object.fromEntries(dates.map((d,i)=>[d,i])),maxB=reg.maxB8??3,jornadas=reg.jornadas??7;
  if(!people.length||people.length>12)throw Error("El generador admite de 1 a 12 colaboradores.");
  const stripped={...original};for(const [k,v] of Object.entries(stripped))if(k.split("|")[1]?.startsWith(month+"-")&&(work(v.code)||v.code==="OTRO"||v.code==="D"))delete stripped[k];
@@ -317,7 +351,7 @@ function generateCycles(state,month,options={}){
  const noNight=p=>(r.sinNoche||[]).includes(p.id)||["C8","C12"].every(c=>(r.turnosProhibidos?.[p.id]||[]).includes(c));
  const fixed=(p,d)=>r.diaFijo?.[p.id]?.dias.includes(day(d))?r.diaFijo[p.id]:null;
  const allowed=(p,d,c,s)=>!(r.localesProhibidos?.[p.id]||[]).includes(s)&&!(r.turnosProhibidos?.[p.id]||[]).includes(c)&&!(night(c)&&noNight(p))&&(!fixed(p,d)||(fixed(p,d).codigo===c&&fixed(p,d).local===s));
- const prevLookup=(p,d)=>lookup(p.id,d),phaseOf=cs=>cs.some(x=>night(x.code))?2:cs.some(x=>x.code==="B8")?1:cs.some(x=>work(x.code))?0:null;
+ const prevLookup=(p,d)=>lookup(p.id,d),phaseOf=cs=>cs.length?group(cs.at(-1).code):null;
  function history(p){
   let current=[],prior=[],inPrior=false;
   for(let i=1;i<=62;i++){const d=add(dates[0],-i),v=prevLookup(p,d);if(!v)break;if(v.code==="VAC"){break}if(v.code==="D"){if(inPrior&&prior.length)break;inPrior=true;continue}if(work(v.code))(inPrior?prior:current).unshift({...v,date:d});}
@@ -343,9 +377,9 @@ function generateCycles(state,month,options={}){
   if(anchor.length&&phase!==ac&&!(ac===0&&phase===1))return;
   if(phase===2&&noNight(p))return;
   if(phase===1&&(r.turnosProhibidos?.[p.id]||[]).includes("B8"))return;
-  if(anchor.length&&site!==anchor.at(-1).site&&anchor.at(-1).code!=="REM")return;
-  if(anchor.some(v=>night(v.code))&&phase!==2)return;
-  if(anchor.some(v=>v.code==="B8")&&phase!==1)return;
+  if(profile===0&&anchor.length&&site!==anchor.at(-1).site&&anchor.at(-1).code!=="REM")return;
+  if(anchor.length&&night(anchor.at(-1).code)&&phase!==2)return;
+  if(anchor.at(-1)?.code==="B8"&&phase!==1)return;
   // A mixed cycle has a day segment followed by at most maxB late shifts.
   if(phase===1&&(tail<1||tail>maxB||tail<aB))return;
   const remainingLate=phase===1?Math.max(0,tail-aB):0;
@@ -354,8 +388,8 @@ function generateCycles(state,month,options={}){
   const beginLate=anchor.length&&aB>0?0:Math.max(0,ds.length+continuation-remainingLate);
   const lateException=phase===1&&anchor.length&&aB>0&&ds.length>remainingLate&&(r.transicionesPermitidas?.[p.id]||[]).includes("B8>A8");
   if(phase===1&&anchor.length&&aB>0&&ds.length>remainingLate&&!lateException)return;
-  if(phase===1&&!anchor.length&&beginLate===0&&ds.length>1)return;if(phase===1&&futureFirst?.code==="B8"&&remainingLate===0)return;
-  let last=anchor.at(-1),pending=0,ex=0,he=0,cutHE=0,arr=[],localCost=0;
+  if(phase===1&&!anchor.length&&beginLate===0&&ds.length>(profile===0?1:maxB))return;if(phase===1&&futureFirst?.code==="B8"&&remainingLate===0)return;
+  let last=anchor.at(-1),pending=0,ex=0,he=0,cutHE=0,arr=[],localCost=anchor.length&&anchor.at(-1).site!==site?ds.length:0;
   for(let j=0;j<ds.length;j++){
    const d=ds[j],di=index[d],fam=phase===2?2:phase===1&&j>=beginLate&&!(lateException&&j>=remainingLate)?1:0;
    const f=fixed(p,d),long=style===1||style===2&&j%2===0||style===3&&j%2===1||style>=4&&j===style-4;
@@ -389,7 +423,7 @@ function generateCycles(state,month,options={}){
  // conflict with the continuation; in that case leave the conflicting cycle pending.
  const fallback=b=>({phase:0,site:b.p.home,arr:b.ds.map(d=>({di:index[d],code:"OTRO",site:b.p.home,mask:0,h:0})),pending:b.ds.length,ex:0,he:0,cutHE:0,localCost:0,tail:0});
  for(const b of blocks){b.requiredNight=b.options.every(o=>o.phase===2&&o.pending===0);if(b.options.some(o=>o.pending===0))b.options=b.options.filter(o=>o.pending===0)}
- let rng=184873;const rand=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/4294967296};
+ let rng=184873+profile*81239;const rand=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/4294967296};
  const expected=(p,prev)=>prev===null?null:(r.turnosProhibidos?.[p.id]||[]).includes("B8")&&noNight(p)?0:prev===0?1:prev===1?(noNight(p)?0:2):0;
  const compatible=(sel,i,o)=>{
   const b=blocks[i],prev=b.prev!==null?sel[b.prev]:null,next=b.next!==null?sel[b.next]:null,prior=b.reset?null:(prev?.phase??b.previous);
@@ -399,14 +433,14 @@ function generateCycles(state,month,options={}){
  };
  // Optimización conjunta de ciclos completos por cobertura efectiva.
  const count=blocks.length,duration=codes.map(c=>E.shiftFor(c,params).hours),codeIx=Object.fromEntries(codes.map((c,i)=>[c,i]));
- const gapWeight=[10040,10020,10000,600];
+ const gapWeight=profile===2?[11000,10500,10000,300]:profile===3?[10100,10050,10000,100]:[10040,10020,10000,600];
  const pools=blocks.map(b=>{const groups=new Map();for(const o of b.options){const key=o.site+"|"+o.phase+"|"+o.pending;const a=groups.get(key)||[];const covers=(x,y)=>x.arr.every((v,j)=>cov[v.mask|y.arr[j].mask]===cov[v.mask]);if(a.some(x=>covers(x,o)))continue;groups.set(key,a.filter(x=>!covers(o,x)).concat(o))}return [...groups.values()].flat()});
  const neighbours=blocks.map((b,i)=>blocks.map((a,j)=>j!==i&&a.p.id!==b.p.id&&a.ds.some(d=>b.ds.includes(d))?j:-1).filter(j=>j>=0));
  let best=null,bestScore=Infinity;
- for(let restart=0;restart<16;restart++){
+ for(let restart=0;restart<(profile===0?16:8);restart++){
   const sel=[],cnt=new Int16Array(dates.length*4*5);let cost=0;
   function bucket(k){let m=0,h=0;for(let z=0;z<5;z++){const n=cnt[k*5+z];if(n){m|=1<<z;h+=n*duration[z]}}return (24-cov[m])*gapWeight[k%4]+(h-cov[m])*25;}
-  function edge(i){const b=blocks[i],o=sel[i];if(!o)return 0;const prev=b.prev===null?null:sel[b.prev],prior=b.reset?null:(prev?.phase??b.previous);return (!b.anchor.length&&prior!==null&&o.phase!==expected(b.p,prior)?35:0)+(prev&&prev.site!==o.site?4:0);}
+  function edge(i){const b=blocks[i],o=sel[i];if(!o)return 0;const prev=b.prev===null?null:sel[b.prev],prior=b.reset?null:(prev?.phase??b.previous);return (!b.anchor.length&&prior!==null&&o.phase!==expected(b.p,prior)?(profile===0?35:100):0)+(prev&&prev.site!==o.site?4:0)+o.localCost*(profile===0?0:45);}
   function stat(o){return o?o.pending*1e8+o.ex*15+(o.phase===1?Math.max(0,3-o.tail)*2:0):0}
   function touch(o,sign){if(!o)return;for(const v of o.arr){if(!v.mask)continue;const k=v.di*4+sites.indexOf(v.site),z=codeIx[v.code],old=bucket(k);cnt[k*5+z]+=sign;cost+=bucket(k)-old}}
   function set(i,o){const old=sel[i];cost-=edge(i);if(blocks[i].next!==null)cost-=edge(blocks[i].next);cost+=stat(o)-stat(old);touch(old,-1);sel[i]=o;touch(o,1);cost+=edge(i);if(blocks[i].next!==null)cost+=edge(blocks[i].next)}
@@ -418,7 +452,7 @@ function generateCycles(state,month,options={}){
   }
   function keep(){if(cost<bestScore){bestScore=cost;best=sel.slice()}}
   keep();
-  const iter=40000;
+  const iter=profile===0?40000:24000;
   for(let k=0;k<iter;k++){
    if(!count)break;
    const i=Math.floor(rand()*count),old=sel[i];let o=pools[i][Math.floor(rand()*pools[i].length)],j=null,prev=null,next=null;
@@ -455,9 +489,9 @@ function generateCycles(state,month,options={}){
    const old=changes[k],fam=familyByDate[k],prev=effective(p,pd),next=nd.startsWith(month+"-")?effective(p,nd):null;
    const lateMove=allowLate&&fam===0&&code==="B8";
    if(group(code)!==fam&&!lateMove||!allowed(p,d,code,site))continue;
-   if(lateMove){let late=1;for(let step=1;step<=jornadas+1;step++){const v=effective(p,add(d,-step));if(!v||["D","VAC"].includes(v.code))break;if(v.code==="B8")late++}for(let step=1;step<=jornadas+1;step++){const fd=add(d,step);if(!fd.startsWith(month+"-"))break;const v=effective(p,fd);if(!v||["D","VAC"].includes(v.code))break;if(v.code==="B8")late++}if(late>maxB)continue}
+   if(code==="B8"){let late=1;for(let step=1;step<=jornadas+1;step++){const v=effective(p,add(d,-step));if(!v||["D","VAC"].includes(v.code))break;if(v.code==="B8")late++}for(let step=1;step<=jornadas+1;step++){const fd=add(d,step);if(!fd.startsWith(month+"-"))break;const v=effective(p,fd);if(!v||["D","VAC"].includes(v.code))break;if(v.code==="B8")late++}if(late>maxB)continue}
    if(!transition(p.id,prev?.code,code,r,paramsAt(pd),paramsAt(d)).ok||!transition(p.id,code,next?.code,r,paramsAt(d),paramsAt(nd)).ok)continue;
-   const cost=Number(work(prev?.code)&&prev.site!==site&&prev.code!=="REM")*180+Number(site!==old?.site)*65+Number(site!==preferred[k])*30+Number(work(next?.code)&&next.site!==site)*15+Number(code!==old?.code)*4+Number(lateMove)*300;
+   const cost=Number(work(prev?.code)&&prev.site!==site&&prev.code!=="REM")*(profile===0?180:350)+Number(site!==old?.site)*65+Number(site!==preferred[k])*30+Number(work(next?.code)&&next.site!==site)*(profile===0?15:350)+Number(code!==old?.code)*4+Number(lateMove)*300;
    elig.set(i+"|"+site+"|"+code,cost);
   }
   // Enumerar solo puestos reales de los dos esquemas operativos, incluso cuando
@@ -488,11 +522,21 @@ function generateCycles(state,month,options={}){
    if(best){assignment[x.i]={code:best.code,site:best.site};masks[best.site]|=bit[best.code];count[best.site]++}
    else assignment[x.i]=changes[x.k]||{code:"OTRO",site:x.p.home};
   }
-  function metric(get){const m=Object.fromEntries(sites.map(s=>[s,0]));let total=0,missing=0,changesLocal=0;for(const x of available){const v=get(x);if(!bit[v?.code]||!sites.includes(v.site)){missing++;continue}m[v.site]|=bit[v.code];total+=E.shiftFor(v.code,params).hours;const prev=effective(x.p,pd);if(work(prev?.code)&&prev.site!==v.site&&prev.code!=="REM")changesLocal++}return missing*1e10+sites.reduce((s,site,i)=>s+(24-cov[m[site]])*coverageWeight[i],0)+(total-sites.reduce((s,site)=>s+cov[m[site]],0))*1000+changesLocal*180}
+  function metric(get){const m=Object.fromEntries(sites.map(s=>[s,0]));let total=0,missing=0,changesLocal=0;for(const x of available){const v=get(x);if(!bit[v?.code]||!sites.includes(v.site)){missing++;continue}m[v.site]|=bit[v.code];total+=E.shiftFor(v.code,params).hours;const prev=effective(x.p,pd);if(work(prev?.code)&&prev.site!==v.site&&prev.code!=="REM")changesLocal++;const next=nd.startsWith(month+"-")?effective(x.p,nd):null;if(profile!==0&&work(next?.code)&&next.site!==v.site&&next.code!=="REM")changesLocal++}return missing*1e10+sites.reduce((s,site,i)=>s+(24-cov[m[site]])*coverageWeight[i],0)+(total-sites.reduce((s,site)=>s+cov[m[site]],0))*1000+changesLocal*180}
   const before=metric(x=>changes[x.k]),after=metric(x=>assignment[x.i]);
   if(after<before-1e-7){for(const x of available){const v=assignment[x.i],old=changes[x.k];if(v?.code!==old?.code||v?.site!==old?.site){if(v.site!==old?.site||group(v.code)!==group(old?.code))forceChanges.push(d+" · "+x.p.name+": "+(old?.site||"—")+"/"+(old?.code||"—")+" → "+v.site+"/"+v.code+" por cobertura o redistribución.");changes[x.k]=v}}}
  }
  for(const d of dates){repairDay(d,false);repairDay(d,true)}
+ if(profile!==0)for(const d of dates.slice().reverse()){repairDay(d,false);repairDay(d,true)}
+
+ // Los intercambios equivalentes solo se aceptan cuando evitan traslados.
+ function adjacentCost(p,d,site){let n=0;for(const delta of [-1,1]){const nd=add(d,delta);if(delta===1&&!nd.startsWith(month+"-"))continue;const v=effective(p,nd);if(work(v?.code)&&v.code!=="REM"&&v.site!==site)n++}return n}
+ for(let pass=0;pass<4;pass++){let improved=false;
+  for(const d of dates)for(let i=0;i<people.length;i++)for(let j=i+1;j<people.length;j++){const p=people[i],q=people[j],a=p.id+"|"+d,b=q.id+"|"+d,x=changes[a],y=changes[b];
+   if(!x||!y||!bit[x.code]||x.code!==y.code||x.site===y.site||!allowed(p,d,x.code,y.site)||!allowed(q,d,y.code,x.site))continue;
+   if(adjacentCost(p,d,y.site)+adjacentCost(q,d,x.site)<adjacentCost(p,d,x.site)+adjacentCost(q,d,y.site)){changes[a]={...x,site:y.site};changes[b]={...y,site:x.site};improved=true}
+  }if(!improved)break
+ }
  // Ajuste económico posterior: no modifica fechas, local, familia ni cobertura.
  const eePersonal=Object.fromEntries(people.map(p=>[p.id,0])),eePeriod=Object.fromEntries(people.map((p,i)=>[p.id,past[i]])),eeSite=Object.fromEntries(sites.map(s=>[s,0]));
  const eeGet=(p,d)=>changes[p.id+"|"+d]||base[p.id+"|"+d]||(!d.startsWith(month+"-")?ref[p.id+"|"+d]:null);
@@ -514,8 +558,7 @@ function generateCycles(state,month,options={}){
   }if(!improved)break
  }
  const merged={...original,...changes};
- // Diagnose immutable next-month sequences separately from the generated month.
- for(const p of people){const last=cycleSummary.filter(c=>c.id===p.id).at(-1);if(!last)continue;let firstRest=false,firstWork=null,secondWork=null;for(let i=1;i<=jornadas+2;i++){const d=add(dates.at(-1),i),v=original[p.id+"|"+d];if(!v)break;if(v.code==="D"||v.code==="VAC"){firstRest=true;continue}if(work(v.code)){if(firstRest){secondWork={...v,date:d};break}if(!firstWork)firstWork={...v,date:d}}}if(last.phase==="Noche"&&secondWork&&night(secondWork.code))boundaryObservations.push(secondWork.date+" · "+p.name+": el mes siguiente ya contiene otro ciclo nocturno. Regenerar la hoja siguiente después de confirmar esta propuesta.");if(last.to===dates.at(-1)&&firstWork&&((last.phase==="Noche")!==night(firstWork.code)))boundaryObservations.push(firstWork.date+" · "+p.name+": familia del mes siguiente incompatible con el cierre del ciclo; revisar esa hoja.")}
+ // La hoja futura no participa ni en el cálculo ni en esta auditoría.
  // Recompute all measurements after the last assignment, never retain stale optimizer totals.
  const masks=new Uint8Array(dates.length*4),personal=Object.fromEntries(people.map(p=>[p.id,0])),period=Object.fromEntries(people.map((p,i)=>[p.id,past[i]])),he=Object.fromEntries(sites.map(s=>[s,0])),gaps=[0,0,0,0];
  for(const p of people)for(const d of dates){const k=p.id+"|"+d,v=merged[k];if(v?.code==="OTRO")unresolved.push(d+" · "+p.name+": pendiente; no se rompe el ciclo ni la restricción para forzar cobertura.");if(!work(v?.code))continue;const h=hrs(v.code,d);personal[p.id]+=h;if(cut.has(d))period[p.id]+=h;if(bit[v.code]){masks[index[d]*4+sites.indexOf(v.site)]|=bit[v.code];he[v.site]+=h}if(preferred[k]&&v.site!==preferred[k])localExceptions.push(d+" · "+p.name+": cobertura excepcional en "+v.site+" (ciclo en "+preferred[k]+"), conserva familia de turno.")}
@@ -529,13 +572,15 @@ function generateCycles(state,month,options={}){
  if(result.em.cargo>0||result.ec.cargo>0)issues.push("Prioridad económica por cargo no alcanzada íntegramente.");
  if(result.em.individual>0||result.ec.individual>0)issues.push("Prioridad individual TPP1 no alcanzada íntegramente.");
  if(result.em.local>0)issues.push("Prioridad económica por local no alcanzada íntegramente.");
- const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,cargo:roleOf(r,p),h:round(result.personal[p.id]),cut:round(result.period[p.id])})).sort((a,b)=>b.h-a.h);const cycleViolations=auditCycles(state,month,merged),restViolations=auditRestCalendar(state,month,merged),localViolations=auditLocalStability(state,month,merged);const blockers=[...restViolations,...cycleViolations,...invalid.map(x=>x.message),...unresolved];if(result.gaps.slice(0,3).some(x=>x>0))blockers.push("Cobertura prioritaria incompleta TPP1–TPP3.");const gapDays=new Set(issues.filter(x=>x.includes("h nominales sin cobertura")).map(x=>x.slice(0,10)));if(support.some(x=>gapDays.has(x.slice(0,10))))blockers.push("Persisten solapamientos en días con cobertura incompleta; revisar distribución.");
- return {rankings,quality:continuity(people,dates,(id,d)=>merged[id+"|"+d]||ref[id+"|"+d],r),economicMonth:result.em,economicCut:result.ec,exceptions,invalid,regenerate:true,repairDates:[],support,unresolved,changes,issues:issues.concat(unresolved,cycleObservations,boundaryObservations,cycleViolations,restViolations,blockers),assumptions,he:Object.fromEntries(sites.map(s=>[s,round(result.he[s])])),gaps:Object.fromEntries(sites.map((s,i)=>[s,result.gaps[i]])),cycleObservations,localExceptions,boundaryObservations,cycleViolations,restViolations,localViolations,blockers,forceChanges,cycleSummary,strictCycles:true};
+ const rankings=people.map(p=>({id:p.id,name:p.name,home:p.home,cargo:roleOf(r,p),h:round(result.personal[p.id]),cut:round(result.period[p.id])})).sort((a,b)=>b.h-a.h);const cycleViolations=[...new Set([...auditCycles(state,month,merged),...auditChronology(state,month,merged)])],restViolations=auditRestCalendar(state,month,merged),localViolations=auditLocalStability(state,month,merged);const assignmentViolations=auditAssignments(state,month,merged);const blockers=[...restViolations,...cycleViolations,...assignmentViolations,...invalid.map(x=>x.message),...unresolved];if(result.gaps.slice(0,3).some(x=>x>0))blockers.push("Cobertura prioritaria incompleta TPP1–TPP3.");const gapDays=new Set(issues.filter(x=>x.includes("h nominales sin cobertura")).map(x=>x.slice(0,10)));if(support.some(x=>gapDays.has(x.slice(0,10))))blockers.push("Persisten solapamientos en días con cobertura incompleta; revisar distribución.");
+ return {plannerVersion:"18.0",month,profile,assignmentViolations,rankings,quality:continuity(people,dates,(id,d)=>merged[id+"|"+d]||ref[id+"|"+d],r),economicMonth:result.em,economicCut:result.ec,exceptions,invalid,regenerate:true,repairDates:[],support,unresolved,changes,issues:issues.concat(unresolved,cycleObservations,boundaryObservations,cycleViolations,restViolations,blockers),assumptions,he:Object.fromEntries(sites.map(s=>[s,round(result.he[s])])),gaps:Object.fromEntries(sites.map((s,i)=>[s,result.gaps[i]])),cycleObservations,localExceptions,boundaryObservations,cycleViolations,restViolations,localViolations,blockers,forceChanges,cycleSummary,strictCycles:true};
 }
 function generate(state,month,options={}){
  if(options.onlyRests||state.planificacion?.restricciones?.reglas?.continuidadCiclo===false)return generateLegacy(state,month,options);
- return generateCycles(state,month,options)
+ const snapshot=chronologicalState(state,month),candidates=[];for(const profile of [0,1,2,3]){const p=generateCycles(snapshot,month,{...options,profile});candidates.push(p)}
+ const key=p=>[(p.assignmentViolations?.length||0)+p.restViolations.length+p.cycleViolations.length+p.invalid.length+p.unresolved.length,p.gaps.TPP1+p.gaps.TPP2+p.gaps.TPP3,p.gaps.TPP1,p.gaps.TPP2,p.gaps.TPP3,p.gaps.TPP4,p.quality.locales,p.support.length,p.economicMonth.cargo+p.economicCut.cargo,p.economicMonth.individual+p.economicCut.individual];
+ const cmp=(a,b)=>{const x=key(a),y=key(b);for(let i=0;i<x.length;i++)if(x[i]!==y[i])return x[i]-y[i];return 0};candidates.sort(cmp);return {...candidates[0],evaluatedProfiles:candidates.map(p=>({profile:p.profile,gaps:p.gaps,overlap:p.support.length,localChanges:p.quality.locales,violations:key(p)[0]}))}
 }
 
-g.CCTVPlan={generate,generateCycles,auditCycles,auditRestCalendar,auditLocalStability,calendar,add,day,initialCounter,restReason,update,transition,transitionAudit,newTransitionWarnings,exceptionCodes,continuity,economics};
+g.CCTVPlan={generate,generateCycles,chronologicalState,auditChronology,auditAssignments,auditCycles,auditRestCalendar,auditLocalStability,calendar,add,day,initialCounter,restReason,update,transition,transitionAudit,newTransitionWarnings,exceptionCodes,continuity,economics};
 })(globalThis);

@@ -19,5 +19,13 @@ function salaryDefault(state,id){
  return {basic:Number.isFinite(basic)?basic:null,family:typeof family==="boolean"?family:null,other:0,status:Number.isFinite(basic)&&typeof family==="boolean"?"Inferido":"Pendiente"};
 }
 function seedSalaries(state,period){for(const p of state.people){const k=p.id+"|"+period;if(!Object.prototype.hasOwnProperty.call(state.salaries,k))state.salaries[k]=salaryDefault(state,p.id)}return state}
-g.CCTV={salaryDefault,seedSalaries,shifts,conditions,sites,codes,defaults,monthDates,cutDates,shiftFor,rule,display,pay,summarize,round};
+
+function removeRoleMonth(state,month){
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error("Mes inválido");
+ const roster={},vac=state.planificacion?.vacaciones||{};
+ for(const [k,v] of Object.entries(state.roster||{})){if(k.split("|")[1]?.slice(0,7)!==month)roster[k]=v;else if(v?.code==="VAC"&&!vac[k])throw Error("Hay vacaciones del mes sin respaldo en la configuración. Conserva esas fechas antes de eliminar la hoja.")}
+ return {...state,roster,hojas:(state.hojas||[]).filter(m=>m!==month)}
+}
+
+g.CCTV={removeRoleMonth,salaryDefault,seedSalaries,shifts,conditions,sites,codes,defaults,monthDates,cutDates,shiftFor,rule,display,pay,summarize,round};
 })(globalThis);
