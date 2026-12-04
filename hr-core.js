@@ -17,6 +17,26 @@ const groupPeople=rows=>[...new Map(rows.map(r=>[r.key,{key:r.key,name:r.name,do
 function mappedRecords(daily,mapping,people){const records={},issues=[];let excluded=0;const allowed=new Set(people.map(p=>p.id));for(const r of daily){const id=mapping[r.key];if(id==="ignore"){excluded++;continue}if(!allowed.has(id)){issues.push("Sin homologar: "+r.name);continue}const k=id+"|"+r.date;if(records[k]){issues.push("Dos registros homologados para "+r.date+" / "+r.name);continue}records[k]={schedule:r.schedule,entry:r.entry,exit:r.exit,h:r.h,worked:r.worked,rawTotal:r.rawTotal,sourceRow:r.sourceRow}}return {records,issues:[...new Set(issues)],excluded}}
 function recompute(record,p={ordinary:8,dayBreak:.75,nightBreak:0,first:2}){const s=norm(record.schedule),holiday=s.includes("FERIADO TRABAJADO");if(!record.entry||!record.exit)return {h:null,worked:null,reason:"Marcación incompleta o ausente"};const entry=duration(record.entry),exit=duration(record.exit),worked=Math.round(((exit-entry+24)%24)*3600)/3600;if(!holiday&&!/^\d{1,2} \d{2} \d{1,2} \d{2}$/.test(s))return {h:null,worked,reason:"Horario no reconocido"};const extra=holiday?worked:Math.max(0,worked-(p.ordinary+(s==="19 00 03 00"?p.nightBreak:p.dayBreak)));return {worked,h:holiday?[0,0,worked]:[Math.min(p.first,extra),Math.max(0,extra-p.first),0],reason:"Regla histórica observada"}}
 const add=a=>a.reduce((x,y)=>x+y,0);
-function compare(state,people,dates,E,p){const detail=[],summary=[];for(const person of people){let role=[0,0,0],hr=[0,0,0],count=0,matched=0;for(const date of dates){const key=person.id+"|"+date,c=state.roster[key],r=state.hr[key];const expect=c?.code?E.rule(c.code,!!state.holidays[date],p):null;if(expect)expect.forEach((x,i)=>role[i]+=x);if(!r)continue;count++;r.h.forEach((x,i)=>hr[i]+=x);if(expect)matched++;const v=recompute(r,p),delta=expect?r.h.map((x,i)=>x-expect[i]):null;let flags=[];if(!expect)flags.push("Sin rol");if(!r.entry||!r.exit){if(E.shifts[c?.code]||add(r.h)>0)flags.push(c?.code==="REM"?"Remoto: validar jornada":"Marcación incompleta")}if(v.h&&v.h.some((x,i)=>Math.abs(x-r.h[i])>1/3600+.0000001))flags.push("Diferencia vs fórmula histórica");if(delta?.some(x=>x<-1/3600))flags.push("Menor al rol");if(delta?.some(x=>x>1/3600))flags.push("Mayor al rol");if(c?.code&&E.shifts[c.code]&&v.worked!=null&&v.worked>E.shiftFor(c.code,p).hours+1/3600)flags.push("Excede jornada del rol");if(r.rawTotal!=null&&Math.abs(Math.max(0,r.rawTotal)-add(r.h))>1/3600+.0000001)flags.push("Total RRHH no cuadra");detail.push({person:person.name,date,code:c?.code??"",site:c?.site??"",r,expect,delta,recalc:v,flags})}summary.push({id:person.id,name:person.name,role,hr,count,matched,days:dates.length,complete:matched===dates.length})}return {summary,detail}}
+function compare(state,people,dates,E,p,history={}){
+ const detail=[],summary=[],valid=c=>!!c?.code&&c.code!=="OTRO"&&(!!E.shifts[c.code]||!!E.conditions[c.code]);
+ for(const person of people){
+  let role=[0,0,0],hr=[0,0,0],pairedRole=[0,0,0],pairedHR=[0,0,0],count=0,matched=0,historical=0,roleDays=0;
+  for(const date of dates){
+   const key=person.id+"|"+date,live=state.roster[key],c=live?.code?live:history[key],source=live?.code?"Rol guardado":history[key]?.source==="historico_excel"?"Excel histórico":history[key]?"Historial Supabase":"Sin antecedente";
+   const r=state.hr[key],expect=valid(c)?E.rule(c.code,!!state.holidays[date],p):null;
+   if(expect){roleDays++;expect.forEach((x,i)=>role[i]+=x)}
+   if(!r)continue;count++;r.h.forEach((x,i)=>hr[i]+=x);
+   if(expect){matched++;if(!live?.code)historical++;expect.forEach((x,i)=>pairedRole[i]+=x);r.h.forEach((x,i)=>pairedHR[i]+=x)}
+   const v=recompute(r,p),delta=expect?r.h.map((x,i)=>x-expect[i]):null,flags=[];
+   if(!expect)flags.push(c?.code?"Rol sin validar":"Sin rol");if(!r.entry||!r.exit){if(E.shifts[c?.code]||add(r.h)>0)flags.push(c?.code==="REM"?"Remoto: validar jornada":"Marcación incompleta")}
+   if(v.h&&v.h.some((x,i)=>Math.abs(x-r.h[i])>1/3600+.0000001))flags.push("Diferencia vs fórmula histórica");
+   if(delta?.some(x=>x<-1/3600))flags.push("Menor al rol");if(delta?.some(x=>x>1/3600))flags.push("Mayor al rol");
+   if(E.shifts[c?.code]&&v.worked!=null&&v.worked>E.shiftFor(c.code,p).hours+1/3600)flags.push("Excede jornada del rol");
+   if(r.rawTotal!=null&&Math.abs(Math.max(0,r.rawTotal)-add(r.h))>1/3600+.0000001)flags.push("Total RRHH no cuadra");
+   detail.push({person:person.name,date,code:c?.code??"",site:c?.site??"",source,r,expect,delta,recalc:v,flags});
+  }
+  summary.push({id:person.id,name:person.name,role,hr,pairedRole,pairedHR,delta:matched?add(pairedHR)-add(pairedRole):null,count,matched,historical,roleDays,days:dates.length,complete:matched===dates.length});
+ }return {summary,detail}
+}
 
 g.CCTXHR={norm,findHeader,dateISO,duration,clock,extractDaily,extractConsolidated,matchPeople,groupPeople,mappedRecords,recompute,compare,add};})(globalThis);

@@ -30,5 +30,7 @@ async function planificar(month,revision,regenerar=false,mode="reset"){
  return data;
 }
 
-g.CCTVNube={connect,resume,read,upload,subscribe,logout,planificar};
+async function historial(desde,hasta){return rpc("historial_lectura_cctv",{p_desde:desde,p_hasta:hasta})}
+async function contexto(mes){return rpc("motor_contexto_cctv",{p_mes:mes+"-01"})}
+g.CCTVNube={connect,resume,read,upload,subscribe,logout,planificar,historial,contexto};
 })(globalThis);
