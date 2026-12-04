@@ -35,7 +35,7 @@
    let best=null;for(const pat of patterns){
     const matrix=pat.map(s=>available.map(i=>{
      if(!allowed(i,s))return 1e9;const p=chosen[i],x=prev[i],profile=training.profiles[p.id]||training.groups[p.role],max=Math.max(1,...Object.values(profile)),hist=4*(1-(profile[s.site+"|"+s.code]||0)/max),continuity=physical.includes(x.code)?(x.site!==s.site?8:0)+(night(x.code)!==night(s.code)?10:0)+(x.code!==s.code?1:0):0,he=sum(E.rule(s.code,!!hol[d],params)),economic=he*(p.role==="asistente"&&r.cargos?.[p.id]!=="asistente_prioritario"?1:-.35),tie=((i*19+s.si*7+variant*13)%17)*.007;
-     return hist+continuity+economic+tie
+     return -150+hist+continuity+economic+tie
     }).concat(pat.map(()=>s.h*(s.si<3?100000:10000))));
     const pairs=assign(matrix),cost=sum(Array.from(pairs,(col,j)=>matrix[j][col]));
     if(!best||cost<best.cost)best={pat,pairs,cost};
