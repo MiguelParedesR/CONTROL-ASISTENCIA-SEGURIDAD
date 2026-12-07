@@ -235,3 +235,6 @@ button,input,select{border-radius:3px}button:disabled{cursor:not-allowed;opacity
 #view[data-section="7"] .pr-compare-fields input::placeholder{color:#687e8a;opacity:1}
 #view[data-section="7"] .pr-compare-fields label{font-size:11px;line-height:1.35}
 #view[data-section="7"] .pr-compare-fields{row-gap:10px}
+
+/* V23.7: calendario de feriados integrado en la comparación */
+#view[data-section="7"] .pr-holiday-input{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:7px 0;border-block:1px solid #d5dfe4;margin:8px 0 0}#view[data-section="7"] .pr-holiday-input label{display:flex;align-items:center;gap:8px;font-size:12px;color:#435b69}#view[data-section="7"] .pr-holiday-input input{width:55px;background:#edf2f4;text-align:center;color:#203442}#view[data-section="7"] .pr-holiday-input details{margin:0;font-size:12px;min-width:0}#view[data-section="7"] .pr-holiday-input p{margin:5px 0}#view[data-section="7"] .pr-holiday-note{font-size:11px;margin:5px 0 10px;color:#526878}
