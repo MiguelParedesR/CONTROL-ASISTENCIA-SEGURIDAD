@@ -27,7 +27,7 @@
   const hol={...P.calendar(+target.slice(0,4)),...state.holidays,...ctx.holidays};
   for(const d of dates){
    const available=[],conditions={};for(let i=0;i<chosen.length;i++){const p=chosen[i],x=prev[i],c=ctx.calendar?.[p.id+"|"+d];let code=c?.code;
-    if(p.synthetic){code=x.streak>=jornadas||(r.reglas?.finSemana!==false&&x.code==="D"&&P.day(d)===0)?"D":"WORK";x.streak=code==="D"?0:x.streak+1}
+    if(p.synthetic&&!c){code=x.streak>=jornadas||(r.reglas?.finSemana!==false&&x.code==="D"&&P.day(d)===0)?"D":"WORK";x.streak=code==="D"?0:x.streak+1}
     if(!code)throw Error("Calendario incompleto para "+p.name+" · "+d);
     if(code==="WORK")available.push(i);else conditions[i]=code;
    }

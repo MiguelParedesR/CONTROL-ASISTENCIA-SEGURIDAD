@@ -229,3 +229,9 @@ button,input,select{border-radius:3px}button:disabled{cursor:not-allowed;opacity
 #view[data-section="7"] .pr-compare-method{font-size:12px;margin:16px 0 0}
 #view[data-section="7"] .pr-share-label{display:block;text-align:right;font-size:11px;color:#526878;margin:2px 0}
 @media(max-width:480px){#view[data-section="7"] .pr-compare-inputs{gap:10px}#view[data-section="7"] .pr-compare-fields{grid-template-columns:minmax(0,1fr);gap:5px}#view[data-section="7"] .pr-compare-table{min-width:330px;font-size:11px}#view[data-section="7"] .pr-compare-site summary{grid-template-columns:37px minmax(0,1fr) 54px 65px;gap:5px;font-size:11px}}
+
+/* V23.6 — supuestos de disponibilidad, sin tarjetas */
+#view[data-section="7"] .pr-history-defaults,#view[data-section="7"] .pr-booked{font-size:12px;color:#526878;line-height:1.45;margin:5px 0 9px}
+#view[data-section="7"] .pr-compare-fields input::placeholder{color:#687e8a;opacity:1}
+#view[data-section="7"] .pr-compare-fields label{font-size:11px;line-height:1.35}
+#view[data-section="7"] .pr-compare-fields{row-gap:10px}
