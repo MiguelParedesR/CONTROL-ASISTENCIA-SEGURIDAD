@@ -12,7 +12,19 @@ function rule(code,holiday,p=defaults){const s=shiftFor(code,p);if(!s)return [0,
 function display(cell,home){if(!cell||!cell.code)return {text:"",color:"#fff",ink:"#111"};const c=cell.code,s=shifts[c];if(s){if(c==="REM")return {text:"A12",color:s.color,ink:"#111"};const away=cell.site&&cell.site!==home;return {text:away?cell.site:c,color:away?s.color:"#fff",ink:away&&c==="C8"?"#fff":"#111"}}return {text:c,color:conditions[c]?.[1]||"#eee",ink:"#111"}}
 const round=n=>Math.round((n+Number.EPSILON)*100)/100;
 function pay(h,base,p=defaults){return h.map((v,i)=>round(v*base/(p.divisorDays*p.ordinary)*[p.f25,p.f35,p.f100][i]))}
-function summarize(state,person,month){const dates=cutDates(month),p={...defaults,...state.rules[month]},o={id:person.id,name:person.name,h:[0,0,0],counts:{},worked:0,registered:0,days:dates.length};for(const date of dates){const c=state.roster[person.id+"|"+date];if(!c?.code)continue;const s=shifts[c.code],holiday=!!state.holidays[date];const label=s&&holiday?"F-"+(c.code==="REM"?"A12":c.code):c.code==="D"&&holiday?"F":c.code;o.registered++;o.counts[label]=(o.counts[label]||0)+1;if(s)o.worked++;rule(c.code,holiday,p).forEach((v,i)=>o.h[i]+=v)}o.total=o.h.reduce((a,b)=>a+b,0);return o}
+function ledger(state,person,period,mode="cut"){
+ const dates=mode==="month"?monthDates(period):cutDates(period),p={...defaults,...state.rules?.[period]};
+ return dates.map(date=>{
+  const c=state.roster[person.id+"|"+date],code=c?.code||"",shift=shiftFor(code,p),holiday=state.holidays?.[date]||"",valid=!!code&&code!=="OTRO"&&!!(shift||conditions[code]);
+  const label=shift&&holiday?"F-"+(code==="REM"?"A12":code):code==="D"&&holiday?"F":code;
+  return {id:person.id,date,month:date.slice(0,7),cell:c,code,site:c?.site||"",shift,holiday,label,valid,he:valid?rule(code,!!holiday,p):null};
+ });
+}
+function summarize(state,person,month){
+ const rows=ledger(state,person,month),o={id:person.id,name:person.name,h:[0,0,0],counts:{},worked:0,registered:0,days:rows.length};
+ for(const r of rows){if(!r.code)continue;o.registered++;o.counts[r.label]=(o.counts[r.label]||0)+1;if(r.shift)o.worked++;if(r.he)r.he.forEach((v,i)=>o.h[i]+=v)}
+ o.total=o.h.reduce((a,b)=>a+b,0);return o;
+}
 function salaryDefault(state,id){
  const d=state.planificacion?.salariosPredeterminados,c=state.planificacion?.restricciones?.cargos?.[id],family=d?.familiarPorColaborador?.[id];
  const basic=c==="operador"?d?.basicoOperador:["asistente","asistente_prioritario"].includes(c)?d?.basicoAsistente:null;
@@ -27,5 +39,5 @@ function removeRoleMonth(state,month){
  return {...state,roster,hojas:(state.hojas||[]).filter(m=>m!==month)}
 }
 
-g.CCTV={removeRoleMonth,salaryDefault,seedSalaries,shifts,conditions,sites,codes,defaults,monthDates,cutDates,shiftFor,rule,display,pay,summarize,round};
+g.CCTV={removeRoleMonth,salaryDefault,seedSalaries,shifts,conditions,sites,codes,defaults,monthDates,cutDates,shiftFor,rule,display,pay,ledger,summarize,round};
 })(globalThis);
