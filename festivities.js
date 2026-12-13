@@ -1,37 +1,47 @@
 "use strict";
 (function(g){
-const E=g.CCTV,P=g.CCTVPlan,esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const nights=["C8","C12"],fmt=n=>Number(n).toLocaleString("es-PE",{maximumFractionDigits:2});
-function describe(state,year,history={}){
- const dates=[year+"-12-24",year+"-12-31"],source=state.roster||{},people=state.people||[],local=E.sites;
- // If the selected date has a current role, missing cells remain unknown. Never mix an obsolete historical assignment into an edited day.
- const results=dates.map(date=>{const hasLive=people.some(p=>source[p.id+"|"+date]?.code),data=hasLive?source:history,params={...E.defaults,...state.rules?.[date.slice(0,7)]},entries=[],unknown=[];
- for(const p of people){const v=data[p.id+"|"+date];if(!v?.code||v.code==="OTRO"){unknown.push(p.name);continue}if(!nights.includes(v.code))continue;const shift=E.shiftFor(v.code,params);entries.push({id:p.id,name:p.name,site:v.site,code:v.code,start:shift.start,end:shift.end,hours:shift.hours})}
- const sites=local.map(site=>({site,people:entries.filter(p=>p.site===site)}));
- return {date,next:P.add(date,1),entries,sites,unknown,source:hasLive?"Rol de la aplicación":"Historial consultado",complete:unknown.length===0,uncovered:sites.filter(s=>!s.people.length).map(s=>s.site),multiple:sites.filter(s=>s.people.length>1).map(s=>s.site)}
+const E=g.CCTV,P=g.CCTVPlan,esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])),night=c=>["C8","C12"].includes(c),valid=c=>!!c&&c!=="OTRO"&&(E.shifts[c]||E.conditions[c]),keys=["christmas","newyear"];
+function readDay(state,year,k,refs,mode,history={}){
+ const date=year+"-12-"+(k==="christmas"?"24":"31"),snap=refs[year],people=state.people||[],live=state.roster||{},useExcel=mode==="excel"&&!!snap;
+ let rows,source;
+ if(useExcel){rows=snap.rows.map(p=>({id:p.id,name:people.find(x=>x.id===p.id)?.name||p.name,original:p.name,identity:p.identity,...p[k]}));source="Excel · "+snap.sheet.trim()}
+ else{const hasLive=people.some(p=>live[p.id+"|"+date]?.code),data=hasLive?live:history;rows=people.map(p=>({id:p.id,name:p.name,...data[p.id+"|"+date]}));source=hasLive?"Rol actual de la aplicación":"Historial Supabase"}
+ return {date,year,source,rows,complete:rows.length>0&&rows.every(x=>valid(x.code)),entries:rows.filter(x=>night(x.code)),unknown:rows.filter(x=>!valid(x.code)).length};
+}
+function compare(state,year,refs={},mode="excel",history={}){
+ return keys.map(k=>{
+ const past=readDay(state,year-1,k,refs,refs[year-1]?"excel":"live",history),now=readDay(state,year,k,refs,mode,history),ids=[...new Set([...past.entries.map(x=>x.id),...now.entries.map(x=>x.id)])];
+ const rows=ids.map(id=>{const a=past.rows.find(p=>p.id===id),b=now.rows.find(p=>p.id===id),an=night(a?.code),bn=night(b?.code);return {id,name:b?.name||a?.name,a,b,status:an&&bn?"repeat":!valid(a?.code)||!valid(b?.code)?"unknown":an&&!bn?"rested":bn&&!an?"rotated":"unknown"}});
+ const rank={repeat:0,rotated:1,rested:2,unknown:3};rows.sort((a,b)=>rank[a.status]-rank[b.status]||a.name.localeCompare(b.name,"es"));
+ return {key:k,past,now,rows,repeats:rows.filter(r=>r.status==="repeat"),rotated:rows.filter(r=>r.status==="rotated"),rested:rows.filter(r=>r.status==="rested"),uncovered:E.sites.filter(s=>!now.entries.some(x=>x.site===s))};
  });
- const both=results[0].entries.filter(p=>results[1].entries.some(q=>p.id===q.id));
- return {year,christmas:results[0],newyear:results[1],both};
 }
-function mount(el,{state,year}){
- let history={},view=0,selected=year,ticket=0,loadError="",loading=false;
- const years=[...new Set([year,...Object.keys(state.roster||{}).map(k=>Number(k.split("|")[1]?.slice(0,4))).filter(Number.isInteger)])].sort((a,b)=>b-a);
- el.innerHTML='<section class="fest-view"><div class="fest-head"><div><h2>Turnos nocturnos en festividades</h2><p>Navidad y Año Nuevo · programación del rol</p></div><label>Año <select id="fest-year">'+years.map(y=>'<option '+(y===year?'selected':'')+'>'+y+'</option>').join("")+'</select></label></div><div class="fest-nav"><button type="button" data-fest="0" aria-pressed="true">Comparativo</button><button type="button" data-fest="1" aria-pressed="false">Navidad</button><button type="button" data-fest="2" aria-pressed="false">Año Nuevo</button><span></span><button type="button" id="fest-prev" aria-label="Vista anterior">‹</button><button type="button" id="fest-next" aria-label="Vista siguiente">›</button></div><div id="fest-status" role="status"></div><div id="fest-content"></div><p class="fest-note">Se cuentan los turnos C8 y C12 que comienzan el 24 o el 31 de diciembre, incluso si se cubre otro local. El rol indica programación, no asistencia efectiva.</p></section>';
- const root=el.querySelector("#fest-content"),status=el.querySelector("#fest-status"),sel=el.querySelector("#fest-year");
- const line=(name,value)=>'<div class="fest-line"><span>'+esc(name)+'</span><strong>'+esc(value)+'</strong></div>';
- const dayTitle=(d,i)=>i===0?"24 → 25 de diciembre":"31 de diciembre → 1 de enero";
- const label=d=>d.complete?"Rol completo":d.unknown.length+" colaboradores sin registro confirmado";
- const member=p=>'<div class="fest-person"><div><strong>'+esc(p.name)+'</strong><small>'+esc(p.code+" · "+p.start+"–"+p.end+" · "+fmt(p.hours)+" h")+'</small></div><span>'+esc(p.site)+'</span></div>';
- const bySite=d=>d.sites.map(s=>'<section class="fest-site"><h4>'+esc(s.site)+'</h4>'+(s.people.length?s.people.map(member).join(""):'<p>'+esc(d.complete?"Sin turno nocturno registrado":"Sin turno nocturno confirmado")+'</p>')+'</section>').join("");
- const pane=(d,i)=>'<section class="fest-pane"><header><small>'+esc(i===0?"NAVIDAD":"AÑO NUEVO")+'</small><h3>'+esc(dayTitle(d,i))+'</h3><p><b>'+d.entries.length+'</b> '+(d.entries.length===1?"persona programada":"personas programadas")+' · '+esc(d.source)+'</p><span class="fest-coverage">'+esc(label(d))+'</span></header>'+bySite(d)+(d.unknown.length?'<details><summary>Registros pendientes ('+d.unknown.length+')</summary><p>'+esc(d.unknown.join(", "))+'</p></details>':'')+(d.multiple.length?'<p class="fest-warning">Más de un turno nocturno en '+esc(d.multiple.join(", "))+'. Revisar el rol.</p>':'')+'</section>';
- function render(){if(!el.isConnected)return;const x=describe(state,selected,history),a=x.christmas,b=x.newyear;
-  el.querySelectorAll("[data-fest]").forEach(btn=>btn.setAttribute("aria-pressed",String(+btn.dataset.fest===view)));el.querySelector("#fest-prev").disabled=view===0;el.querySelector("#fest-next").disabled=view===2;
-  status.textContent=loading?"Consultando historial…":loadError?"Historial no disponible: "+loadError:"";
-  root.innerHTML='<div class="fest-slide" key="'+view+'">'+(view===0?'<div class="fest-compare">'+pane(a,0)+pane(b,1)+'</div><section class="fest-repeat"><h3>Programados en ambas festividades</h3>'+(x.both.length?x.both.map(p=>line(p.name,p.site+" → "+b.entries.find(q=>q.id===p.id).site)).join(""):'<p>'+(a.complete&&b.complete?'Ningún colaborador está programado en ambas noches.':'Sin coincidencias confirmadas; existen registros pendientes.')+'</p>')+'</section>':pane(view===1?a:b,view-1))+'</div>';
+const labels={repeat:"Repite noche",rotated:"Nueva rotación",rested:"No repite",unknown:"Sin antecedente confirmado"};
+function mount(el,{state,year,initialMode="excel"}){
+ let refs={},history={},mode=initialMode,view=0,selected=year,ticket=0,error="",loading=true;
+ const years=[...new Set([year,2026,2025,...Object.keys(state.roster||{}).map(k=>Number(k.split("|")[1]?.slice(0,4))).filter(Number.isInteger)])].sort((a,b)=>b-a);
+ el.innerHTML='<section class="fest-v241"><div class="fest-top"><div><h2>Rotación de noches festivas</h2><p>La misma festividad, dos años consecutivos.</p></div><label>Diciembre de <select data-year>'+years.map(y=>'<option '+(y===year?'selected':'')+'>'+y+'</option>').join("")+'</select></label></div><div class="fest-source"><label>Fuente del año seleccionado <select data-source><option value="excel">Excel de referencia</option><option value="live">Rol actual de la aplicación</option></select></label><span data-source-note></span></div><nav class="fest-tabs" aria-label="Festividades"><button data-view="0" type="button">Comparativo</button><button data-view="1" type="button">Navidad</button><button data-view="2" type="button">Año Nuevo</button><span></span><button data-prev type="button" aria-label="Anterior">‹</button><button data-next type="button" aria-label="Siguiente">›</button></nav><p data-status role="status"></p><div data-result></div><p class="fest-foot">Rojo: repite la misma noche festiva. Verde: no repite. Gris: falta un antecedente. Se compara por persona, aunque cambie de local. Programación del rol, no marcaciones reales.</p></section>';
+ const $=s=>el.querySelector(s),result=$("[data-result]"),source=$("[data-source]");source.value=mode;
+ const shift=x=>valid(x?.code)?night(x.code)?x.code+" · "+x.site:x.code==="RENUNCIA"?"Renuncia":E.conditions[x.code]?.[0]||x.code+" · "+x.site:"Sin registro";
+ const row=(r,i)=>'<tr><th scope="row"><button class="fest-row-link" type="button" data-row="'+i+'">'+esc(r.name)+'</button></th><td>'+esc(shift(r.a))+'</td><td>'+esc(shift(r.b))+'</td><td><span class="fest-signal '+r.status+'"><i></i>'+labels[r.status]+'</span></td></tr>';
+ let current=[];
+ function render(){
+ if(!el.isConnected)return;
+ el.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.view===view)));$("[data-prev]").disabled=view===0;$("[data-next]").disabled=view===2;
+ $("[data-status]").textContent=loading?"Consultando referencias…":error;
+ $("[data-source-note]").textContent=mode==="excel"?(refs[selected]?"Referencia preservada del Excel; no sustituye el rol.":"No hay Excel de referencia para este año."):"Consulta las celdas actuales del rol; los cambios pegados se reflejan al abrir.";
+ if(loading){result.innerHTML="";return}
+ current=compare(state,selected,refs,mode,history);
+ const list=view===0?current:[current[view-1]];
+ result.innerHTML='<div class="fest-slide">'+list.map(x=>{const index=current.indexOf(x),title=x.key==="christmas"?"Navidad":"Año Nuevo",date=x.key==="christmas"?"24 → 25 de diciembre":"31 de diciembre → 1 de enero";return '<section class="fest-block" data-block="'+index+'"><div class="fest-blockhead"><div><h3>'+title+'</h3><small>'+date+'</small></div><strong class="fest-repeat-count '+(x.repeats.length?'alert':'')+'">'+x.repeats.length+' '+(x.repeats.length===1?"repetición":"repeticiones")+'</strong></div><p class="fest-sub">'+x.past.entries.length+' nocturnos en '+x.past.year+' · '+x.now.entries.length+' en '+x.now.year+' · '+x.rotated.length+' nuevas rotaciones</p><div class="fest-tablewrap"><table class="fest-table"><thead><tr><th>Colaborador</th><th>'+x.past.year+'</th><th>'+x.now.year+'</th><th>Rotación</th></tr></thead><tbody>'+x.rows.map(row).join("")+'</tbody></table></div><p class="fest-sub">'+esc(x.past.source)+' → '+esc(x.now.source)+'</p>'+(!x.past.complete||!x.now.complete?'<p class="fest-alert">Información incompleta. No se considera una ausencia de registro como rotación confirmada.</p>':'')+(x.uncovered.length?'<p class="fest-alert">'+esc(x.now.complete?"Sin turno nocturno registrado: ":"Sin turno nocturno confirmado: ")+esc(x.uncovered.join(", "))+'</p>':'')+'</section>'}).join("")+'</div><section class="fest-detail" hidden><button type="button" data-back>← Volver al comparativo</button><div data-person></div></section>';
  }
- async function load(){const t=++ticket;history={};loading=true;loadError="";render();try{const h=await g.CCTVNube.historial(selected+"-12-24",selected+"-12-31");if(t!==ticket||!el.isConnected)return;history=h||{}}catch(e){if(t===ticket)loadError=e.message}finally{if(t===ticket){loading=false;render()}}}
+ result.addEventListener("click",e=>{const b=e.target.closest("[data-row]");if(b){const block=b.closest("[data-block]"),x=current[+block.dataset.block],r=x.rows[+b.dataset.row];if(!r)return;result.querySelector(".fest-slide").hidden=true;const panel=result.querySelector(".fest-detail");panel.hidden=false;panel.querySelector("[data-person]").innerHTML='<h3>'+esc(r.name)+'</h3><p>'+esc(x.key==="christmas"?"Navidad":"Año Nuevo")+' · '+labels[r.status]+'</p><dl><div><dt>'+x.past.year+'</dt><dd>'+esc(shift(r.a))+'</dd></div><div><dt>'+x.now.year+'</dt><dd>'+esc(shift(r.b))+'</dd></div></dl><p>'+esc(r.status==="repeat"?"Revisar la asignación y priorizar una alternativa que respete cobertura y descansos.":r.status==="unknown"?"No hay evidencia suficiente para confirmar la rotación.":"No está programado en la misma noche festiva de ambos años.")+'</p>'+(r.a?.identity==="alias"?'<p>Nombre original de 2025: '+esc(r.a.original)+' (vinculado por coincidencia con el padrón).</p>':'');panel.querySelector("[data-back]").focus()}else if(e.target.closest("[data-back]"))render()});
+ async function load(){const t=++ticket;loading=true;error="";refs={};history={};render();const jobs=await Promise.allSettled([g.CCTVNube.festividades(selected),g.CCTVNube.historial((selected-1)+"-12-24",selected+"-12-31")]);if(t!==ticket||!el.isConnected)return;refs=jobs[0].status==="fulfilled"?jobs[0].value||{}:{};history=jobs[1].status==="fulfilled"?jobs[1].value||{}:{};if(jobs[0].status==="rejected")error="No se pudo consultar la referencia Excel.";if(!refs[selected]&&mode==="excel"){mode="live";source.value=mode}source.querySelector('option[value="excel"]').disabled=!refs[selected];loading=false;render()}
  function go(n){view=Math.max(0,Math.min(2,n));render()}
- el.querySelectorAll("[data-fest]").forEach(b=>b.onclick=()=>go(+b.dataset.fest));el.querySelector("#fest-prev").onclick=()=>go(view-1);el.querySelector("#fest-next").onclick=()=>go(view+1);sel.onchange=()=>{selected=Number(sel.value);view=0;load()};load();
+ el.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>go(+b.dataset.view));$("[data-prev]").onclick=()=>go(view-1);$("[data-next]").onclick=()=>go(view+1);$("[data-year]").onchange=e=>{selected=Number(e.target.value);view=0;load()};source.onchange=()=>{mode=source.value;render()};load();
 }
-g.CCTVFestivities={describe,mount};
+function openSidebar(state,year){
+ const prior=document.querySelector(".fest-sidebar");if(prior)prior.remove();const d=document.createElement("dialog");d.className="fest-sidebar";d.setAttribute("aria-label","Rotación de noches festivas");d.innerHTML='<header><strong>Rotación de festividades</strong><button type="button" aria-label="Cerrar">Cerrar ×</button></header><div class="fest-sidebody"></div>';document.body.append(d);d.querySelector("button").onclick=()=>d.close();d.addEventListener("close",()=>d.remove(),{once:true});d.showModal();mount(d.querySelector(".fest-sidebody"),{state,year,initialMode:"live"});
+}
+g.CCTVFestivities={compare,mount,openSidebar};
 })(globalThis);
