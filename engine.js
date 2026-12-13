@@ -1,7 +1,7 @@
 "use strict";
 (function(g){
 const shifts={A8:{start:"07:00",end:"15:00",hours:8,color:"#D6C400"},B8:{start:"15:00",end:"23:00",hours:8,color:"#FFC000"},C8:{start:"23:00",end:"07:00",hours:8,color:"#44546A"},A12:{start:"07:00",end:"19:00",hours:12,color:"#00B050"},C12:{start:"19:00",end:"07:00",hours:12,color:"#8EA9DB"},REM:{start:"07:00",end:"19:00",hours:12,color:"#FFFF00"}};
-const conditions={D:["Descanso","#FFFF00"],VAC:["Vacaciones","#92D050"],PSG:["Permiso sin goce","#00B0F0"],FALTO:["Falta","#FF0000"],CUMP:["Onomástico","#70AD47"],"D-ELEC":["Descanso electoral","#FFC000"],"D-VOT":["Descanso por votación (validar)","#FFC000"],DM:["Descanso médico","#00B0F0"],F:["Feriado no trabajado","#E7E6E6"],OTRO:["Otra condición (validar)","#D9C2E9"]};
+const conditions={D:["Descanso","#FFFF00"],VAC:["Vacaciones","#92D050"],PSG:["Permiso sin goce","#00B0F0"],FALTO:["Falta","#FF0000"],CUMP:["Onomástico","#70AD47"],"D-ELEC":["Descanso electoral","#FFC000"],"D-VOT":["Descanso por votación (validar)","#FFC000"],DM:["Descanso médico","#00B0F0"],F:["Feriado no trabajado","#E7E6E6"],RENUNCIA:["Renuncia","#F4B183"],OTRO:["Otra condición (validar)","#D9C2E9"]};
 const sites=["TPP1","TPP2","TPP3","TPP4"], codes=["",...Object.keys(shifts),...Object.keys(conditions)];
 const defaults={ordinary:8,dayBreak:0.75,nightBreak:0,first:2,f25:1.25,f35:1.35,f100:2,divisorDays:30,rmv:1230,familyPct:0.1,startA8:420,endA8:900,startB8:900,endB8:1380,startC8:1380,endC8:420,startA12:420,endA12:1140,startC12:1140,endC12:420};
 const iso=d=>d.toISOString().slice(0,10), dt=(y,m,d)=>new Date(Date.UTC(y,m-1,d)), parts=s=>s.split("-").map(Number);
