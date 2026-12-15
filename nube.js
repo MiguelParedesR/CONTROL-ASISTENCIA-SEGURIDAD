@@ -25,7 +25,8 @@ async function planificar(month,revision,regenerar=false,mode="reset"){
   throw Error("Rol incompatible con las restricciones vigentes. "+details+". No se modificó el rol; no se introducirán duplicidades ni se alterarán descansos.");
  }
  if(data.status==="HISTORY_INCOMPLETE")throw Error("El servidor requiere antecedentes verificables del mes anterior para continuar.");
- if(data.status==="SEARCH_LIMIT")throw Error("El servidor agotó la búsqueda acotada sin una solución válida. No se ha demostrado inviabilidad.");
+ if(data.status==="SEARCH_LIMIT")throw Error("El servidor agotó la búsqueda sin una propuesta válida. Esto no demuestra que el rol sea imposible; conserva los datos y revisa descansos y restricciones.");
+ if(data.status==="AUDIT_FAILED")throw Error("El auditor rechazó la propuesta: "+(data.audit?.errors||[]).slice(0,6).join(" | ")+". No se cambió el rol.");
  if(data.status!=="FEASIBLE"||data.audit?.status!=="PASS")throw Error(data.error||data.reason||"No se encontró un rol compatible con los esquemas y restricciones. No se modificó el rol.");
  return data;
 }
