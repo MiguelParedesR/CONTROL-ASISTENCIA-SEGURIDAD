@@ -33,14 +33,14 @@ function calendar(year){
 }
 function initialCounter(p,first,lookup,index){
  let streak=0,previous="",phase=0,found=false,known=0,lastPhase=null,prevCycle=null,b8=0,lastWork="",lastSite="",cycleActual=null;
- for(let i=1;i<=62;i++){const d=add(first,-i),c=lookup(p.id,d)?.code;if(i===1)previous=c||"";if(!c)break;known++;if(c==="D"||c==="VAC"){found=true;break}if(work(c)){streak++;if(c==="B8")b8++;cycleActual=Math.max(cycleActual??0,group(c));if(lastPhase===null){lastPhase=group(c);lastWork=c;lastSite=lookup(p.id,d)?.site||p.home}}}
+ for(let i=1;i<=62;i++){const d=add(first,-i),c=lookup(p.id,d)?.code;if(i===1)previous=c||"";if(!c)break;known++;if(["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(c)){found=true;break}if(work(c)){streak++;if(c==="B8")b8++;cycleActual=Math.max(cycleActual??0,group(c));if(lastPhase===null){lastPhase=group(c);lastWork=c;lastSite=lookup(p.id,d)?.site||p.home}}}
  if(!found){if(!known)streak=(index*3)%8;else streak=Math.min(streak,7)}
  if(lastPhase!==null)phase=cycleActual;else{for(let i=known+1;i<=62;i++){const c=lookup(p.id,add(first,-i))?.code;if(work(c)){prevCycle=group(c);break}}phase=prevCycle===null?index%3:(prevCycle+1)%3}
  return {streak:Math.min(streak,7),previous,phase,uncertain:!found,b8,lastWork,lastSite,cycleSite:lastSite,cycleActual}
 }
 function update(counter,code,site){
  const prev=counter.previous;
- if(code==="D"||code==="VAC"){
+ if(["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(code)){
   if(prev!=="D"&&prev!=="VAC")counter.phase=((counter.cycleActual??counter.phase)+1)%3;
   counter.streak=0;counter.b8=0;counter.cycleSite="";counter.cycleActual=null;
  }else if(work(code)){counter.streak++;if(code==="B8")counter.b8++;counter.cycleActual=Math.max(counter.cycleActual??0,group(code));if(!counter.cycleSite)counter.cycleSite=site||""}

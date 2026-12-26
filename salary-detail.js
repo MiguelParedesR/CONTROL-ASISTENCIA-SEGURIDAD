@@ -3,7 +3,7 @@
 const E=g.CCTV,H=g.CCTXHR,add=a=>a.reduce((s,x)=>s+x,0),zero=()=>[0,0,0],plus=(a,b)=>b.forEach((v,i)=>a[i]+=v),fmt=x=>Number(x).toLocaleString("es-PE",{maximumFractionDigits:2,minimumFractionDigits:0}),money=x=>"S/ "+Number(x).toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2}),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])),dateText=d=>d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4),night=c=>c==="C8"||c==="C12";
 function analyze(state,person,period,mode="cut"){
  const dates=mode==="month"?E.monthDates(period):E.cutDates(period),params={...E.defaults,...state.rules[period]},rows=[],h=zero(),hr=zero(),pairedRole=zero(),pairedHR=zero(),counts={},stats={worked:0,day:0,night:0,ordinaryDay:0,ordinaryNight:0,holidayDay:0,holidayNight:0,rest:0,unregistered:0,unknown:0,hrCount:0,matched:0,markComplete:0,formulaCompared:0,formulaMismatch:0};
- const resignation=Object.entries(state.roster).filter(([k,v])=>k.startsWith(person.id+"|")&&v.code==="RENUNCIA"&&k.split("|")[1]<=dates.at(-1)).map(([k])=>k.split("|")[1]).sort()[0]||null;
+ const lifecycle=state.planificacion?.bajas?.[person.id]||[];const resignation=lifecycle.filter(b=>b.desde<=dates.at(-1)&&(!b.hasta||b.hasta>dates[0])).map(b=>b.desde).sort()[0]||(!lifecycle.length?Object.entries(state.roster).filter(([k,v])=>k.startsWith(person.id+"|")&&["RENUNCIA","CESE","INHABILITADO"].includes(v.code)&&k.split("|")[1]<=dates.at(-1)).map(([k])=>k.split("|")[1]).sort()[0]:null)||null;
  for(const entry of E.ledger(state,person,period,mode)){
   const {date,cell:c,code,shift,holiday,valid,he:rec}=entry,k=person.id+"|"+date,r=state.hr[k]||null;
   let family=shift?(night(code)?"night":"day"):"condition";
@@ -15,7 +15,7 @@ function analyze(state,person,period,mode="cut"){
   if(r){stats.hrCount++;plus(hr,r.h);if(r.entry&&r.exit)stats.markComplete++;if(rec){stats.matched++;plus(pairedRole,rec);plus(pairedHR,r.h);delta=r.h.map((v,i)=>v-rec[i])}try{recalc=H.recompute(r,params);if(recalc.h){stats.formulaCompared++;if(recalc.h.some((v,i)=>Math.abs(v-r.h[i])>1/3600+1e-7))stats.formulaMismatch++}}catch{}}
   rows.push({date,code,site:c?.site||"",shift,holiday,rec,r,delta,recalc,family,valid,display:E.display(c,person.home)});
  }
- const flags=[];if(resignation)flags.push("Cese registrado el "+dateText(resignation)+". El bruto mensual completo no constituye liquidación por cese.");if(stats.unregistered||stats.unknown)flags.push((stats.unregistered+stats.unknown)+" fechas sin programación válida. Las horas mostradas son parciales.");if(counts.PSG||counts.FALTO)flags.push("Hay permisos sin goce o faltas. Los descuentos requieren validación de planilla."); 
+ const flags=[];if(resignation)flags.push("Baja registrada el "+dateText(resignation)+". El bruto mensual completo no constituye liquidación por cese.");if(stats.unregistered||stats.unknown)flags.push((stats.unregistered+stats.unknown)+" fechas sin programación válida. Las horas mostradas son parciales.");if(counts.PSG||counts.FALTO)flags.push("Hay permisos sin goce o faltas. Los descuentos requieren validación de planilla."); 
  const months=[...new Set(dates.map(d=>d.slice(0,7)))].map(month=>{
   const days=rows.filter(r=>r.date.startsWith(month)),sites=E.sites.map(site=>{const assigned=days.filter(r=>r.site===site&&r.shift),he=zero();assigned.forEach(r=>plus(he,r.rec));return {site,days:assigned.length,hours:assigned.reduce((s,r)=>s+r.shift.hours,0),he}}).filter(x=>x.days);
   const total=zero();days.filter(r=>r.rec).forEach(r=>plus(total,r.rec));return {month,start:days[0].date,end:days.at(-1).date,sites,he:total,registered:days.filter(r=>r.valid).length,days:days.length};
@@ -25,7 +25,7 @@ function analyze(state,person,period,mode="cut"){
 }
 function remunerationStatus(state,p,period){
  const d=analyze(state,p,period);
- return d.resignation?"Pendiente por cese":d.stats.unregistered||d.stats.unknown?"Corte incompleto":d.counts.PSG||d.counts.FALTO?"Validar descuentos":"";
+ return d.resignation?"Pendiente por baja":d.stats.unregistered||d.stats.unknown?"Corte incompleto":d.counts.PSG||d.counts.FALTO?"Validar descuentos":"";
 }
 function mount({state,person,period,roleMonth,salary,estimate}){
  const previous=document.querySelector(".salary-detail-dialog");if(previous)previous.remove();

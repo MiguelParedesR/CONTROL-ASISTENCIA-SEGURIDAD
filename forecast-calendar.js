@@ -3,7 +3,7 @@
 const E=g.CCTV,P=g.CCTVPlan,physical=["A8","A12","B8","C8","C12"],other=["DM","PSG","FALTO"],sum=a=>a.reduce((s,x)=>s+x,0),mean=a=>a.length?sum(a)/a.length:0,code=v=>v?.code,known=c=>c&&c!=="OTRO"&&(E.shifts[c]||E.conditions[c]),role=(p,r)=>r.cargos?.[p.id]==="operador"?"operador":"asistente";
 function peopleFor(state,ctx,x){
  const r=ctx.restricciones||state.planificacion?.restricciones||{},chosen=[];
- for(const [name,count] of [["operador",x.operators],["asistente",x.assistants]]){const known=state.people.filter(p=>role(p,r)===name);for(let i=0;i<count;i++)chosen.push(i<known.length?{...known[i],role:name}:{id:"sim-"+name+"-"+i,role:name,home:name==="asistente"?"TPP4":E.sites[i%4],synthetic:true})}
+ for(const [name,count] of [["operador",x.operators],["asistente",x.assistants]]){const known=state.people.filter(p=>role(p,r)===name&&!E.monthDates(ctx.mes).every(d=>["RENUNCIA","CESE","INHABILITADO"].includes(ctx.calendar?.[p.id+"|"+d]?.code)));for(let i=0;i<count;i++)chosen.push(i<known.length?{...known[i],role:name}:{id:"sim-"+name+"-"+i,role:name,home:name==="asistente"?"TPP4":E.sites[i%4],synthetic:true})}
  return chosen
 }
 function historical(state,ctx,history){
