@@ -40,10 +40,23 @@ function reactivate(s,id,from){
  for(const [k,v] of Object.entries(next.roster))if(k.startsWith(id+"|")&&k.split("|")[1]>=from&&v.code===b.codigo)delete next.roster[k];
  return {state:next,months:months(s).filter(m=>E.monthDates(m).at(-1)>=from)};
 }
-const hours=(p,c)=>{const a=new Uint8Array(1440),sh=E.shiftFor(c,p);if(!sh)return a;const [h,m]=sh.start.split(":").map(Number);for(let j=0;j<Math.round(sh.hours*60);j++)a[(h*60+m+j)%1440]=1;return a};
+const adjacent=(d,n)=>new Date(Date.parse(d+"T00:00:00Z")+n*864e5).toISOString().slice(0,10);
+const paramsFor=(s,d)=>({...E.defaults,...s.rules?.[d.slice(0,7)]});
+// A shift belongs to its start date; its elapsed minutes may extend into the next day.
+const hours=(p,c)=>{const a=new Uint8Array(2880),sh=E.shiftFor(c,p);if(!sh)return a;const [h,m]=sh.start.split(":").map(Number),start=h*60+m;for(let j=0;j<Math.round(sh.hours*60);j++)a[start+j]=1;return a};
 function dayCoverage(s,d){
- const params={...E.defaults,...s.rules?.[d.slice(0,7)]},result={};
- for(const site of E.sites){const a=new Uint8Array(1440);for(const p of s.people){const v=get(s,p,d);if(v?.site!==site||!physical.includes(v.code))continue;const h=hours(params,v.code);for(let i=0;i<1440;i++)a[i]+=h[i]}result[site]={missing:a.filter(x=>!x).length/60,overlap:a.filter(x=>x>1).length/60}}
+ const prev=adjacent(d,-1),result={};
+ for(const site of E.sites){
+  const a=new Uint16Array(1440);
+  for(const [date,offset] of [[prev,1440],[d,0]]){
+   const params=paramsFor(s,date);
+   for(const p of s.people){
+    const v=get(s,p,date);if(v?.site!==site||!physical.includes(v.code))continue;
+    const h=hours(params,v.code);for(let i=0;i<1440;i++)a[i]+=h[offset+i];
+   }
+  }
+  result[site]={missing:a.filter(x=>!x).length/60,overlap:a.filter(x=>x>1).length/60};
+ }
  return result;
 }
 // Exact daily reassignment of existing physical shifts. It never changes a person's
@@ -68,17 +81,22 @@ function repairDay(s,d){
  dfs(0,0);if(!best)return {changes:{},reason:"No se encontró distribución sin superposición con los turnos existentes."};
  const changes={};workers.forEach((w,i)=>{const site=E.sites[best[i]];if(site!==w.v.site)changes[w.p.id+"|"+d]={code:w.v.code,site}});
  // Do not ever trade a valid day's coverage for an incomplete/overlapping candidate.
- const before=dayCoverage(s,d),candidate={...s,roster:{...s.roster,...changes}},after=dayCoverage(candidate,d);
- if(E.sites.some(site=>after[site].overlap>0))return {changes:{},reason:"La propuesta no pasó control de superposición."};
- const score=x=>E.sites.reduce((a,site,i)=>a+x[site].missing*weights[i],0);
- if(score(after)>score(before))return {changes:{},reason:"No mejora la prioridad de cobertura."};
+ const candidate={...s,roster:{...s.roster,...changes}},score=x=>E.sites.reduce((a,site,i)=>a+x[site].missing*weights[i],0);
+ // Moving a night shift also changes the following calendar date. Protect both.
+ for(const date of [d,adjacent(d,1)]){
+  const before=dayCoverage(s,date),after=dayCoverage(candidate,date);
+  if(E.sites.some(site=>after[site].overlap>0))return {changes:{},reason:"La propuesta no pasó control de superposición en "+date+"."};
+  if(score(after)>score(before))return {changes:{},reason:"No mejora la prioridad de cobertura en "+date+"."};
+ }
  return {changes,reason:limited?"Búsqueda acotada; se conservó la mejor solución válida encontrada.":""};
 }
 function restructure(s,months,from,before=s){
  const next=structuredClone(s),details=[];
  for(const m of months)for(const d of E.monthDates(m)){
-  if(d<from||!next.people.some(p=>physical.includes(get(next,p,d)?.code)||physical.includes(get(before,p,d)?.code)))continue;
-  const result=repairDay(next,d);Object.assign(next.roster,result.changes);
+  if(d<from)continue;
+  const hasShift=next.people.some(p=>physical.includes(get(next,p,d)?.code));
+  const result=hasShift?repairDay(next,d):{changes:{},reason:"Sin turnos que reasignar."};
+  Object.assign(next.roster,result.changes);
   const coverage=dayCoverage(next,d),missing=E.sites.reduce((n,site)=>n+coverage[site].missing,0);
   details.push({date:d,moves:Object.keys(result.changes).length,coverage,missing,reason:result.reason});
  }
