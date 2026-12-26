@@ -22,12 +22,12 @@
   const shifts=Object.fromEntries(physical.map(c=>[c,E.shiftFor(c,params)])),occupancy=cs=>{const a=new Uint8Array(1440);for(const c of cs){const s=shifts[c],[h,m]=s.start.split(":").map(Number);for(let k=0;k<Math.round(s.hours*60);k++)a[(h*60+m+k)%1440]++}return a.every(n=>n===1)};
   const schemes=[["A12","C12"],["A8","B8","C8"]].filter(occupancy);if(!schemes.length)throw Error("Los horarios parametrizados no permiten ningún esquema completo sin superposición.");
   const patterns=[];function build(si,slots){if(si===4){patterns.push(slots);return}for(const pattern of schemes)build(si+1,slots.concat(pattern.map(code=>({site:E.sites[si],si,code,h:shifts[code].hours}))))}build(0,[]);
-  const last=P.add(dates[0],-1),prev=chosen.map(p=>{let b8=0;for(let j=1;j<=62;j++){const x=history[p.id+"|"+P.add(dates[0],-j)];if(!x||["D","VAC"].includes(x.code))break;if(x.code==="B8")b8++}const x=history[p.id+"|"+last];return {code:x?.code,site:x?.site,b8,streak:p.synthetic?(chosen.indexOf(p)+variant*3)% (jornadas+1):0}});
+  const last=P.add(dates[0],-1),prev=chosen.map(p=>{let b8=0;for(let j=1;j<=62;j++){const x=history[p.id+"|"+P.add(dates[0],-j)];if(!x||["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(x.code)||P.descansoCorrelativo({descansoCorrelativo:ctx.descansoCorrelativo},p.id,P.add(dates[0],-j)))break;if(x.code==="B8")b8++}const x=history[p.id+"|"+last];return {code:x?.code,site:x?.site,b8,streak:p.synthetic?(chosen.indexOf(p)+variant*3)% (jornadas+1):0}});
   const bySite=Object.fromEntries(E.sites.map(s=>[s,{site:s,hours:0,he:[0,0,0],gap:0,operators:0,assistants:0,turns:Object.fromEntries(physical.map(c=>[c,0]))}])),people=chosen.map(p=>({...p,hours:0,he:[0,0,0],days:0,unassigned:0})),dayRows=[];
   const hol={...P.calendar(+target.slice(0,4)),...state.holidays,...ctx.holidays};
   for(const d of dates){
    const available=[],conditions={};for(let i=0;i<chosen.length;i++){const p=chosen[i],x=prev[i],c=ctx.calendar?.[p.id+"|"+d];let code=c?.code;
-    if(p.synthetic&&!c){code=x.streak>=jornadas||(r.reglas?.finSemana!==false&&x.code==="D"&&P.day(d)===0)?"D":"WORK";x.streak=code==="D"?0:x.streak+1}
+    if(p.synthetic&&!c){const strict=ctx.descansoCorrelativo?.desde&&d>=ctx.descansoCorrelativo.desde;code=strict?((dates.indexOf(d)+i+variant*3)%8===0?"D":"WORK"):(x.streak>=jornadas||(r.reglas?.finSemana!==false&&x.code==="D"&&P.day(d)===0)?"D":"WORK");x.streak=code==="D"?0:x.streak+1}
     if(!code)throw Error("Calendario incompleto para "+p.name+" · "+d);
     if(code==="WORK")available.push(i);else conditions[i]=code;
    }
@@ -42,7 +42,7 @@
    }
    const used=new Set(),actual={};let hours=0;
    best.pat.forEach((s,j)=>{const col=best.pairs[j];if(col>=available.length||best.cost===Infinity)return;const i=available[col],p=people[i],t=bySite[s.site],he=E.rule(s.code,!!hol[d],params);used.add(i);actual[i]=s;hours+=s.h;p.hours+=s.h;p.days++;t.hours+=s.h;t.turns[s.code]++;t[p.role==="operador"?"operators":"assistants"]+=s.h;he.forEach((h,k)=>{p.he[k]+=h;t.he[k]+=h})});
-   for(let i=0;i<chosen.length;i++){const x=prev[i],s=actual[i];if(s){x.code=s.code;x.site=s.site;if(s.code==="B8")x.b8++}else{if(available.includes(i)){people[i].unassigned++;x.code="SIN_ASIGNAR"}else{x.code=conditions[i];if(["D","VAC"].includes(x.code))x.b8=0}}}
+   for(let i=0;i<chosen.length;i++){const x=prev[i],s=actual[i];if(s){x.code=s.code;x.site=s.site;if(s.code==="B8")x.b8++}else{if(available.includes(i)){people[i].unassigned++;x.code="SIN_ASIGNAR"}else{x.code=conditions[i];if(["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(x.code)||ctx.calendar?.[chosen[i].id+"|"+d]?.descansoProgramado)x.b8=0}}}
    dayRows.push({date:d,available:available.length,assigned:used.size,hours,gap:96-hours,unassigned:available.length-used.size});
   }
   for(const t of Object.values(bySite))t.gap=dates.length*24-t.hours;

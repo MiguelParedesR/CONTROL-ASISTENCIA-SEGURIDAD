@@ -37,7 +37,7 @@ function register(s,id,from,reason){
 function reactivate(s,id,from){
  const a=records(s)[id]||[],b=a.at(-1);if(!b||b.hasta||b.codigo!=="INHABILITADO"||!isDate(from)||from<=b.desde)throw Error("Solo se puede reactivar una deshabilitación desde una fecha posterior a su inicio.");
  const next=structuredClone(s);next.planificacion.bajas[id].at(-1).hasta=from;
- for(const [k,v] of Object.entries(next.roster))if(k.startsWith(id+"|")&&k.split("|")[1]>=from&&v.code===b.codigo)delete next.roster[k];
+ for(const [k,v] of Object.entries(next.roster))if(k.startsWith(id+"|")&&k.split("|")[1]>=from&&v.code===b.codigo){const d=k.split("|")[1];if(g.CCTVPlan?.descansoCorrelativo(next.planificacion,id,d))next.roster[k]={code:"D",site:next.people.find(p=>p.id===id).home};else delete next.roster[k]}
  return {state:next,months:months(s).filter(m=>E.monthDates(m).at(-1)>=from)};
 }
 const adjacent=(d,n)=>new Date(Date.parse(d+"T00:00:00Z")+n*864e5).toISOString().slice(0,10);

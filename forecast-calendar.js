@@ -1,6 +1,6 @@
 "use strict";
 (function(g){
-const E=g.CCTV,P=g.CCTVPlan,physical=["A8","A12","B8","C8","C12"],other=["DM","PSG","FALTO"],sum=a=>a.reduce((s,x)=>s+x,0),mean=a=>a.length?sum(a)/a.length:0,code=v=>v?.code,known=c=>c&&c!=="OTRO"&&(E.shifts[c]||E.conditions[c]),role=(p,r)=>r.cargos?.[p.id]==="operador"?"operador":"asistente";
+const E=g.CCTV,P=g.CCTVPlan,physical=["A8","A12","B8","C8","C12"],other=["DM","PSG","FALTO","P"],sum=a=>a.reduce((s,x)=>s+x,0),mean=a=>a.length?sum(a)/a.length:0,code=v=>v?.code,known=c=>c&&c!=="OTRO"&&(E.shifts[c]||E.conditions[c]),role=(p,r)=>r.cargos?.[p.id]==="operador"?"operador":"asistente";
 function peopleFor(state,ctx,x){
  const r=ctx.restricciones||state.planificacion?.restricciones||{},chosen=[];
  for(const [name,count] of [["operador",x.operators],["asistente",x.assistants]]){const known=state.people.filter(p=>role(p,r)===name&&!E.monthDates(ctx.mes).every(d=>["RENUNCIA","CESE","INHABILITADO"].includes(ctx.calendar?.[p.id+"|"+d]?.code)));for(let i=0;i<count;i++)chosen.push(i<known.length?{...known[i],role:name}:{id:"sim-"+name+"-"+i,role:name,home:name==="asistente"?"TPP4":E.sites[i%4],synthetic:true})}
@@ -22,21 +22,23 @@ function historical(state,ctx,history){
 function defaults(state,ctx,history,x,stats=historical(state,ctx,history)){
  const chosen=peopleFor(state,ctx,x),ds=E.monthDates(ctx.mes),N=chosen.length;
  const booked=chosen.filter(p=>ds.some(d=>code(ctx.calendar?.[p.id+"|"+d])==="VAC")).length,bookedDays=sum(chosen.map(p=>ds.filter(d=>code(ctx.calendar?.[p.id+"|"+d])==="VAC").length)),fixedOther=sum(chosen.map(p=>ds.filter(d=>other.includes(code(ctx.calendar?.[p.id+"|"+d]))).length));
+ const policy=ctx.descansoCorrelativo||state.planificacion?.descansoCorrelativo,strict=!!policy?.desde&&ds.at(-1)>=policy.desde;
+ const nominalRest=strict?Math.round(mean(chosen.map((p,i)=>ds.filter((d,j)=>p.synthetic?(j+i)%8===0:ctx.calendar?.[p.id+"|"+d]?.descansoProgramado||ctx.calendar?.[p.id+"|"+d]?.code==="D").length))):null;
  const duration=stats.blocks?Math.max(7,Math.min(30,Math.round(stats.vacDuration))):7;
- return {rest:stats.months.length?Math.round(stats.restPerPerson):0,vacPeople:Math.min(N-booked,Math.max(0,Math.round((stats.vacTeam*N/stats.population-bookedDays)/duration))),vacDays:duration,other:Math.max(0,Math.round(stats.otherTeam*N/stats.population-fixedOther)),booked,bookedDays,fixedOther};
+ return {rest:strict?nominalRest:stats.months.length?Math.round(stats.restPerPerson):0,strict,vacPeople:Math.min(N-booked,Math.max(0,Math.round((stats.vacTeam*N/stats.population-bookedDays)/duration))),vacDays:duration,other:Math.max(0,Math.round(stats.otherTeam*N/stats.population-fixedOther)),booked,bookedDays,fixedOther};
 }
 function prepare(state,ctx,history,x,stats=historical(state,ctx,history)){
  const ds=E.monthDates(ctx.mes),r=ctx.restricciones||{},people=peopleFor(state,ctx,x),n=people.length,def=defaults(state,ctx,history,x,stats),v={};
- for(const k of ["rest","vacPeople","vacDays","other"])v[k]=x[k]??def[k];
+ for(const k of ["rest","vacPeople","vacDays","other"])v[k]=x[k]??def[k];if(def.strict)v.rest=def.rest;
  if(!Number.isInteger(v.rest)||v.rest<0||v.rest>ds.length||!Number.isInteger(v.vacPeople)||v.vacPeople<0||v.vacPeople>n-def.booked||!Number.isInteger(v.vacDays)||v.vacDays<7||v.vacDays>30||!Number.isInteger(v.other)||v.other<0||v.other>n*ds.length)throw Error("Revisa los días de descanso, los periodos de vacaciones (7 a 30 días) y las ausencias. Las vacaciones adicionales no pueden superar el personal sin vacaciones registradas.");
  const fixed=people.map(p=>ds.map(d=>{const c=code(ctx.calendar?.[p.id+"|"+d]);return c&&c!=="WORK"&&c!=="D"?c:null})),base=people.map((p,i)=>{
   let streak=0,last=code(history[p.id+"|"+P.add(ds[0],-1)]);if(p.synthetic)return {streak:i%((r.reglas?.jornadas??7)+1),last:null};
   for(let j=1;j<=62;j++){const c=code(history[p.id+"|"+P.add(ds[0],-j)]);if(!c||c==="D"||c==="VAC")break;if(E.shifts[c])streak++}return {streak,last}
  });
- const extra=people.map(()=>new Set()),limit=r.reglas?.jornadas??7,weekend=r.reglas?.finSemana!==false;
+ const extra=people.map(()=>new Set()),limit=r.reglas?.jornadas??7,weekend=r.reglas?.finSemana!==false,policy=ctx.descansoCorrelativo||state.planificacion?.descansoCorrelativo,strict=!!policy?.desde&&ds.at(-1)>=policy.desde;
  function line(i){
   let {streak,last}=base[i];return ds.map((d,j)=>{
-   let c=fixed[i][j];if(!c)c=extra[i].has(j)||streak>=limit||weekend&&last==="D"&&P.day(d)===0?"D":"WORK";
+   let c=fixed[i][j];if(!c){if(strict&&d>=policy.desde){const p=people[i],due=p.synthetic?(j+i)%8===0:P.descansoCorrelativo({descansoCorrelativo:policy},p.id,d);if(due===null)throw Error("Falta ancla de descanso para "+(p.name||p.id));c=due?"D":"WORK"}else c=extra[i].has(j)||streak>=limit||weekend&&last==="D"&&P.day(d)===0?"D":"WORK"}
    if(c==="VAC"||c==="D")streak=0;else if(c==="WORK")streak++;
    last=c;return c
   })
@@ -63,15 +65,15 @@ function prepare(state,ctx,history,x,stats=historical(state,ctx,history)){
  // Other absence input is an aggregate of additional unavailable person-days, not a fabricated medical record.
  for(let k=0;k<v.other;k++){let best=null;for(let i=0;i<n;i++)for(let j=0;j<ds.length;j++){if(fixed[i][j]||rows[i][j]!=="WORK")continue;const cost=load(j)*100+fixed[i].filter(c=>c==="SIM_AUSENCIA").length*10+i*.001+j*.00001;if(!best||cost<best.cost)best={i,j,cost}}if(!best)throw Error("No hay suficientes jornadas disponibles para las ausencias adicionales solicitadas.");fixed[best.i][best.j]="SIM_AUSENCIA";rows[best.i]=line(best.i)}
  // Rest target is a minimum desired per person. Mandatory cycle rest is never reduced.
- for(let i=0;i<n;i++){let count=rows[i].filter(c=>c==="D").length,attempt=0;
+ if(!strict)for(let i=0;i<n;i++){let count=rows[i].filter(c=>c==="D").length,attempt=0;
   while(count<v.rest&&attempt++<ds.length){let best=null;
    for(let j=0;j<ds.length;j++){if(rows[i][j]!=="WORK"||fixed[i][j]||extra[i].has(j))continue;extra[i].add(j);const next=line(i),nr=next.filter(c=>c==="D").length;extra[i].delete(j);if(nr<=count)continue;const cost=load(j)*100+j*.001;if(!best||cost<best.cost)best={j,next,nr,cost}}
    if(!best)break;extra[i].add(best.j);rows[i]=best.next;count=best.nr;
   }
  }
  const cal={...ctx.calendar},statsActual={rest:0,vac:0,other:0,protectedOther:0,work:0,bookedDays:def.bookedDays,vacPeople:0,additionalVac:vacationBlocks.length,additionalVacDays:sum(vacationBlocks.map(b=>b.length)),requested:v,restShort:0,restAbove:0,holidays:ds.filter(d=>ctx.holidays?.[d]||state.holidays?.[d]||P.calendar(+ctx.mes.slice(0,4))[d]).length};
- for(let i=0;i<n;i++){const p=people[i],row=rows[i],rest=row.filter(c=>c==="D").length;if(rest<v.rest)statsActual.restShort++;if(rest>v.rest)statsActual.restAbove++;statsActual.rest+=rest;statsActual.vac+=row.filter(c=>c==="VAC").length;if(row.includes("VAC"))statsActual.vacPeople++;statsActual.other+=row.filter(c=>c==="SIM_AUSENCIA"||other.includes(c)).length;statsActual.protectedOther+=row.filter(c=>!["WORK","D","VAC","SIM_AUSENCIA",...other].includes(c)).length;statsActual.work+=row.filter(c=>c==="WORK").length;
-  for(let j=0;j<ds.length;j++)cal[p.id+"|"+ds[j]]={code:row[j],site:ctx.calendar?.[p.id+"|"+ds[j]]?.site||p.home};
+ for(let i=0;i<n;i++){const p=people[i],row=rows[i],rest=row.filter(c=>c==="D").length;if(!strict&&rest<v.rest)statsActual.restShort++;if(!strict&&rest>v.rest)statsActual.restAbove++;statsActual.rest+=rest;statsActual.vac+=row.filter(c=>c==="VAC").length;if(row.includes("VAC"))statsActual.vacPeople++;statsActual.other+=row.filter(c=>c==="SIM_AUSENCIA"||other.includes(c)).length;statsActual.protectedOther+=row.filter(c=>!["WORK","D","VAC","SIM_AUSENCIA",...other].includes(c)).length;statsActual.work+=row.filter(c=>c==="WORK").length;
+  for(let j=0;j<ds.length;j++)cal[p.id+"|"+ds[j]]={...ctx.calendar?.[p.id+"|"+ds[j]],code:row[j],site:ctx.calendar?.[p.id+"|"+ds[j]]?.site||p.home,descansoProgramado:strict?(p.synthetic?(j+i)%8===0:P.descansoCorrelativo({descansoCorrelativo:policy},p.id,ds[j])===true):row[j]==="D"};
  }
  return {ctx:{...ctx,calendar:cal},actual:statsActual,defaults:def}
 }

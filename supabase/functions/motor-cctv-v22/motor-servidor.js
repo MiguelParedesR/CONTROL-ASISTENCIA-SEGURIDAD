@@ -6,7 +6,7 @@ function solve(ctx,{budgetMs=850,seed=0,maxNodes=100000}={}){
  if(ctx.status!=="SEARCH_REQUIRED")return {...base,status:ctx.status,proof:ctx.proof||[]};
  const started=Date.now(),people=ctx.people,r=ctx.restricciones||{},reg=r.reglas||{},cal=ctx.calendar,dates=E.monthDates(ctx.mes),n=people.length,params={...E.defaults,...ctx.rules?.[ctx.mes]},paramsAt=d=>({...E.defaults,...ctx.rules?.[d.slice(0,7)]}),cut=new Set(E.cutDates(ctx.mes)),sample=ctx.ejemplo||{},fixed=ctx.aprendizaje?.preferenciasFijas||{},cix=Object.fromEntries(codes.map((c,i)=>[c,i]));
  const key=(i,d)=>people[i].id+"|"+d,holiday=d=>!!(ctx.holidays?.[d]||P.calendar(+d.slice(0,4))[d]),hours=(c,d)=>sum(E.rule(c,holiday(d),paramsAt(d)));
- const prevDate=P.add(dates[0],-1),initial=people.map((p,i)=>{let b8=0;for(let j=1;j<=62;j++){let v=ctx.roster?.[key(i,P.add(dates[0],-j))];if(!v||["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code))break;if(v.code==="B8")b8++}return {code:ctx.roster?.[key(i,prevDate)]?.code||ctx.history?.[p.id]?.previous,site:ctx.roster?.[key(i,prevDate)]?.site||p.home,b8,lastNight:night(ctx.history?.[p.id]?.last||ctx.history?.[p.id]?.prior)}});
+ const prevDate=P.add(dates[0],-1),initial=people.map((p,i)=>{let b8=0;for(let j=1;j<=62;j++){let v=ctx.roster?.[key(i,P.add(dates[0],-j))];if(!v||["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)||P.descansoCorrelativo({descansoCorrelativo:ctx.descansoCorrelativo},p.id,P.add(dates[0],-j)))break;if(v.code==="B8")b8++}return {code:ctx.roster?.[key(i,prevDate)]?.code||ctx.history?.[p.id]?.previous,site:ctx.roster?.[key(i,prevDate)]?.site||p.home,b8,lastNight:night(ctx.history?.[p.id]?.last||ctx.history?.[p.id]?.prior)}});
  const allowed=(i,d,c,s)=>{const p=people[i],f=r.diaFijo?.[p.id];return !(r.turnosProhibidos?.[p.id]||[]).includes(c)&&!(r.localesProhibidos?.[p.id]||[]).includes(s)&&!(night(c)&&(r.sinNoche||[]).includes(p.id))&&(!f?.dias.includes(P.day(d))||(f.codigo===c&&f.local===s))};
  const slots=sites.flatMap((s,si)=>codes.map((c,ci)=>({site:s,code:c,si,ci})));
  const validPattern=cs=>{const a=new Uint8Array(1440);for(const c of cs){let sh=E.shiftFor(c,params),[h,m]=sh.start.split(":").map(Number);for(let j=0;j<Math.round(sh.hours*60);j++)if(++a[(h*60+m+j)%1440]>1)return false}return a.every(x=>x===1)};
@@ -78,7 +78,7 @@ function solve(ctx,{budgetMs=850,seed=0,maxNodes=100000}={}){
     if(!tick())return false;
     const sig=choice.a.slice().sort((a,b)=>a.i-b.i).map(v=>v.i+v.code+v.site).join("|");if(seen.has(sig))continue;seen.add(sig);
     const next=prev.map(x=>({...x})),added=[];
-    for(let i=0;i<n;i++){const v=cal[key(i,d)];if(v.code==="WORK")continue;assignment[key(i,d)]={code:v.code,site:v.site};next[i]={...prev[i],code:v.code,site:v.site,b8:["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)?0:prev[i].b8,lastNight:["VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)?false:work(prev[i].code)?night(prev[i].code):prev[i].lastNight}}
+    for(let i=0;i<n;i++){const v=cal[key(i,d)];if(v.code==="WORK")continue;assignment[key(i,d)]={code:v.code,site:v.site};next[i]={...prev[i],code:v.code,site:v.site,b8:["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)||v.descansoProgramado?0:prev[i].b8,lastNight:["VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)?false:work(prev[i].code)?night(prev[i].code):prev[i].lastNight}}
     for(const v of choice.a){const i=v.i,h=hours(v.code,d);assignment[key(i,d)]={code:v.code,site:v.site};next[i]={code:v.code,site:v.site,b8:prev[i].b8+(v.code==="B8"?1:0),lastNight:night(v.code)};monthHE[i]+=h;if(cut.has(d))totalHE[i]+=h;added.push([i,h])}
     if(dfs(di+1,next,cost+choice.cost))return true;
     for(const [i,h] of added){monthHE[i]-=h;if(cut.has(d))totalHE[i]-=h}
@@ -115,10 +115,10 @@ g.CCTVMotor21={solve};
   const at=(i,d)=>answer[key(i,d)]||ctx.roster?.[key(i,d)];
   function validPerson(i){
    const p=people[i],f=r.diaFijo?.[p.id];let b8=0;
-   for(let j=1;j<=62;j++){const v=at(i,P.add(first,-j));if(!v||["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code))break;if(v.code==="B8")b8++}
+   for(let j=1;j<=62;j++){const v=at(i,P.add(first,-j));if(!v||["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)||P.descansoCorrelativo({descansoCorrelativo:ctx.descansoCorrelativo},p.id,P.add(first,-j)))break;if(v.code==="B8")b8++}
    let prev=at(i,previous);
    for(const d of ds){const v=at(i,d),cal=ctx.calendar[key(i,d)];if(!v||!cal)return false;
-    if(cal.code!=="WORK"){if(v.code!==cal.code||v.site!==cal.site)return false;if(["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code))b8=0;prev=v;continue}
+    if(cal.code!=="WORK"){if(v.code!==cal.code||v.site!==cal.site)return false;if(["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)||cal.descansoProgramado)b8=0;prev=v;continue}
     if(!work(v.code)||!sites.includes(v.site)||(r.turnosProhibidos?.[p.id]||[]).includes(v.code)||(r.localesProhibidos?.[p.id]||[]).includes(v.site)||night(v.code)&&(r.sinNoche||[]).includes(p.id)||f?.dias.includes(P.day(d))&&(f.codigo!==v.code||f.local!==v.site))return false;
     if(v.code==="B8"&&++b8>(reg.maxB8??3))return false;
     if(!P.transition(p.id,prev?.code,v.code,r,paramsAt(P.add(d,-1)),paramsAt(d)).ok)return false;

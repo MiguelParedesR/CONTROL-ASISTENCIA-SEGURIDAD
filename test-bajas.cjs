@@ -11,7 +11,7 @@ assert.equal(fixed.state.roster["a0|2026-12-23"].code,"A12");
 assert.equal(fixed.state.roster["a0|2026-12-24"].code,"CESE");
 assert.equal(fixed.state.roster["a0|2027-01-31"].code,"CESE");
 assert.deepEqual(fixed.state.hr,state.hr);assert.deepEqual(fixed.state.salaries,state.salaries);assert.deepEqual(fixed.state.people,state.people);
-for(const d of ["2026-12-24","2027-01-01"]){const cov=B.dayCoverage(fixed.state,d);assert.equal(cov.TPP1.missing,0);assert.equal(cov.TPP4.missing,12);assert.ok(E.sites.every(s=>cov[s].overlap===0));for(const p of people.filter(p=>p.id!=="a0"))assert.equal(fixed.state.roster[p.id+"|"+d].code,state.roster[p.id+"|"+d].code)}
+for(const d of ["2026-12-24","2027-01-01"]){const cov=B.dayCoverage(fixed.state,d);const arrastreFaltante=d==="2027-01-01"?7:0;assert.equal(cov.TPP1.missing,arrastreFaltante);assert.equal(cov.TPP4.missing,12+arrastreFaltante);assert.ok(E.sites.every(s=>cov[s].overlap===0));for(const p of people.filter(p=>p.id!=="a0"))assert.equal(fixed.state.roster[p.id+"|"+d].code,state.roster[p.id+"|"+d].code)}
 assert.equal(B.code(fixed.state,"a0","2030-01-01"),"CESE");
 assert.throws(()=>B.validate({...fixed.state,roster:{...fixed.state.roster,"a0|2027-01-01":{code:"A12",site:"TPP1"}}}));
 assert.throws(()=>B.reactivate(fixed.state,"a0","2027-01-10"));
@@ -20,7 +20,7 @@ const r=structuredClone(state);r.planificacion.restricciones.localesProhibidos=O
 assert.equal(E.display({code:"CESE"}).color,"#F1CD60");assert.equal(E.display({code:"P"}).color,"#ED7D31");assert.deepEqual(E.rule("P",true),[0,0,0]);
 assert.equal(CCTVGrid.parseExternal("CESE","TPP1").code,"CESE");assert.equal(CCTVGrid.parseExternal("","TPP1","#F1CD60").code,"CESE");assert.equal(CCTVGrid.parseExternal("P","TPP1","#ED7D31").code,"P");
 const out=CCTVExport.build(fixed.state,"2026-12");assert.ok(Buffer.from(out).includes(Buffer.from("FFF1CD60")));assert.ok(Buffer.from(out).includes(Buffer.from("FFED7D31")));
-assert.equal(B.dayCoverage(fixed.state,"2026-12-23").TPP1.missing,0);
+assert.equal(B.dayCoverage(fixed.state,"2026-12-23").TPP1.missing,7); // Sin turno previo en el fixture.
 console.log("PASS V24.6: fecha efectiva, historial, baja futura, reactivación, cobertura prioritaria, restricciones, códigos y exportación.");
 require("./supabase/functions/motor-cctv-v22/engine.js");require("./supabase/functions/motor-cctv-v22/planificador.js");require("./supabase/functions/motor-cctv-v22/motor-servidor.js");
 const ctx={mes:"2026-12",people:[people[0]],roster:{"a0|2026-12-01":{code:"A12",site:"TPP1"}},calendar:{"a0|2026-12-01":{code:"WORK",site:"TPP1"}}};
