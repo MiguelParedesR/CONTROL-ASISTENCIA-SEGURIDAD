@@ -382,3 +382,22 @@ button,input,select{border-radius:3px}button:disabled{cursor:not-allowed;opacity
 
 /* Gestión de personal V24.6 */
 .personal-page{display:grid;gap:16px}.personal-page .section-head{margin-bottom:0}.personal-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.personal-kpis>div{background:#fff;border:1px solid #dbe3ea;border-radius:12px;padding:16px;display:grid;gap:6px;box-shadow:0 1px 3px #182d4010}.personal-kpis span{font-size:12px;color:#526473;font-weight:600}.personal-kpis strong{font-size:28px;color:#17344c;font-variant-numeric:tabular-nums}.personal-panel{padding:18px}.personal-panel h3{margin:0 0 8px}.personal-filter{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:16px 0}.personal-filter label{display:grid;gap:5px}.personal-table td,.personal-table th{text-align:left;vertical-align:middle;padding:12px;white-space:nowrap}.personal-table td:last-child{text-align:right}.personal-table tr[hidden]{display:none!important}.personal-pill{display:inline-flex;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:650;background:#e1f5e8;color:#11633b}.personal-pill.inactive{background:#fdf0de;color:#92480e}.personal-pill.scheduled{background:#dbeafe;color:#174d91}.personal-dialog{max-width:min(460px,calc(100% - 24px));border:1px solid #d6e0e8;border-radius:15px;padding:22px}.personal-dialog form{display:grid;gap:14px}.personal-dialog label{display:grid;gap:5px}.personal-dialog h3,.personal-dialog p{margin:0}.personal-dialog .personal-preview{padding:12px;background:#f1f5f9;border-radius:8px;font-size:13px;line-height:1.5}.personal-dialog label[hidden]{display:none!important}.personal-dialog::backdrop{background:#172d4666}@media(max-width:650px){.personal-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.personal-panel{padding:12px}.personal-filter input{max-width:100%}}
+
+/* V24.9: arrastre de filas sin interferir con la selección de celdas. */
+.workbook .rol-person-name{display:flex;align-items:center;gap:3px;min-width:0;height:100%}
+.workbook .rol-person-name .rol-select-person{flex:1;min-width:0;width:auto}
+.workbook .rol-row-handle{appearance:none;background:transparent;border:0;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;padding:0;width:16px;height:100%;min-width:15px;flex:0 0 16px;cursor:grab;touch-action:none;color:#65747a;font:700 15px/1 Arial,sans-serif;user-select:none}
+.workbook .rol-row-handle:hover,.workbook .rol-row-handle:focus-visible{background:#dbece9;color:#0a6468;outline:2px solid #0a6468;outline-offset:-1px}
+.workbook[data-row-moving=true] .rol-row-handle{cursor:grabbing}
+.workbook .roster .row-being-dragged{opacity:.42}
+.workbook .roster .row-drop-local th{background:#d6efeb!important;color:#075d60!important;box-shadow:inset 0 0 0 2px #0c827f}
+.workbook .roster .row-drop-before td{box-shadow:inset 0 3px 0 #0c827f}
+.rol-row-ghost{position:fixed;z-index:10000;pointer-events:none;max-width:calc(100vw - 28px);padding:8px 12px;background:#0b6065;color:white;border-radius:7px;box-shadow:0 6px 20px #113a4550;font-size:12px;white-space:nowrap}
+.rol-row-ghost span{font-weight:400;opacity:.9}
+.row-move-dialog{width:min(420px,calc(100% - 32px));border:0;border-radius:14px;padding:0;box-shadow:0 20px 70px #0004}
+.row-move-dialog::backdrop{background:#14242f66}
+.row-move-inner{padding:20px;display:grid;gap:12px}.row-move-inner h3,.row-move-inner p{margin:0}
+.row-move-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.row-move-options button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:46px}
+.row-move-options small{font-size:10px;color:#52636e}
+@media(pointer:coarse){.workbook .rol-row-handle{width:22px;min-width:22px;flex-basis:22px;font-size:19px}}

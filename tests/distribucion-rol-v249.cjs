@@ -1,0 +1,17 @@
+const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
+const root=path.resolve(__dirname,".."),g={};
+for(const file of ["engine.js","bajas.js","distribucion-rol.js"])new Function("globalThis",fs.readFileSync(path.join(root,file),"utf8"))(g);
+const s={people:[{id:"a",home:"TPP1"},{id:"b",home:"TPP2"},{id:"c",home:"TPP2"},{id:"off",home:"TPP2"}],roster:{"a|2027-01-02":{code:"A12",site:"TPP1"},"a|2027-01-03":{code:"D",site:"TPP1"}},planificacion:{bajas:{off:[{desde:"2026-12-30",codigo:"CESE"}]},restricciones:{localesProhibidos:{a:["TPP4"]}}}};
+const L=g.CCTVRolLayout, m="2027-01";
+const n=L.move(s,m,"a","TPP2","c");
+assert.deepEqual(L.people(n,m).map(p=>[p.id,p.home]),[["b","TPP2"],["a","TPP2"],["c","TPP2"]]);
+assert.equal(n.roster,s.roster);assert.equal(n.people,s.people);
+assert.equal(L.people(n,"2026-12").find(p=>p.id==="a").home,"TPP1");
+assert.equal(g.CCTV.display(n.roster["a|2027-01-02"],"TPP2").text,"TPP1");
+assert.equal(g.CCTV.display(n.roster["a|2027-01-03"],"TPP2").text,"D");
+assert.throws(()=>L.move(n,m,"a","TPP4"),/prohibido/);
+assert.throws(()=>L.move(n,m,"off","TPP3"),/disponible/);
+assert.deepEqual(L.people(JSON.parse(JSON.stringify(n)),m),L.people(n,m));
+assert.throws(()=>L.validate({...s,planificacion:{distribucionRol:{"2027-01":{TPP1:["a"],TPP2:["a"]}}}}),/duplicada/);
+const back=L.move(n,m,"a","TPP1");assert.equal(L.people(back,m)[0].home,"TPP1");
+console.log("PASS: movimiento entre locales, orden, persistencia, bajas y restricciones; historial intacto.");
