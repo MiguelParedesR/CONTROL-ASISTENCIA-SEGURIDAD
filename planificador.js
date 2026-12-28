@@ -83,12 +83,44 @@ function descansoReferencia(cfg,id,d,roster){
 }
 function descansoCorrelativo(cfg,id,d,roster){
  const policy=cfg?.descansoCorrelativo;if(!policy?.desde||d<policy.desde)return null;
+ const manual=policy.manuales?.[id+"|"+d];if(typeof manual==="boolean")return manual;
  const anchor=descansoReferencia(cfg,id,d,roster);if(!anchor)return null;
  const diff=Math.round((Date.parse(d+"T00:00:00Z")-Date.parse(anchor+"T00:00:00Z"))/864e5);
  return Number.isFinite(diff)&&diff>=0?diff%8===0:null;
 }
 function descansoActivo(cfg,d){return !!cfg?.descansoCorrelativo?.desde&&d>=cfg.descansoCorrelativo.desde}
 function proximosDescansos(cfg,id,from,count=4,roster){const out=[];if(!descansoReferencia(cfg,id,from,roster))return out;const start=from<cfg.descansoCorrelativo.desde?cfg.descansoCorrelativo.desde:from;for(let i=0;i<8*count+8&&out.length<count;i++){const d=add(start,i);if(descansoCorrelativo(cfg,id,d,roster))out.push(d)}return out}
+// La fuente manual se conserva por fecha; las anclas de meses posteriores siguen siendo la última D real.
+function aplicarDescansosManuales(state,flags={}){
+ const cfg=state.planificacion,pol=cfg?.descansoCorrelativo;if(!pol?.desde)return state;
+ const manuales={...pol.manuales},validMonth=k=>!Array.isArray(state.hojas)||state.hojas.includes(k.split("|")[1]?.slice(0,7));
+ const manualCode=c=>c==="D"?true:!c||c==="OTRO"||!!E.shifts[c]?false:null;
+ for(const k of Object.keys(manuales)){if(!validMonth(k)||manualCode(state.roster[k]?.code)!==manuales[k])delete manuales[k]}
+ for(const [k,c] of Object.entries(flags)){const mark=manualCode(c);if(mark!==null&&validMonth(k))manuales[k]=mark;else delete manuales[k]}
+ return {...state,planificacion:{...cfg,descansoCorrelativo:{...pol,manuales}}};
+}
+// Un pegado representa la programación ingresada por el usuario. Sólo se reajustan
+// D provisionales de la hoja siguiente sin turnos físicos; una hoja ya trabajada requiere regeneración.
+function recalcularDescansosSiguiente(before,after,month){
+ const cfg=after.planificacion||{},changes={},pending=[],affected=[];
+ if(!cfg.descansoCorrelativo?.desde)return {changes,pending,affected,month:null};
+ const nextMonth=add(E.monthDates(month).at(-1),1).slice(0,7),dates=E.monthDates(nextMonth),hasNext=(after.hojas||[]).includes(nextMonth)||Object.keys(after.roster||{}).some(k=>k.split("|")[1]?.startsWith(nextMonth+"-"));
+ for(const p of after.people){
+  const oldDates=dates.filter(d=>descansoCorrelativo(cfg,p.id,d,before.roster)===true),newDates=dates.filter(d=>descansoCorrelativo(cfg,p.id,d,after.roster)===true);
+  if(oldDates.join("|")===newDates.join("|")||!newDates.length)continue;
+  affected.push(p.id);if(!hasNext)continue;
+  const cells=dates.map(d=>({d,k:p.id+"|"+d,v:after.roster[p.id+"|"+d]}));
+  const wouldChange=cells.some(({d,v})=>v?.code==="D"&&!newDates.includes(d)||(!v?.code&&!g.CCTVBajas?.code(after,p.id,d)&&newDates.includes(d))||E.shifts[v?.code]&&newDates.includes(d));
+  if(!wouldChange)continue;
+  if(cells.some(({k,v})=>!!E.shifts[v?.code]||typeof cfg.descansoCorrelativo.manuales?.[k]==="boolean")){pending.push(p.id);continue}
+  for(const {d,k,v} of cells){
+   if(g.CCTVBajas?.code(after,p.id,d))continue;
+   if(v?.code==="D"&&!newDates.includes(d))changes[k]=null;
+   else if(!v?.code&&newDates.includes(d))changes[k]={code:"D",site:p.home};
+  }
+ }
+ return {changes,pending,affected,month:nextMonth};
+}
 function descansoLegado(cfg,reg){return cfg?.descansoCorrelativo?{...reg,...(cfg.descansoCorrelativo.legado||{})}:reg}
 function validarCambioDescanso(state,k,next){
  const [id,d]=k.split("|"),cfg=state.planificacion;
@@ -608,5 +640,5 @@ function generate(state,month,options={}){
  const cmp=(a,b)=>{const x=key(a),y=key(b);for(let i=0;i<x.length;i++)if(x[i]!==y[i])return x[i]-y[i];return 0};candidates.sort(cmp);return {...candidates[0],evaluatedProfiles:candidates.map(p=>({profile:p.profile,gaps:p.gaps,overlap:p.support.length,localChanges:p.quality.locales,violations:key(p)[0]}))}
 }
 
-g.CCTVPlan={descansoReferencia,descansoCorrelativo,descansoActivo,proximosDescansos,validarCambioDescanso,generate,generateCycles,chronologicalState,auditChronology,auditAssignments,auditCycles,auditRestCalendar,auditLocalStability,calendar,add,day,initialCounter,restReason,update,transition,transitionAudit,newTransitionWarnings,exceptionCodes,continuity,economics};
+g.CCTVPlan={aplicarDescansosManuales,recalcularDescansosSiguiente,descansoReferencia,descansoCorrelativo,descansoActivo,proximosDescansos,validarCambioDescanso,generate,generateCycles,chronologicalState,auditChronology,auditAssignments,auditCycles,auditRestCalendar,auditLocalStability,calendar,add,day,initialCounter,restReason,update,transition,transitionAudit,newTransitionWarnings,exceptionCodes,continuity,economics};
 })(globalThis);

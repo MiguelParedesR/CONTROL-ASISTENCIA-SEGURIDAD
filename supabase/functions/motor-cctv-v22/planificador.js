@@ -83,6 +83,7 @@ function descansoReferencia(cfg,id,d,roster){
 }
 function descansoCorrelativo(cfg,id,d,roster){
  const policy=cfg?.descansoCorrelativo;if(!policy?.desde||d<policy.desde)return null;
+ const manual=policy.manuales?.[id+"|"+d];if(typeof manual==="boolean")return manual;
  const anchor=descansoReferencia(cfg,id,d,roster);if(!anchor)return null;
  const diff=Math.round((Date.parse(d+"T00:00:00Z")-Date.parse(anchor+"T00:00:00Z"))/864e5);
  return Number.isFinite(diff)&&diff>=0?diff%8===0:null;

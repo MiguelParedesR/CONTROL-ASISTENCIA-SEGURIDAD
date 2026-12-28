@@ -1,0 +1,12 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const root=path.resolve(__dirname,".."),g={Vue:{}};
+for(const f of ["engine.js","planificador.js","bajas.js","editor-rol.js"])new Function("globalThis",fs.readFileSync(path.join(root,f),"utf8"))(g);
+const P=g.CCTVPlan,G=g.CCTVGrid,s={people:[{id:"a",home:"TPP1"},{id:"b",home:"TPP2"}],hojas:["2026-12","2027-01","2027-02"],roster:{"a|2026-12-27":{code:"D",site:"TPP1"},"a|2027-01-28":{code:"D",site:"TPP1"},"a|2027-02-05":{code:"D",site:"TPP1"},"a|2027-02-13":{code:"D",site:"TPP1"},"a|2027-02-21":{code:"D",site:"TPP1"}},planificacion:{bajas:{b:[{desde:"2027-01-01",codigo:"CESE"}]},descansoCorrelativo:{desde:"2026-12-25",anclas:{a:"2026-12-18",b:"2026-12-20"}}}};
+const changes={"a|2027-01-28":{code:"A12",site:"TPP1"},"a|2027-01-29":{code:"D",site:"TPP1"},"b|2027-01-04":{code:"A12",site:"TPP2"}};
+const r=G.pasteCompatible(s,changes,[],true);assert.equal(r.issues.length,1);assert.equal(r.changes["a|2027-01-28"].code,"A12");assert.equal(r.changes["a|2027-01-29"].code,"D");
+const n=P.aplicarDescansosManuales({...s,roster:{...s.roster,...r.changes}},Object.fromEntries(Object.entries(r.changes).map(([k,v])=>[k,v?.code??null])));
+assert.equal(P.descansoCorrelativo(n.planificacion,"a","2027-01-28",n.roster),false);assert.equal(P.descansoCorrelativo(n.planificacion,"a","2027-01-29",n.roster),true);
+const next=P.recalcularDescansosSiguiente(s,n,"2027-01");assert.equal(next.month,"2027-02");assert.equal(next.changes["a|2027-02-05"],null);assert.equal(next.changes["a|2027-02-06"].code,"D");assert.equal(next.changes["a|2027-02-14"].code,"D");assert.equal(next.changes["a|2027-02-22"].code,"D");
+const planned={...n,roster:{...n.roster,"a|2027-02-06":{code:"C12",site:"TPP1"}}};const pending=P.recalcularDescansosSiguiente(s,planned,"2027-01");assert.deepEqual(pending.pending,["a"]);assert.equal(Object.keys(pending.changes).length,0);
+const noFuture={...n,hojas:["2026-12","2027-01"],roster:Object.fromEntries(Object.entries(n.roster).filter(([k])=>!k.includes("2027-02")))};assert.deepEqual(P.proximosDescansos(noFuture.planificacion,"a","2027-02-01",3,noFuture.roster),["2027-02-06","2027-02-14","2027-02-22"]);
+console.log("PASS: pegado manual acepta D, conserva baja, aplica referencia siguiente, no sobrescribe turno futuro.");
