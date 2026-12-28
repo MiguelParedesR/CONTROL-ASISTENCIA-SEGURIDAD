@@ -173,6 +173,6 @@ function bindPersonal(){
 function descansosView(){
  const policy=state.planificacion?.descansoCorrelativo;if(!policy)return "";
  const from=month()+"-01",dateLabel=d=>new Date(d+"T00:00:00Z").toLocaleDateString("es-PE",{weekday:"short",day:"2-digit",month:"2-digit",timeZone:"UTC"});
- return '<section class="panel descanso-cadencia"><h3>Descanso correlativo · cada 8 días</h3><p class="muted">Vigente desde '+esc(policy.desde)+'. Las fechas continúan entre meses. Permisos, vacaciones y bajas conservan su condición sin desplazar la secuencia.</p>'+table(["Colaborador","Último descanso de referencia","Próximas cuatro fechas programadas"],state.people.map(p=>tr([p.name,policy.anclas?.[p.id]||"Sin referencia",CCTVPlan.proximosDescansos(state.planificacion,p.id,from).map(dateLabel).join(" · ")||"Sin ancla"])).join(""))+'</section>'
+ return '<section class="panel descanso-cadencia"><h3>Descanso correlativo · cada 8 días</h3><p class="muted">Vigente desde '+esc(policy.desde)+'. Las fechas continúan entre meses. Permisos, vacaciones y bajas conservan su condición sin desplazar la secuencia.</p>'+table(["Colaborador","Último descanso de referencia","Próximas cuatro fechas programadas"],state.people.map(p=>tr([p.name,CCTVPlan.descansoReferencia(state.planificacion,p.id,from,state.roster)||"Sin referencia",CCTVPlan.proximosDescansos(state.planificacion,p.id,from,4,state.roster).map(dateLabel).join(" · ")||"Sin ancla"])).join(""))+'</section>'
 }
 

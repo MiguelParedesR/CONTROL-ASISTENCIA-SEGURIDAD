@@ -74,19 +74,26 @@ function continuity(people,dates,lookup,restr){
  }
  return {locales,familias,rupturas,b8Exceso,rotacion,fuera};
 }
-function descansoCorrelativo(cfg,id,d){
+// La última D registrada antes del mes es la referencia efectiva; una D del propio mes no cambia su secuencia.
+function descansoReferencia(cfg,id,d,roster){
+ const policy=cfg?.descansoCorrelativo;if(!policy?.desde)return null;let anchor=policy.anclas?.[id]||null;
+ const month=d.slice(0,7)+"-01",prefix=id+"|";
+ if(roster)for(const [k,v] of Object.entries(roster)){if(v?.code!=="D"||!k.startsWith(prefix))continue;const day=k.slice(prefix.length);if(day<month&&(!anchor||day>anchor))anchor=day}
+ return anchor;
+}
+function descansoCorrelativo(cfg,id,d,roster){
  const policy=cfg?.descansoCorrelativo;if(!policy?.desde||d<policy.desde)return null;
- const anchor=policy.anclas?.[id];if(!anchor)return null;
+ const anchor=descansoReferencia(cfg,id,d,roster);if(!anchor)return null;
  const diff=Math.round((Date.parse(d+"T00:00:00Z")-Date.parse(anchor+"T00:00:00Z"))/864e5);
  return Number.isFinite(diff)&&diff>=0?diff%8===0:null;
 }
 function descansoActivo(cfg,d){return !!cfg?.descansoCorrelativo?.desde&&d>=cfg.descansoCorrelativo.desde}
-function proximosDescansos(cfg,id,from,count=4){const out=[];if(!cfg?.descansoCorrelativo?.anclas?.[id])return out;const start=from<cfg.descansoCorrelativo.desde?cfg.descansoCorrelativo.desde:from;for(let i=0;i<8*count+8&&out.length<count;i++){const d=add(start,i);if(descansoCorrelativo(cfg,id,d))out.push(d)}return out}
+function proximosDescansos(cfg,id,from,count=4,roster){const out=[];if(!descansoReferencia(cfg,id,from,roster))return out;const start=from<cfg.descansoCorrelativo.desde?cfg.descansoCorrelativo.desde:from;for(let i=0;i<8*count+8&&out.length<count;i++){const d=add(start,i);if(descansoCorrelativo(cfg,id,d,roster))out.push(d)}return out}
 function descansoLegado(cfg,reg){return cfg?.descansoCorrelativo?{...reg,...(cfg.descansoCorrelativo.legado||{})}:reg}
 function validarCambioDescanso(state,k,next){
  const [id,d]=k.split("|"),cfg=state.planificacion;
  if(!descansoActivo(cfg,d)||state.roster?.[k]?.code===next?.code)return;
- const due=descansoCorrelativo(cfg,id,d);
+ const due=descansoCorrelativo(cfg,id,d,state.roster);
  if(due===null){if(next?.code==="D"||work(next?.code))throw Error("Falta el descanso de referencia para "+d+".");return}
  if(next?.code==="D"&&!due)throw Error("Descanso fuera de la secuencia correlativa: "+d+".");
  if(due&&(!next?.code||work(next.code)||next.code==="OTRO"))throw Error("El "+d+" corresponde al descanso correlativo. Conserva D o una condición registrada, no un turno.");
@@ -107,7 +114,7 @@ function run(state,month,{onlyRests=false,regenerate=false,weight=2,variant=0,al
  for(const d of dates){
   const locked=[],available=[],record={};
   for(let i=0;i<people.length;i++){
-   const p=people[i],k=p.id+"|"+d,c=counters[i],old=base[k],v=vac[k],strict=descansoActivo(cfg,d),due=descansoCorrelativo(cfg,p.id,d),reason=strict?(due===true?"Descanso correlativo":null):restReason(c,d,descansoLegado(cfg,reg)),birthday=on[p.id]===d.slice(5),f=fixedDay[p.id];
+   const p=people[i],k=p.id+"|"+d,c=counters[i],old=base[k],v=vac[k],strict=descansoActivo(cfg,d),due=descansoCorrelativo(cfg,p.id,d,state.roster),reason=strict?(due===true?"Descanso correlativo":null):restReason(c,d,descansoLegado(cfg,reg)),birthday=on[p.id]===d.slice(5),f=fixedDay[p.id];
    let value=old?.code?old:null;
    if(strict&&due===null&&!value&&!v){if(!assumptions.some(x=>x.includes(p.name+": falta ancla")))assumptions.push(p.name+": falta ancla de descanso correlativo");if(!onlyRests)throw Error(p.name+": falta ancla de descanso correlativo");continue}
    if(!value&&v)value={code:"VAC",site:p.home};
@@ -123,7 +130,7 @@ function run(state,month,{onlyRests=false,regenerate=false,weight=2,variant=0,al
     if(f?.dias.includes(day(d))&&work(value.code)&&(value.code!==f.codigo||value.site!==f.local))issues.push(d+" · "+p.name+": turno fijo existente incompatible.");
    }else available.push(i)
   }
-  if(onlyRests){for(let i=0;i<people.length;i++)update(counters[i],descansoCorrelativo(cfg,people[i].id,d)===true?"D":record[i]?.code||"A8");continue}
+  if(onlyRests){for(let i=0;i<people.length;i++)update(counters[i],descansoCorrelativo(cfg,people[i].id,d,state.roster)===true?"D":record[i]?.code||"A8");continue}
   const fullMask=available.reduce((m,i)=>m|(1<<i),0),siteOptions=[];
   function eligible(i,code,site){const p=people[i],c=counters[i],f=fixedDay[p.id],must=forced[p.id+"|"+d];if(must&&(must.code!==code||must.site!==site))return false;if(!allowed(p,code,site,d))return false;if(!usable(check(p,c.lastWork,code,d)))return false;const tomorrow=add(d,1),next=forced[p.id+"|"+tomorrow]||base[p.id+"|"+tomorrow]||vac[p.id+"|"+tomorrow];if(work(next?.code)&&!usable(check(p,code,next.code,tomorrow)))return false;if(!next&&f?.dias.includes(day(tomorrow))&&c.streak+1<(reg.jornadas??7)&&on[p.id]!==tomorrow.slice(5)&&!usable(check(p,code,f.codigo,tomorrow)))return false;if(reg.finCicloDiurno!==false&&night(code)&&work(c.lastWork)&&!night(c.lastWork)&&(c.streak>=(reg.jornadas??7)-1||["D","VAC"].includes(next?.code)))return false;if(f?.dias.includes(day(d))&&(code!==f.codigo||site!==f.local))return false;
    // Do not schedule night on the eve of a fixed day unless tomorrow is a known non-work day or due rest.
@@ -289,7 +296,7 @@ function auditCycles(state,month,roster){
    if(b>maxB)out.push(active[0].date+" · "+p.name+": excede máximo B8 por ciclo.");
    previousNight=n>0;active=[];
   }
-  for(const d of dates){const v=roster[p.id+"|"+d];if(v?.code==="D"||v?.code==="VAC"||descansoCorrelativo(state.planificacion,p.id,d)===true){finish();if(v?.code==="VAC")previousNight=false;}else if(work(v?.code))active.push({...v,date:d})}finish();
+  for(const d of dates){const v=roster[p.id+"|"+d];if(v?.code==="D"||v?.code==="VAC"||descansoCorrelativo(state.planificacion,p.id,d,state.roster)===true){finish();if(v?.code==="VAC")previousNight=false;}else if(work(v?.code))active.push({...v,date:d})}finish();
  }return out;
 }
 function auditRestCalendar(state,month,roster){
@@ -304,7 +311,7 @@ function auditRestCalendar(state,month,roster){
   if(!anchor&&!cfg.descansoCorrelativo?.anclas?.[p.id])out.push(dates[0]+" · "+p.name+": no se puede verificar el contador inicial; falta un descanso/vacación previo documentado.");
   for(const d of dates){
    const k=key(d),c=roster[k]?.code,requiredVac=original[k]?.code==="VAC"||!!vac[k];
-   const strict=descansoActivo(cfg,d),cadence=descansoCorrelativo(cfg,p.id,d),legacy=descansoLegado(cfg,reg),due=strict?cadence:count>=(legacy.jornadas??limit)||(legacy.finSemana!==false&&previous==="D"&&day(add(d,-1))===6);
+   const strict=descansoActivo(cfg,d),cadence=descansoCorrelativo(cfg,p.id,d,original),legacy=descansoLegado(cfg,reg),due=strict?cadence:count>=(legacy.jornadas??limit)||(legacy.finSemana!==false&&previous==="D"&&day(add(d,-1))===6);
    if(strict&&cadence===null&&(!c||work(c)||c==="D")){out.push(d+" · "+p.name+": falta ancla de descanso correlativo.");continue}
    if(requiredVac&&c!=="VAC")out.push(d+" · "+p.name+": vacaciones registradas no conservadas.");
    if(!requiredVac&&c==="VAC")out.push(d+" · "+p.name+": vacaciones nuevas sin respaldo.");
@@ -373,7 +380,7 @@ function generateCycles(state,month,options={}){
  const prevLookup=(p,d)=>lookup(p.id,d),phaseOf=cs=>cs.length?group(cs.at(-1).code):null;
  function history(p){
   let current=[],prior=[],inPrior=false;
-  for(let i=1;i<=62;i++){const d=add(dates[0],-i),v=prevLookup(p,d);if(!v)break;if(v.code==="VAC"){break}if(v.code==="D"||descansoCorrelativo(cfg,p.id,d)===true){if(inPrior&&prior.length)break;inPrior=true;continue}if(work(v.code))(inPrior?prior:current).unshift({...v,date:d});}
+  for(let i=1;i<=62;i++){const d=add(dates[0],-i),v=prevLookup(p,d);if(!v)break;if(v.code==="VAC"){break}if(v.code==="D"||descansoCorrelativo(cfg,p.id,d,state.roster)===true){if(inPrior&&prior.length)break;inPrior=true;continue}if(work(v.code))(inPrior?prior:current).unshift({...v,date:d});}
   return {current,prior,phase:phaseOf(prior)};
  }
  for(let pi=0;pi<people.length;pi++){
@@ -385,7 +392,7 @@ function generateCycles(state,month,options={}){
    if(b.prev!==null)blocks[b.prev].next=blocks.length;
    list.push(blocks.length);blocks.push(b);first=false;reset=false;
   }
-  for(const d of dates){const v=base[p.id+"|"+d];if(v?.code==="D"||v?.code==="VAC"||["RENUNCIA","CESE","INHABILITADO"].includes(v?.code)||descansoCorrelativo(cfg,p.id,d)===true){flush();first=false;if(["VAC","RENUNCIA","CESE","INHABILITADO"].includes(v?.code))reset=true;continue}if(v?.code&&!work(v.code))continue;cur.push(d)}flush();
+  for(const d of dates){const v=base[p.id+"|"+d];if(v?.code==="D"||v?.code==="VAC"||["RENUNCIA","CESE","INHABILITADO"].includes(v?.code)||descansoCorrelativo(cfg,p.id,d,state.roster)===true){flush();first=false;if(["VAC","RENUNCIA","CESE","INHABILITADO"].includes(v?.code))reset=true;continue}if(v?.code&&!work(v.code))continue;cur.push(d)}flush();
   // If the month begins with a rest, the first new work cycle follows the last known cycle.
   if(list.length&&!blocks[list[0]].anchor.length&&!blocks[list[0]].reset){blocks[list[0]].previous=phaseOf(hist.current)??hist.phase}
   byPerson.push(list);
@@ -601,5 +608,5 @@ function generate(state,month,options={}){
  const cmp=(a,b)=>{const x=key(a),y=key(b);for(let i=0;i<x.length;i++)if(x[i]!==y[i])return x[i]-y[i];return 0};candidates.sort(cmp);return {...candidates[0],evaluatedProfiles:candidates.map(p=>({profile:p.profile,gaps:p.gaps,overlap:p.support.length,localChanges:p.quality.locales,violations:key(p)[0]}))}
 }
 
-g.CCTVPlan={descansoCorrelativo,descansoActivo,proximosDescansos,validarCambioDescanso,generate,generateCycles,chronologicalState,auditChronology,auditAssignments,auditCycles,auditRestCalendar,auditLocalStability,calendar,add,day,initialCounter,restReason,update,transition,transitionAudit,newTransitionWarnings,exceptionCodes,continuity,economics};
+g.CCTVPlan={descansoReferencia,descansoCorrelativo,descansoActivo,proximosDescansos,validarCambioDescanso,generate,generateCycles,chronologicalState,auditChronology,auditAssignments,auditCycles,auditRestCalendar,auditLocalStability,calendar,add,day,initialCounter,restReason,update,transition,transitionAudit,newTransitionWarnings,exceptionCodes,continuity,economics};
 })(globalThis);

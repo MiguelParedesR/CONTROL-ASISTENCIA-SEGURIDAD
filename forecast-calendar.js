@@ -38,7 +38,7 @@ function prepare(state,ctx,history,x,stats=historical(state,ctx,history)){
  const extra=people.map(()=>new Set()),limit=r.reglas?.jornadas??7,weekend=r.reglas?.finSemana!==false,policy=ctx.descansoCorrelativo||state.planificacion?.descansoCorrelativo,strict=!!policy?.desde&&ds.at(-1)>=policy.desde;
  function line(i){
   let {streak,last}=base[i];return ds.map((d,j)=>{
-   let c=fixed[i][j];if(!c){if(strict&&d>=policy.desde){const p=people[i],due=p.synthetic?(j+i)%8===0:P.descansoCorrelativo({descansoCorrelativo:policy},p.id,d);if(due===null)throw Error("Falta ancla de descanso para "+(p.name||p.id));c=due?"D":"WORK"}else c=extra[i].has(j)||streak>=limit||weekend&&last==="D"&&P.day(d)===0?"D":"WORK"}
+   let c=fixed[i][j];if(!c){if(strict&&d>=policy.desde){const p=people[i],due=p.synthetic?(j+i)%8===0:P.descansoCorrelativo({descansoCorrelativo:policy},p.id,d,ctx.roster||state.roster);if(due===null)throw Error("Falta ancla de descanso para "+(p.name||p.id));c=due?"D":"WORK"}else c=extra[i].has(j)||streak>=limit||weekend&&last==="D"&&P.day(d)===0?"D":"WORK"}
    if(c==="VAC"||c==="D")streak=0;else if(c==="WORK")streak++;
    last=c;return c
   })
@@ -73,7 +73,7 @@ function prepare(state,ctx,history,x,stats=historical(state,ctx,history)){
  }
  const cal={...ctx.calendar},statsActual={rest:0,vac:0,other:0,protectedOther:0,work:0,bookedDays:def.bookedDays,vacPeople:0,additionalVac:vacationBlocks.length,additionalVacDays:sum(vacationBlocks.map(b=>b.length)),requested:v,restShort:0,restAbove:0,holidays:ds.filter(d=>ctx.holidays?.[d]||state.holidays?.[d]||P.calendar(+ctx.mes.slice(0,4))[d]).length};
  for(let i=0;i<n;i++){const p=people[i],row=rows[i],rest=row.filter(c=>c==="D").length;if(!strict&&rest<v.rest)statsActual.restShort++;if(!strict&&rest>v.rest)statsActual.restAbove++;statsActual.rest+=rest;statsActual.vac+=row.filter(c=>c==="VAC").length;if(row.includes("VAC"))statsActual.vacPeople++;statsActual.other+=row.filter(c=>c==="SIM_AUSENCIA"||other.includes(c)).length;statsActual.protectedOther+=row.filter(c=>!["WORK","D","VAC","SIM_AUSENCIA",...other].includes(c)).length;statsActual.work+=row.filter(c=>c==="WORK").length;
-  for(let j=0;j<ds.length;j++)cal[p.id+"|"+ds[j]]={...ctx.calendar?.[p.id+"|"+ds[j]],code:row[j],site:ctx.calendar?.[p.id+"|"+ds[j]]?.site||p.home,descansoProgramado:strict?(p.synthetic?(j+i)%8===0:P.descansoCorrelativo({descansoCorrelativo:policy},p.id,ds[j])===true):row[j]==="D"};
+  for(let j=0;j<ds.length;j++)cal[p.id+"|"+ds[j]]={...ctx.calendar?.[p.id+"|"+ds[j]],code:row[j],site:ctx.calendar?.[p.id+"|"+ds[j]]?.site||p.home,descansoProgramado:strict?(p.synthetic?(j+i)%8===0:P.descansoCorrelativo({descansoCorrelativo:policy},p.id,ds[j],ctx.roster||state.roster)===true):row[j]==="D"};
  }
  return {ctx:{...ctx,calendar:cal},actual:statsActual,defaults:def}
 }

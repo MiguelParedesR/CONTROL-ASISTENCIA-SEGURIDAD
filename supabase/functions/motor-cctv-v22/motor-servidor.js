@@ -6,7 +6,7 @@ function solve(ctx,{budgetMs=850,seed=0,maxNodes=100000}={}){
  if(ctx.status!=="SEARCH_REQUIRED")return {...base,status:ctx.status,proof:ctx.proof||[]};
  const started=Date.now(),people=ctx.people,r=ctx.restricciones||{},reg=r.reglas||{},cal=ctx.calendar,dates=E.monthDates(ctx.mes),n=people.length,params={...E.defaults,...ctx.rules?.[ctx.mes]},paramsAt=d=>({...E.defaults,...ctx.rules?.[d.slice(0,7)]}),cut=new Set(E.cutDates(ctx.mes)),sample=ctx.ejemplo||{},fixed=ctx.aprendizaje?.preferenciasFijas||{},cix=Object.fromEntries(codes.map((c,i)=>[c,i]));
  const key=(i,d)=>people[i].id+"|"+d,holiday=d=>!!(ctx.holidays?.[d]||P.calendar(+d.slice(0,4))[d]),hours=(c,d)=>sum(E.rule(c,holiday(d),paramsAt(d)));
- const prevDate=P.add(dates[0],-1),initial=people.map((p,i)=>{let b8=0;for(let j=1;j<=62;j++){let v=ctx.roster?.[key(i,P.add(dates[0],-j))];if(!v||["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)||P.descansoCorrelativo({descansoCorrelativo:ctx.descansoCorrelativo},p.id,P.add(dates[0],-j)))break;if(v.code==="B8")b8++}return {code:ctx.roster?.[key(i,prevDate)]?.code||ctx.history?.[p.id]?.previous,site:ctx.roster?.[key(i,prevDate)]?.site||p.home,b8,lastNight:night(ctx.history?.[p.id]?.last||ctx.history?.[p.id]?.prior)}});
+ const prevDate=P.add(dates[0],-1),initial=people.map((p,i)=>{let b8=0;for(let j=1;j<=62;j++){let v=ctx.roster?.[key(i,P.add(dates[0],-j))];if(!v||["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)||P.descansoCorrelativo({descansoCorrelativo:ctx.descansoCorrelativo},p.id,P.add(dates[0],-j),ctx.roster))break;if(v.code==="B8")b8++}return {code:ctx.roster?.[key(i,prevDate)]?.code||ctx.history?.[p.id]?.previous,site:ctx.roster?.[key(i,prevDate)]?.site||p.home,b8,lastNight:night(ctx.history?.[p.id]?.last||ctx.history?.[p.id]?.prior)}});
  const allowed=(i,d,c,s)=>{const p=people[i],f=r.diaFijo?.[p.id],q=cal[key(i,d)];return q?.domain!=="none"&&!(q?.domain==="day"&&night(c)||q?.domain==="night"&&!night(c))&&!(r.turnosProhibidos?.[p.id]||[]).includes(c)&&!(r.localesProhibidos?.[p.id]||[]).includes(s)&&!(night(c)&&(r.sinNoche||[]).includes(p.id))&&(!f?.dias.includes(P.day(d))||(f.codigo===c&&f.local===s))};
  const slots=sites.flatMap((s,si)=>codes.map((c,ci)=>({site:s,code:c,si,ci})));
  const validPattern=cs=>{const a=new Uint8Array(1440);for(const c of cs){let sh=E.shiftFor(c,params),[h,m]=sh.start.split(":").map(Number);for(let j=0;j<Math.round(sh.hours*60);j++)if(++a[(h*60+m+j)%1440]>1)return false}return a.every(x=>x===1)};
@@ -115,7 +115,7 @@ g.CCTVMotor21={solve};
   const at=(i,d)=>answer[key(i,d)]||ctx.roster?.[key(i,d)];
   function validPerson(i){
    const p=people[i],f=r.diaFijo?.[p.id];let b8=0;
-   for(let j=1;j<=62;j++){const v=at(i,P.add(first,-j));if(!v||["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)||P.descansoCorrelativo({descansoCorrelativo:ctx.descansoCorrelativo},p.id,P.add(first,-j)))break;if(v.code==="B8")b8++}
+   for(let j=1;j<=62;j++){const v=at(i,P.add(first,-j));if(!v||["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)||P.descansoCorrelativo({descansoCorrelativo:ctx.descansoCorrelativo},p.id,P.add(first,-j),ctx.roster))break;if(v.code==="B8")b8++}
    let prev=at(i,previous);
    for(const d of ds){const v=at(i,d),cal=ctx.calendar[key(i,d)];if(!v||!cal)return false;
     if(cal.code!=="WORK"){if(v.code!==cal.code||v.site!==cal.site)return false;if(["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)||cal.descansoProgramado)b8=0;prev=v;continue}
@@ -178,10 +178,10 @@ g.CCTVMotor21={solve};
 const E=g.CCTV,P=g.CCTVPlan,M=g.CCTVMotor21;
 const eq=(a,b)=>a?.code===b?.code&&a?.site===b?.site;
 function prepare(ctx,mode,desde=null){
- const dates=E.monthDates(ctx.mes),keys=dates.flatMap(d=>ctx.people.map(p=>p.id+"|"+d)),locks={},cessationCorrections=[];
- if(mode==="complete"||mode==="restructure")for(const k of keys){if(mode==="restructure"&&k.split("|")[1]>=desde)continue;const v=ctx.roster[k],c=ctx.calendar[k];if(mode==="complete"&&v?.code==="D"&&["RENUNCIA","CESE","INHABILITADO"].includes(c?.code)){cessationCorrections.push(k);continue}if(v?.code&&v.code!=="OTRO")locks[k]={code:v.code,site:v.site};else if(mode==="restructure")return {error:"Hay celdas sin programación anteriores a la fecha efectiva. No se modificará ese histórico."}}
+ const dates=E.monthDates(ctx.mes),keys=dates.flatMap(d=>ctx.people.map(p=>p.id+"|"+d)),locks={},cessationCorrections=[],restCorrections=[];
+ if(mode==="complete"||mode==="restructure")for(const k of keys){if(mode==="restructure"&&k.split("|")[1]>=desde)continue;const v=ctx.roster[k],c=ctx.calendar[k];if(mode==="complete"&&v?.code==="D"&&["RENUNCIA","CESE","INHABILITADO"].includes(c?.code)){cessationCorrections.push(k);continue}if(mode==="complete"&&(v?.code==="D"&&c?.code==="WORK"&&c.descansoProgramado===false||["A8","B8","C8","A12","C12","REM"].includes(v?.code)&&c?.code==="D"&&c.descansoProgramado)){restCorrections.push(k);continue}if(v?.code&&v.code!=="OTRO")locks[k]={code:v.code,site:v.site};else if(mode==="restructure")return {error:"Hay celdas sin programación anteriores a la fecha efectiva. No se modificará ese histórico."}}
  for(const [k,v] of Object.entries(locks)){const c=ctx.calendar[k];if(!c||c.code!=="WORK"&&!eq(c,v)||c.code==="WORK"&&!["A8","A12","B8","C8","C12"].includes(v.code))return {error:"La celda de "+(ctx.people.find(p=>p.id===k.split("|")[0])?.name||k.split("|")[0])+" · "+k.split("|")[1]+" tiene "+v.code+" y el calendario exige "+(c?.code||"una condición válida")+". Completar no puede cambiar una jornada ya guardada. Revisa esa fecha o regenera desde cero."}}
- return {...ctx,locks,cessationCorrections};
+ return {...ctx,locks,cessationCorrections,restCorrections};
 }
 function candidates(ctx){
  const keys=E.monthDates(ctx.mes).flatMap(d=>ctx.people.map(p=>p.id+"|"+d)),roster=Object.fromEntries(keys.filter(k=>ctx.roster[k]?.code&&ctx.roster[k].code!=="OTRO").map(k=>[k,ctx.roster[k]]));
@@ -206,7 +206,7 @@ function solve22(ctx,mode,regenerar,seed=0,desde=null){
  if(!p&&ctx.status==="SEARCH_REQUIRED")p=M.solve(b,{budgetMs:Math.max(80,800-(Date.now()-started)),seed});
  if(!p||p.status!=="FEASIBLE")p=M.partial(b,{seed,budgetMs:5000});
  if(p.status==="FEASIBLE"&&!Object.entries(b.locks).every(([k,v])=>eq(v,p.changes[k])))return {...p,status:"LOCK_CONFLICT",reason:"La propuesta no conserva todas las celdas existentes."};
- return {...p,mode,locked:Object.keys(b.locks).length,cessationCorrections:b.cessationCorrections};
+ return {...p,mode,locked:Object.keys(b.locks).length,cessationCorrections:b.cessationCorrections,restCorrections:b.restCorrections};
 }
 g.CCTVMotor22={prepare,solve:solve22};
 })(globalThis);
@@ -220,7 +220,7 @@ g.CCTVMotor22={prepare,solve:solve22};
   const base={plannerVersion:"22.0",month:ctx.mes,revision:ctx.revision},people=ctx.people,dates=E.monthDates(ctx.mes),r=ctx.restricciones||{},reg=r.reglas||{},cal=ctx.calendar,n=people.length,paramsAt=d=>({...E.defaults,...ctx.rules?.[d.slice(0,7)]}),key=(i,d)=>people[i].id+"|"+d,started=Date.now();
   if(n>12)return {...base,status:"SEARCH_LIMIT",reason:"La búsqueda priorizada admite hasta 12 registros de personal."};
   let rng=seed>>>0,nodes=0;const rand=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/4294967296};
-  const initial=people.map((p,i)=>{let b8=0;for(let j=1;j<=62;j++){const d=P.add(dates[0],-j),v=ctx.roster?.[key(i,d)];if(!v||["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)||P.descansoCorrelativo({descansoCorrelativo:ctx.descansoCorrelativo},p.id,d))break;if(v.code==="B8")b8++}const v=ctx.roster?.[key(i,P.add(dates[0],-1))];return {code:v?.code||ctx.history?.[p.id]?.previous,site:v?.site||p.home,b8}});
+  const initial=people.map((p,i)=>{let b8=0;for(let j=1;j<=62;j++){const d=P.add(dates[0],-j),v=ctx.roster?.[key(i,d)];if(!v||["D","VAC","RENUNCIA","CESE","INHABILITADO"].includes(v.code)||P.descansoCorrelativo({descansoCorrelativo:ctx.descansoCorrelativo},p.id,d,ctx.roster))break;if(v.code==="B8")b8++}const v=ctx.roster?.[key(i,P.add(dates[0],-1))];return {code:v?.code||ctx.history?.[p.id]?.previous,site:v?.site||p.home,b8}});
   const staticOK=(i,d,ci,si)=>{const p=people[i],c=codes[ci],site=sites[si],q=cal[key(i,d)],f=r.diaFijo?.[p.id],lock=ctx.locks?.[key(i,d)];return q?.code==="WORK"&&(!lock||(lock.code===c&&lock.site===site))&&q.domain!=="none"&&!(q.domain==="day"&&night(c)||q.domain==="night"&&!night(c))&&!(r.turnosProhibidos?.[p.id]||[]).includes(c)&&!(r.localesProhibidos?.[p.id]||[]).includes(site)&&!(night(c)&&(r.sinNoche||[]).includes(p.id))&&(!f?.dias?.includes(P.day(d))||f.codigo===c&&f.local===site)};
   const patterns=dates.map(d=>{const par=paramsAt(d),bits=codes.map(c=>{const a=new Uint8Array(1440),s=E.shiftFor(c,par),[h,m]=s.start.split(":").map(Number);for(let i=0;i<Math.round(s.hours*60);i++)a[(h*60+m+i)%1440]=1;return a});const out=[];for(let mask=0;mask<32;mask++){const a=new Uint8Array(1440),cs=[];let overlap=false,min=0;for(let ci=0;ci<5;ci++)if(mask&(1<<ci)){cs.push(ci);for(let i=0;i<1440;i++)if(bits[ci][i]){if(a[i]++)overlap=true;else min++}}if(!overlap)out.push({cs,min})}return out});
   const st=dates.map(d=>people.map((_,i)=>sites.map((_,si)=>codes.map((_,ci)=>staticOK(i,d,ci,si)))));
@@ -252,3 +252,4 @@ g.CCTVMotor22={prepare,solve:solve22};
  }
  g.CCTVMotor21.partial=partial;
 })(globalThis);
+
