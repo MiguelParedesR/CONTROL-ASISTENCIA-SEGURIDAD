@@ -5,7 +5,9 @@ const records=s=>s.planificacion?.bajas||{};
 const record=(s,id,d)=>records(s)[id]?.find(x=>x.desde<=d&&(!x.hasta||d<x.hasta));
 const code=(s,id,d)=>record(s,id,d)?.codigo;
 const months=s=>[...new Set([...(s.hojas||[]),...Object.keys(s.roster||{}).map(k=>k.split("|")[1].slice(0,7))])].sort();
-const get=(s,p,d)=>s.roster[p.id+"|"+d];
+const get=(s,p,d)=>s.roster?.[p.id+"|"+d];
+// Omitir únicamente a quien no tiene ningún día habilitado del mes. El histórico se conserva.
+function visiblePeople(s,m){const days=E.monthDates(m);return s.people.filter(p=>days.some(d=>records(s)[p.id]?.length?!code(s,p.id,d):!reasons.includes(get(s,p,d)?.code)))}
 function validate(s){
  const obj=records(s);if(!obj||Array.isArray(obj)||typeof obj!=="object")throw Error("Registro de bajas inválido.");
  for(const [id,arr] of Object.entries(obj)){
@@ -102,5 +104,5 @@ function restructure(s,months,from,before=s){
  }
  return {state:next,details};
 }
-g.CCTVBajas={records,record,code,months,validate,stamp,preview,register,reactivate,dayCoverage,repairDay,restructure,reasons};
+g.CCTVBajas={visiblePeople,records,record,code,months,validate,stamp,preview,register,reactivate,dayCoverage,repairDay,restructure,reasons};
 })(globalThis);

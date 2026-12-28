@@ -1,0 +1,13 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path");
+const root=path.resolve(__dirname,".."),g={};
+for(const file of ["engine.js","bajas.js"])new Function("globalThis",fs.readFileSync(path.join(root,file),"utf8"))(g);
+const people=["a","b","c","d","e","f"].map(id=>({id,home:"TPP1"}));
+const state={people,roster:Object.fromEntries(g.CCTV.monthDates("2027-01").map(d=>["f|"+d,{code:"CESE"}])),planificacion:{bajas:{b:[{desde:"2026-12-31",codigo:"CESE"}],c:[{desde:"2027-01-15",codigo:"RENUNCIA"}],d:[{desde:"2027-01-01",hasta:"2027-02-01",codigo:"INHABILITADO"}],e:[{desde:"2027-01-01",hasta:"2027-01-15",codigo:"INHABILITADO"}]}}};
+const visible=m=>g.CCTVBajas.visiblePeople(state,m).map(x=>x.id);
+assert.deepEqual(visible("2027-01"),["a","c","e"]);
+assert.deepEqual(visible("2026-12"),["a","b","c","d","e","f"]);
+assert.deepEqual(visible("2027-02"),["a","d","e","f"]);
+assert.equal(state.people.length,6);
+assert.equal(Object.keys(state.roster).length,31);
+console.log("PASS: bajas de mes completo, baja a mitad de mes, reactivación, histórico intacto.");
